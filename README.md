@@ -1,0 +1,166 @@
+# toolcue
+
+[![crates.io](https://img.shields.io/crates/v/toolcue.svg)](https://crates.io/crates/toolcue)
+[![docs.rs](https://docs.rs/toolcue/badge.svg)](https://docs.rs/toolcue)
+
+Tool search for AI agents. Give it hundreds of MCP or function tools and a short request, and it returns the few that fit.
+
+An agent with many MCP servers cannot send every tool definition to the model on every turn. The usual answer is to send one search tool and load the rest on demand. `toolcue` is the search behind that tool:
+
+- **Fast and small.** About 40 microseconds for a few keywords among 1,000 tools, 120 for a full question. It adds 127 KB to a size-optimized program, with no model, no network and no `unsafe`. `serde_json` is the only dependency, and it is optional.
+- **Made for tool names.** `mcp__github__createPullRequest` is found by "pull request", by `create_pull_request` and by its full name.
+- **Covers a request with several steps.** Near-copies of a tool already found are held back, so "check the weather and email it" gets a tool for each part.
+- **Always the same answer.** The order in which servers connect never changes a result. Equal runs send equal prompts, which prompt caches need.
+
+```toml
+[dependencies]
+toolcue = "0.1"
+```
+
+```rust
+use serde_json::json;
+use toolcue::Index;
+
+let mut index = Index::new();
+index.add_json("github", &json!({
+    "tools": [
+        {
+            "name": "createPullRequest",
+            "description": "Open a pull request.",
+            "inputSchema": { "type": "object", "properties": { "branch": { "type": "string" } } }
+        },
+        { "name": "listIssues", "description": "List the issues of a repository." }
+    ]
+})).unwrap();
+
+let hits = index.search("open a pull request for this branch", 5);
+assert_eq!(hits[0].name, "createPullRequest");
+assert_eq!(hits[0].server, "github");
+```
+
+`add_json` reads an MCP `tools/list` result and the tool formats of the OpenAI, Anthropic and Gemini APIs. Without the feature, build tools with `Tool::new("name").description("...")`.
+
+## How well it works
+
+Share of requests for which **every** needed tool is in the first 5 results:
+
+| Dataset | Tools | zeroclaw | rig | Codex | toolcue |
+|---|---:|---:|---:|---:|---:|
+| OTS-MCP-1k | 1,000 | 6.5 | 17.5 | 57.0 | **59.5** |
+| LiveMCPBench | 525 | 4.3 | 6.4 | 17.0 | **18.1** |
+| ToolBench | 14,059 | 1.3 | 3.3 | 29.5 | **38.1** |
+| API-Bank | 101 | 28.7 | 20.8 | 40.6 | **42.6** |
+| Toolink | 1,804 | 21.9 | 6.4 | 34.2 | **36.6** |
+| Gorilla | 907 | 9.6 | 10.6 | **32.8** | 32.4 |
+| BFCL live \* | 1,287 | 36.3 | 32.4 | 73.8 | **78.5** |
+| Seal-Tools \* | 4,076 | 6.3 | 7.8 | 45.3 | **80.7** |
+| MetaTool \* | 199 | 4.8 | 3.8 | 22.1 | **39.8** |
+| Mean of the six sets without a star | | 12.0 | 10.8 | 35.2 | **37.9** |
+| Mean of all nine | | 13.3 | 12.1 | 39.1 | **47.4** |
+
+\* New requests, but the tools were also in the data used for tuning, which flatters `toolcue`.
+
+And when the agent already knows the name, share of the 525 LiveMCPBench tools that come first:
+
+| | `create_event` | `calendar__create_event` | `mcp__calendar__create_event` | `create event` |
+|---|---:|---:|---:|---:|
+| zeroclaw | 94.3% | 99.8% | 0.8% | 80.8% |
+| rig | 97.1% | 98.9% | 98.7% | 96.4% |
+| Codex | 99.0% | 18.3% | 19.4% | 71.2% |
+| toolcue | 99.8% | 100.0% | 100.0% | 99.8% |
+
+These are the search rules of three open agents, rebuilt from their source. The products around them do more. Codex has two text layouts: the first table shows the better one, the second the one for MCP tools. Differences below about 3 points are within the noise of these datasets. [BENCHMARK.md](docs/BENCHMARK.md) has the intervals, other measures, Ratel, embedding models, and the commands to repeat it all.
+
+## When to use something else
+
+`toolcue` matches words. When a person's own sentence is the query and it shares no words with the right tool, an embedding model finds more: on OTS-MCP-1k, a 0.6B embedder reaches 83.6 nDCG@10 and `toolcue` 63.1. If you already run one, use it. `toolcue` fits when the model writes the query, when names matter, or when a search must cost nothing.
+
+With only a handful of tools, send them all.
+
+## Use it with a model API
+
+**Anthropic.** Declare the tools with `defer_loading: true`, give the model your own search tool, and answer it with references ([documentation](https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool)):
+
+```rust
+use serde_json::json;
+use toolcue::{Index, Tool};
+
+let index: Index = [Tool::new("create_event").description("Add an event.")].into_iter().collect();
+let found: Vec<_> = index
+    .search("add an event", 5)
+    .iter()
+    .map(|hit| json!({ "type": "tool_reference", "tool_name": hit.name }))
+    .collect();
+let answer = json!({ "type": "tool_result", "tool_use_id": "toolu_1", "content": found });
+assert_eq!(answer["content"][0]["tool_name"], "create_event");
+```
+
+**OpenAI.** Add `{ "type": "tool_search", "execution": "client", ... }` to `tools`. When the model emits a `tool_search_call`, return a `tool_search_output` with the definitions of the hits ([documentation](https://developers.openai.com/api/docs/guides/tools-tool-search)).
+
+**MCP.** [examples/mcp-gateway](examples/mcp-gateway) is a complete MCP server in one file. It connects to any number of MCP servers and shows the model two tools, `search_tools` and `call_tool`.
+
+**rig.** [examples/rig-agent](examples/rig-agent) lets `AgentBuilder::retrieved_tools` pick tools by keyword, without an embedding model.
+
+## Keep it current
+
+```rust
+use toolcue::{Index, Tool};
+
+let mut index = Index::new();
+index.add(Tool::new("send_email").server("mail").description("Send a message."));
+index.add(Tool::new("send_email").server("mail").description("Send a message with files."));
+assert_eq!(index.len(), 1);
+
+index.remove("mail", "send_email");
+index.remove_server("calendar");
+assert!(index.is_empty());
+```
+
+Adding, replacing and removing touch only the tool in question. When a server sends `notifications/tools/list_changed`, call `remove_server` and add its new list.
+
+## Leave tools out
+
+```rust
+use toolcue::{Index, Tool};
+
+let index: Index = ["read_file", "delete_file"].into_iter().map(Tool::new).collect();
+let hits = index.search_where("file", 5, |hit| !hit.name.starts_with("delete"));
+assert_eq!(hits.len(), 1);
+```
+
+The filter runs before the limit, so a hidden tool never takes a place in the result.
+
+## See why
+
+```rust
+use toolcue::{Field, Index, Tool};
+
+let index: Index = [Tool::new("send_email").description("Send a message.")].into_iter().collect();
+let reasons = index.explain("email the team", "", "send_email");
+assert_eq!((reasons[0].word.as_str(), reasons[0].field), ("email", Field::Name));
+```
+
+A low score is not proof that no tool fits. In our tests no threshold told the two cases apart reliably, so let the model decide.
+
+## Python
+
+```sh
+pip install toolcue
+```
+
+```python
+from toolcue import Index
+
+index = Index()
+index.add(tools, server="github")          # a tools/list result or a list of tool dictionaries
+for hit in index.search("open a pull request", limit=5):
+    print(hit.server, hit.name)
+```
+
+## Good to know
+
+- English word forms are matched ("creating" finds "create"). Other languages match by whole words, without accents; Chinese, Japanese and Korean by pairs of characters.
+- Rust 1.74 or newer. Raising it is a minor version.
+- [docs/DESIGN.md](docs/DESIGN.md) explains the ranking and what was tried and dropped.
+
+Licensed under either of [Apache-2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at your option. Contributions are accepted under the same terms.

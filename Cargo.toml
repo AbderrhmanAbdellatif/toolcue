@@ -1,0 +1,31 @@
+[package]
+name = "toolcue"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.74"
+license = "MIT OR Apache-2.0"
+description = "Tool search for AI agents: finds the right MCP tools among hundreds, in microseconds, without a model"
+repository = "https://github.com/AbderrhmanAbdellatif/toolcue"
+readme = "README.md"
+keywords = ["mcp", "agent", "tools", "search", "llm"]
+categories = ["artificial-intelligence", "text-processing", "algorithms"]
+include = [
+    "/src",
+    "/tests",
+    "/docs/DESIGN.md",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE-MIT",
+    "/LICENSE-APACHE",
+]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[features]
+default = ["json"]
+json = ["dep:serde_json"]
+
+[dependencies]
+serde_json = { version = "1", optional = true }

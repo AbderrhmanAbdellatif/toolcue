@@ -1,0 +1,15 @@
+[package]
+name = "toolcue-rig-agent"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Lets a rig agent pick its tools by keyword, without an embedding model."
+
+[workspace]
+
+[dependencies]
+rig = "0.47.2"
+serde = "1"
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+toolcue = { path = "../.." }

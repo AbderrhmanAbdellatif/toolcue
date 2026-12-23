@@ -1,0 +1,29 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "toolcue"
+version = "0.1.0"
+description = "Tool search for AI agents: finds the right MCP tools among hundreds, in microseconds, without a model"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT OR Apache-2.0"
+license-files = ["LICENSE-*"]
+keywords = ["mcp", "agents", "tool-search", "llm", "bm25"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Rust",
+    "Topic :: Text Processing :: Indexing",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Repository = "https://github.com/AbderrhmanAbdellatif/toolcue"
+Changelog = "https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/CHANGELOG.md"
+
+[tool.maturin]
+features = ["pyo3/extension-module"]
+strip = true
