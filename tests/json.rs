@@ -307,7 +307,11 @@ fn a_result_that_refers_to_itself_is_read_once() {
     let again = vec![json!({ "$ref": "#/$defs/Node" }); 50];
     let node = json!({ "properties": { "next": { "anyOf": again }, "all": { "allOf": again } } });
     let result = json!({ "$ref": "#/$defs/Node", "$defs": { "Node": node } });
+    let fields = (0..1000).map(|at| (format!("field_{at}"), json!({ "$ref": "#" })));
+    let wide = json!({ "properties": Value::Object(fields.collect()) });
     let start = std::time::Instant::now();
-    assert!(supplier(asks("customer_id", json!({})), result).is_some());
+    for result in [result, wide] {
+        assert!(supplier(asks("customer_id", json!({})), result).is_some());
+    }
     assert!(start.elapsed().as_secs() < 2);
 }

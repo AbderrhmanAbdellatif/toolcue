@@ -297,7 +297,7 @@ const MODES: &[&str] = &["action", "method", "operation"];
 /// Some names end in this word, as `search_files_tool` does.
 const TOOL: &str = "tool";
 const SESSION: &str = "session";
-/// How many words of a description are read.
+/// How many words of a name or a description are read.
 const LEAD: usize = 40;
 
 fn is(word: &str, list: &[&str]) -> bool {
@@ -526,7 +526,8 @@ impl Evidence {
 
 impl Role {
     pub(crate) fn read(tool: &Tool) -> Self {
-        let raw = split(&tool.name);
+        let mut raw = split(&tool.name);
+        raw.truncate(LEAD);
         let words: Vec<String> = raw.iter().cloned().map(plain).collect();
         let any_required = tool.params.iter().any(|p| p.required && !p.nested);
         let asked: Vec<Asked> = tool

@@ -151,8 +151,9 @@ export function resultFields(root: unknown): ResultField[] {
   const found: ResultField[] = [];
   let left = MAX_RESULT_PARTS;
   const visit = (part: unknown, parents: readonly string[], depth: number) => {
-    if (part === undefined || depth > MAX_RESULT_DEPTH || left === 0) return;
+    if (part === undefined || left === 0) return;
     left -= 1;
+    if (depth > MAX_RESULT_DEPTH) return;
     const schema = referred(root, part);
     if (!isObject(schema)) return;
     for (const inner of nested(schema)) visit(inner, parents, depth + 1);

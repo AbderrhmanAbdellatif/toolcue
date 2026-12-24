@@ -297,10 +297,13 @@ struct Fields<'a, 't> {
 
 impl<'a> Fields<'a, '_> {
     fn read(&mut self, schema: &'a Value, depth: usize) {
-        if depth > MAX_RESULT_DEPTH || self.left == 0 {
+        if self.left == 0 {
             return;
         }
         self.left -= 1;
+        if depth > MAX_RESULT_DEPTH {
+            return;
+        }
         let schema = referred(self.root, schema);
         for inner in nested(schema) {
             self.read(inner, depth + 1);

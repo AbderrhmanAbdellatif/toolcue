@@ -203,6 +203,13 @@ fn a_very_long_word_does_not_stop_the_search() {
 }
 
 #[test]
+fn a_very_long_name_is_read_in_part() {
+    let mut index: Index = [Tool::new("list_users")].into_iter().collect();
+    index.add(Tool::new("get_".to_string() + &"user_".repeat(50_000)));
+    assert_eq!(index.search("list users", 1)[0].name, "list_users");
+}
+
+#[test]
 fn any_text_is_safe() {
     let mut random = Random(91);
     let pool: Vec<char> = "aZ9_-. :/\\\"'\n\t\0éİıßæ漢かな한글ًـأى٣۴🙂\u{301}\u{200B}\u{10FFFF}ǅﬁ"

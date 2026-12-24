@@ -62,7 +62,7 @@ const WRAPPERS = set(`content data detail edge entry hit info item list match no
 /** Parameters of tools that do several things, chosen by name. */
 const MODES = set("action method operation");
 const SESSION = "session";
-/** How many words of a description are read. */
+/** How many words of a name or a description are read. */
 const LEAD = 40;
 /** Some names end in this word, as `search_files_tool` does. */
 const TOOL = "tool";
@@ -185,7 +185,7 @@ class Role {
   readonly needs: readonly Need[];
 
   constructor(tool: Tool) {
-    const raw = spelled(tool.name);
+    const raw = spelled(tool.name).slice(0, LEAD);
     const words = raw.map(plain);
     const verbAt = verbOf(words);
     const verb = words[verbAt] ?? "";

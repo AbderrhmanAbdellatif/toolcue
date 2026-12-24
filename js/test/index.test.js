@@ -344,6 +344,21 @@ test("a very long word does not stop the search", () => {
   assert.deepEqual(names(index, `email ${"acgt".repeat(250_000)} to me`), ["send_email"]);
 });
 
+test("long names and wide results do not stop the suppliers", () => {
+  const index = new Index();
+  const fields = Array.from({ length: 1000 }, (_, at) => [`field_${at}`, { $ref: "#" }]);
+  index.add([
+    { name: "remove_user", inputSchema: ids("user_id") },
+    { name: `get_${"user_".repeat(50_000)}` },
+    { name: "read_all", outputSchema: { properties: Object.fromEntries(fields) } },
+    { name: "list_users" },
+  ]);
+  const start = performance.now();
+  const [found] = index.suppliers([{ name: "remove_user" }]);
+  assert.equal(found.name, "list_users");
+  assert.ok(performance.now() - start < 2000);
+});
+
 test("any text is safe", () => {
   const { below } = randomOf(91);
   const pool = [
