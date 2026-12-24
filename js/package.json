@@ -1,11 +1,12 @@
 {
   "name": "toolcue",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Tool search for AI agents: finds the right MCP tools among hundreds, in microseconds, without a model",
   "keywords": [
     "mcp",
     "ai-sdk",
     "strands-agents",
+    "pi-package",
     "ai",
     "agents",
     "tool-search",
@@ -24,7 +25,13 @@
   "exports": {
     ".": "./dist/index.js",
     "./ai": "./dist/ai.js",
-    "./strands": "./dist/strands.js"
+    "./strands": "./dist/strands.js",
+    "./pi": "./dist/pi.js"
+  },
+  "pi": {
+    "extensions": [
+      "./dist/pi.js"
+    ]
   },
   "files": [
     "dist",

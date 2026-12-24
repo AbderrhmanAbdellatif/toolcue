@@ -2,6 +2,15 @@
 
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a change of ranking or of the minimum Rust version comes with a new minor version.
 
+## 0.2.4
+
+- Pi: an extension that takes the place of `tool_search`. Install it with `pi install npm:toolcue`.
+- LiveKit Agents: `toolcue.livekit.ToolcueSearchStrategy` for `ToolSearchToolset(search_strategy=...)`. Install `toolcue[livekit]`.
+- Benchmark: the searches of Pi and of LiveKit Agents, and how much a search adds to the context of Pi.
+- Every release now also appears on GitHub with its part of this file.
+
+The ranking is unchanged.
+
 ## 0.2.3
 
 - Fixed in all three packages: a request with one very long word, such as a DNA sequence, could block the search for minutes. 128,000 letters took about 2 seconds in Rust and Python, and 32,000 took about 10 seconds in JavaScript. Now both take less than 0.02 seconds.

@@ -4,13 +4,13 @@ build-backend = "maturin"
 
 [project]
 name = "toolcue"
-version = "0.2.3"
+version = "0.2.4"
 description = "Tool search for AI agents: finds the right MCP tools among hundreds, in microseconds, without a model"
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT OR Apache-2.0"
 license-files = ["LICENSE-*"]
-keywords = ["mcp", "agents", "tool-search", "llm", "bm25", "langchain", "pydantic-ai", "fastmcp"]
+keywords = ["mcp", "agents", "tool-search", "llm", "bm25", "langchain", "pydantic-ai", "fastmcp", "livekit"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
@@ -24,6 +24,7 @@ classifiers = [
 pydantic-ai = ["pydantic-ai-slim>=1.105"]
 fastmcp = ["fastmcp>=3.1"]
 langchain = ["langchain>=1.6"]
+livekit = ["livekit-agents>=1.5.3"]
 
 [project.urls]
 Repository = "https://github.com/AbderrhmanAbdellatif/toolcue"

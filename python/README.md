@@ -50,6 +50,23 @@ agent = create_agent("openai:gpt-5.5", tools, middleware=[search])
 
 It takes the place of `BM25ToolRetriever` and also loads 5 tools per search, unless you pass another `k`. It needs LangChain 1.6, which still marks this middleware as beta.
 
+## LiveKit Agents
+
+```sh
+pip install "toolcue[livekit]"
+```
+
+```python
+from livekit.agents import Agent
+from livekit.agents.beta.toolsets import ToolSearchToolset
+from toolcue.livekit import ToolcueSearchStrategy
+
+search = ToolSearchToolset(id="search", tools=[...], search_strategy=ToolcueSearchStrategy())
+agent = Agent(instructions="You are a voice assistant.", tools=[search])
+```
+
+It takes the place of `BM25SearchStrategy`, also in `ToolProxyToolset`. It needs version 1.5.3 of `livekit-agents`, which still marks these toolsets as beta.
+
 ## Claude API
 
 Claude loads a tool with `defer_loading` when a search answers with a [reference](https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool) to it. With the tool runner of the Anthropic SDK, and `tools` made with `@beta_tool(defer_loading=True)`:
@@ -86,13 +103,13 @@ The list of tools stays the same, so the prompt cache is kept. Claude also has a
 
 Requests for which every needed tool is in the first 5 results, in %:
 
-| | Pydantic AI, `keywords` | FastMCP, `BM25SearchTransform` | LangChain, `BM25ToolRetriever` | toolcue |
+| Own search → `toolcue` | Pydantic AI, `keywords` | FastMCP | LangChain | LiveKit Agents |
 |---|---:|---:|---:|---:|
-| English sentences, mean of six datasets | 11.5 | 29.9 | 28.1 | **38.2** |
-| The same without filler words | 23.3 | 33.6 | 33.5 | **37.9** |
-| Chinese, ACEBench | 2.8 | 1.8 | 4.2 | **96.8** |
-| Chinese, ITC | 9.0 | 1.4 | 12.3 | **74.4** |
-| Arabic \* | 51.0 | 53.1 | 0.0 | **83.7** |
+| English sentences, mean of six datasets | 11.5 → **38.2** | 29.9 → **38.2** | 28.1 → **38.2** | 27.9 → **38.4** |
+| The same without filler words | 23.3 → **37.9** | 33.6 → **37.9** | 33.5 → **37.9** | 33.1 → **37.9** |
+| Chinese, ACEBench | 2.8 → **96.8** | 1.8 → **96.8** | 4.2 → **96.8** | 2.0 → **92.6** |
+| Chinese, ITC | 9.0 → **74.4** | 1.4 → **74.4** | 12.3 → **74.4** | 1.4 → **74.4** |
+| Arabic \* | 51.0 → **83.7** | 53.1 → **83.7** | 0.0 → **83.7** | 51.0 → **83.7** |
 
 \* 49 new requests, but the Arabic rules of `toolcue` were written with other requests for the same 36 tools, which flatters it.
 

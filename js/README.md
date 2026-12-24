@@ -2,9 +2,10 @@
 
 Tool search for AI agents. Give it hundreds of tools and a short request, and it returns the few that fit. It needs no model, no network and no other package.
 
-```sh
-npm install toolcue
-```
+| You use | Install |
+|---|---|
+| [AI SDK](#ai-sdk), [Strands Agents](#strands-agents), the [Claude API](#claude-api) or [none of them](#on-its-own) | `npm install toolcue` |
+| [Pi](#pi), the coding agent | `pi install npm:toolcue` |
 
 ## AI SDK
 
@@ -49,6 +50,42 @@ This starts at 20 tools and works with every model. It ranks by name, descriptio
 
 With GPT-5.4 or newer, try `search: "auto"` first: OpenAI then searches itself, and on English sentences it [finds more](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/BENCHMARK.md#against-models). `Offload.defer` needs version 1.30 of `@strands-agents/sdk`, which still marks it as experimental.
 
+## Pi
+
+```sh
+pi install npm:toolcue
+```
+
+`toolcue` then takes the place of the `tool_search` of [Pi](https://pi.dev). It needs no setting of its own, no model and no key, and it finds tools described in Chinese or Arabic too.
+
+Pi turns `tool_search` on for the MCP servers that have `"exposure": "deferred"` in `~/.pi/agent/mcp.json`:
+
+```json
+{ "mcpServers": { "github": { "url": "https://api.githubcopilot.com/mcp/", "exposure": "deferred" } } }
+```
+
+To have it for all servers, also with [`pi-mcp-adapter`](https://www.npmjs.com/package/pi-mcp-adapter), add this to `~/.pi/agent/settings.json`. The second line ends the warning that Pi's own search was not loaded:
+
+```json
+{
+  "defaultTools": ["+tool_search"],
+  "extensions": ["-builtin:tool-search"]
+}
+```
+
+**Why another search?** What a search loads stays in the context until the end of the session. By default, Pi loads 8 tools and prefers those that contain most of the words, which are often the ones with the longest definitions. `toolcue` loads 5. Measured with requests for the tools of real MCP servers, without filler words:
+
+| | Every needed tool found, 1,000 tools | Tokens per search | Every needed tool found, 525 tools | Tokens per search |
+|---|---:|---:|---:|---:|
+| Pi's own search | 51.5% | 2,158 | **20.2%** | 2,495 |
+| `toolcue` | **59.5%** | **680** | 18.1% | **971** |
+
+The second set has only 94 requests, and a request needs several tools: there the two are level.
+
+The search inside code mode scripts, `api({ query })`, stays Pi's own. To search by meaning instead of words, look for an extension with an embedding model.
+
+`toolcue` needs Pi 1.2. It runs inside Pi, reads only the names, descriptions and parameters of the tools, and sends nothing over the network. To go back, run `pi remove npm:toolcue` and delete the `extensions` line.
+
 ## Claude API
 
 Claude loads a tool with `defer_loading` when a search answers with a [reference](https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool) to it. With the tool runner of the Anthropic SDK, and `tools` made with `betaZodTool`:
@@ -87,13 +124,13 @@ The list of tools stays the same, so the prompt cache is kept. Claude also has a
 
 Requests for which every needed tool is in the first 5 results, in %:
 
-| | AI SDK, `toolSearch()` | AI SDK with `toolcue` | Strands Agents, own search | Strands Agents with `toolcue` |
-|---|---:|---:|---:|---:|
-| English sentences, mean of six datasets | 14.3 | **37.3** | 35.5 | **38.2** |
-| The same without filler words | 27.7 | **37.2** | 35.4 | **37.9** |
-| Chinese, ACEBench | 1.0 | **90.8** | 1.8 | **96.8** |
-| Chinese, ITC | 0.9 | **71.1** | 0.9 | **74.4** |
-| Arabic \* | 51.0 | **65.3** | 49.0 | **83.7** |
+| Own search → `toolcue` | AI SDK | Strands Agents | Pi |
+|---|---:|---:|---:|
+| English sentences, mean of six datasets | 14.3 → **37.3** | 35.5 → **38.2** | 19.8 → **37.8** |
+| The same without filler words | 27.7 → **37.2** | 35.4 → **37.9** | 26.8 → **37.5** |
+| Chinese, ACEBench | 1.0 → **90.8** | 1.8 → **96.8** | 91.8 → **96.2** |
+| Chinese, ITC | 0.9 → **71.1** | 0.9 → **74.4** | 71.6 → **73.9** |
+| Arabic \* | 51.0 → **65.3** | 49.0 → **83.7** | 51.0 → **83.7** |
 
 \* 49 new requests, but the Arabic rules of `toolcue` were written with other requests for the same 36 tools, which flatters it.
 

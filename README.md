@@ -12,7 +12,7 @@ An agent with many MCP servers cannot send every tool definition to the model on
 - **Fast and small.** About 40 microseconds for a few keywords among 1,000 tools, 120 for a full question. It adds about 130 KB to a size-optimized program, with no model, no network and no `unsafe`. `serde_json` is the only dependency, and it is optional.
 - **Made for tool names.** `mcp__github__createPullRequest` is found by "pull request", by `create_pull_request` and by its full name.
 - **Covers a request with several steps.** Near-copies of a tool already found are held back, so "check the weather and email it" gets a tool for each part.
-- **Chinese and Arabic too.** On Chinese tools, eight of the ten other searches we measured succeed for fewer than 13% of requests, and `toolcue` for 74% and 97% ([numbers](#other-languages)).
+- **Chinese and Arabic too.** On Chinese tools, nine of the twelve other searches we measured succeed for fewer than 13% of requests, and `toolcue` for 74% and 97% ([numbers](#other-languages)).
 - **Always the same answer.** The order in which servers connect never changes a result. Equal runs send equal prompts, which prompt caches need.
 
 | You use | Start with |
@@ -23,6 +23,8 @@ An agent with many MCP servers cannot send every tool definition to the model on
 | Pydantic AI | `pip install "toolcue[pydantic-ai]"`, [one argument](#pydantic-ai) |
 | FastMCP | `pip install "toolcue[fastmcp]"`, [one argument](#fastmcp) |
 | LangChain | `pip install "toolcue[langchain]"`, [one argument](#langchain) |
+| LiveKit Agents | `pip install "toolcue[livekit]"`, [one argument](#livekit-agents) |
+| Pi, the coding agent | [`pi install npm:toolcue`](#pi) |
 | Claude API | an example in [TypeScript](js/README.md#claude-api) and in [Python](python/README.md#claude-api) |
 | Other Python | `pip install toolcue`, [three calls](#python) |
 | Other JavaScript | `npm install toolcue`, [three calls](#javascript) |
@@ -100,7 +102,7 @@ The same measure, with both the requests and the descriptions in Chinese or Arab
 
 \* 49 new requests, but the Arabic rules of `toolcue` were written with other requests for the same 36 tools, which flatters it.
 
-The searches of six frameworks are [further down](#compared).
+The searches of seven frameworks and of Pi are [further down](#compared).
 
 The requests were written by models that knew the tools, so real ones will do worse everywhere. A request in one language does not find tools described in another: no word search can do that.
 
@@ -181,24 +183,49 @@ agent = create_agent("openai:gpt-5.5", tools, middleware=[search])
 
 It takes the place of `BM25ToolRetriever` and also loads 5 tools per search, unless you pass another `k`. It needs LangChain 1.6, which still marks this middleware as beta.
 
+### LiveKit Agents
+
+```python
+from livekit.agents import Agent
+from livekit.agents.beta.toolsets import ToolSearchToolset
+from toolcue.livekit import ToolcueSearchStrategy
+
+search = ToolSearchToolset(id="search", tools=[...], search_strategy=ToolcueSearchStrategy())
+agent = Agent(instructions="You are a voice assistant.", tools=[search])
+```
+
+It takes the place of `BM25SearchStrategy`, also in `ToolProxyToolset`. It needs version 1.5.3 of `livekit-agents`, which still marks these toolsets as beta.
+
+### Pi
+
+```sh
+pi install npm:toolcue
+```
+
+`toolcue` then takes the place of the `tool_search` of [Pi](https://pi.dev). This tool is on for MCP servers with `"exposure": "deferred"` in `mcp.json`. `"defaultTools": ["+tool_search"]` in `settings.json` turns it on for all of them, also with `pi-mcp-adapter`. The search inside code mode scripts stays Pi's own.
+
+By default, Pi loads 8 tools per search and prefers those that contain most of the words, which are often the ones with the longest definitions. `toolcue` loads 5. For requests without filler words and the 1,000 tools of OTS-MCP-1k, it finds everything needed in 59.5% instead of 51.5% of the cases, and adds 680 instead of 2,158 tokens to the context. On LiveMCPBench it finds about as much, 18.1% and 20.2%, with 971 instead of 2,495 tokens ([more](docs/BENCHMARK.md#what-pi-loads)).
+
+At the start, Pi warns that its own search was not loaded. `"extensions": ["-builtin:tool-search"]` in `settings.json` ends that. It needs Pi 1.2.
+
 ### Compared
 
-The search that each framework brings along against `toolcue` in its place. Every needed tool in the first 5, in %:
+The search that each of them brings along → `toolcue` in its place. Every needed tool in the first 5, in %:
 
-| Search | English sentences | Without filler words | Chinese, ACEBench | Chinese, ITC | Arabic \* |
+| | English sentences | Without filler words | Chinese, ACEBench | Chinese, ITC | Arabic \* |
 |---|---:|---:|---:|---:|---:|
-| Pydantic AI, `keywords` | 11.5 | 23.3 | 2.8 | 9.0 | 51.0 |
-| FastMCP, `BM25SearchTransform` | 29.9 | 33.6 | 1.8 | 1.4 | 53.1 |
-| LangChain, `BM25ToolRetriever` | 28.1 | 33.5 | 4.2 | 12.3 | 0.0 |
-| Strands Agents, `KeywordToolSearchStrategy` | 35.5 | 35.4 | 1.8 | 0.9 | 49.0 |
-| These four with `toolcue` | **38.2** | **37.9** | **96.8** | **74.4** | **83.7** |
-| AI SDK, `toolSearch()` | 14.3 | 27.7 | 1.0 | 0.9 | 51.0 |
-| AI SDK with `toolcue` | **37.3** | **37.2** | **90.8** | **71.1** | **65.3** |
-| Mastra, `ToolSearchProcessor` | 31.0 | 34.6 | 0.6 | 0.0 | 46.9 |
+| AI SDK | 14.3 → **37.3** | 27.7 → **37.2** | 1.0 → **90.8** | 0.9 → **71.1** | 51.0 → **65.3** |
+| FastMCP | 29.9 → **38.2** | 33.6 → **37.9** | 1.8 → **96.8** | 1.4 → **74.4** | 53.1 → **83.7** |
+| LangChain | 28.1 → **38.2** | 33.5 → **37.9** | 4.2 → **96.8** | 12.3 → **74.4** | 0.0 → **83.7** |
+| LiveKit Agents | 27.9 → **38.4** | 33.1 → **37.9** | 2.0 → **92.6** | 1.4 → **74.4** | 51.0 → **83.7** |
+| Pi | 19.8 → **37.8** | 26.8 → **37.5** | 91.8 → **96.2** | 71.6 → **73.9** | 51.0 → **83.7** |
+| Pydantic AI, `keywords` | 11.5 → **38.2** | 23.3 → **37.9** | 2.8 → **96.8** | 9.0 → **74.4** | 51.0 → **83.7** |
+| Strands Agents | 35.5 → **38.2** | 35.4 → **37.9** | 1.8 → **96.8** | 0.9 → **74.4** | 49.0 → **83.7** |
+| Mastra, no place for another | 31.0 | 34.6 | 0.6 | 0.0 | 46.9 |
 
 \* See [Other languages](#other-languages): this number flatters `toolcue`.
 
-The English columns are means of six datasets, and there the search of Strands Agents is close behind. The AI SDK does not pass the parameters of the tools on, which is why `toolcue` finds less there. Mastra has no place for another search.
+The English columns are means of six datasets, and there the search of Strands Agents is close behind. The AI SDK does not pass the parameters of the tools on, which is why `toolcue` finds less there.
 
 ## Use it with a model API
 

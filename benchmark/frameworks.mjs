@@ -1,16 +1,19 @@
-// Compares toolcue with the searches that come with the AI SDK, Mastra and Strands Agents.
+// Compares toolcue with the searches that come with the AI SDK, Mastra, Strands Agents and Pi.
 //
 //     (cd js && npm ci && npm run build)
 //     python3 benchmark/prepare.py
 //     cd benchmark
-//     npm install --no-save ai@7.1.20 @mastra/core@1.91.0 @strands-agents/sdk@1.30.0 zod@4 ../js
-//     node frameworks.mjs [DATA_DIR]        (default: data, about 20 minutes)
+//     npm install --no-save ai@7.1.20 @mastra/core@1.91.0 @strands-agents/sdk@1.30.0 zod@4 \
+//       @earendil-works/pi-coding-agent@1.11.0 ../js
+//     node frameworks.mjs [DATA_DIR]        (default: data, about an hour)
 //
-// All three run their own code: `toolSearch()` in a `generateText` call whose model only
-// repeats the requests, `ToolSearchProcessor`, and `KeywordToolSearchStrategy`. toolcue takes
-// the place of the first in `toolSearch({ search })`, which gives it the names and descriptions
-// of the tools and not their parameters, and of the last as a `searchStrategy`.
+// All four run their own code: `toolSearch()` in a `generateText` call whose model only
+// repeats the requests, `ToolSearchProcessor`, `KeywordToolSearchStrategy`, and the extension
+// behind `tool_search`. toolcue takes the place of the first in `toolSearch({ search })`, which
+// gives it the names and descriptions of the tools and not their parameters, of the third as a
+// `searchStrategy`, and of the last as an extension.
 
+import { createToolSearchExtension } from "@earendil-works/pi-coding-agent";
 import { createTool } from "@mastra/core/tools";
 import { ToolSearchProcessor } from "@mastra/core/processors";
 import { tool as strandsTool } from "@strands-agents/sdk";
@@ -21,6 +24,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Index } from "toolcue";
 import { search } from "toolcue/ai";
+import toolcue from "toolcue/pi";
 import { searchStrategy } from "toolcue/strands";
 import { z } from "zod";
 
@@ -54,7 +58,12 @@ function load(name) {
     return unique;
   });
   return {
-    tools: tools.map(({ description, schema }, at) => ({ name: names[at], description, schema })),
+    tools: tools.map(({ name, server, ...rest }, at) => ({
+      ...rest,
+      name: names[at],
+      own: clean(name) || "tool",
+      server: server && clean(server),
+    })),
     requests: queries.map(({ q, gold }) => ({
       text: q,
       needed: gold.map((same) => new Set(same.map((at) => names[at]))),
@@ -137,17 +146,46 @@ function strands(strategy) {
   };
 }
 
+/** The `tool_search` of an extension, in a session of Pi whose tools are all deferred. */
+function pi(extension, limit) {
+  return async (tools, texts) => {
+    const names = new Map();
+    const deferred = tools.map(({ name, own, server, description, schema }, at) => {
+      const namespace = server ? { name: `mcp__${server}` } : undefined;
+      const plain = server ? `mcp__${server}__${own}` : own;
+      const full = names.has(plain) ? `${plain}_${at}` : plain;
+      names.set(full, name);
+      return { name: full, description, parameters: schema ?? {}, exposure: "deferred", namespace };
+    });
+    let tool_search;
+    extension({
+      getAllTools: () => deferred,
+      getActiveTools: () => [],
+      setActiveTools() {},
+      registerTool: (tool) => (tool_search = tool),
+    });
+    const found = [];
+    for (const query of texts) {
+      const { details } = await tool_search.execute("", { query, limit });
+      found.push(details.loaded.map((name) => names.get(name)));
+    }
+    return found;
+  };
+}
+
 const METHODS = {
   "AI SDK, `toolSearch()`": aiSdk(),
   "Mastra, `ToolSearchProcessor`": mastra,
   "Strands Agents, `KeywordToolSearchStrategy`": strands(new KeywordToolSearchStrategy()),
+  "Pi, `tool_search`": pi(createToolSearchExtension()),
   "AI SDK with toolcue": aiSdk({ search }),
   "Strands Agents with toolcue": strands(searchStrategy),
+  "Pi with toolcue": pi(toolcue),
 };
 
-function complete(found, needed) {
+function complete(found, needed, places = 5) {
   const left = [...needed];
-  for (const name of found.slice(0, 5)) {
+  for (const name of found.slice(0, places)) {
     const match = left.findIndex((same) => same.has(name));
     if (match >= 0) left.splice(match, 1);
   }
@@ -175,6 +213,41 @@ async function report(title, names, rewrite = (text) => text) {
   console.log(`| ${heads.join(" | ")} |\n|---|${"---:|".repeat(heads.length - 1)}`);
   for (const [method, ...values] of rows) {
     console.log(`| ${method} | ${values.map((value) => value.toFixed(1)).join(" | ")} |`);
+  }
+}
+
+/** What the searches for Pi add to the context when the model does not say how many tools it wants. */
+async function context() {
+  const names = ["ots_mcp_1k", "livemcpbench"];
+  console.log(
+    "\n### What Pi loads: every needed tool found, % of requests, and tokens per search\n",
+  );
+  console.log(`| Search | ${names.map((name) => `${name} | Tokens`).join(" | ")} |`);
+  console.log("|---|---:|---:|---:|---:|");
+  for (const [title, rewrite] of [
+    ["", (text) => text],
+    [", without filler words", withoutFillers],
+  ]) {
+    for (const method of ["Pi, `tool_search`", "Pi with toolcue"]) {
+      const cells = [method + title];
+      for (const name of names) {
+        const { tools, requests } = load(name);
+        const tokens = new Map(
+          tools.map(({ name, description, schema }) => [
+            name,
+            JSON.stringify({ name, description, input_schema: schema }).length / 4,
+          ]),
+        );
+        const loaded = await METHODS[method](
+          tools,
+          requests.map(({ text }) => rewrite(text)),
+        );
+        const all = loaded.map((names, at) => complete(names, requests[at].needed, names.length));
+        const sizes = loaded.map((names) => names.reduce((sum, name) => sum + tokens.get(name), 0));
+        cells.push((100 * mean(all.map(Number))).toFixed(1), Math.round(mean(sizes)));
+      }
+      console.log(`| ${cells.join(" | ")} |`);
+    }
   }
 }
 
@@ -217,6 +290,7 @@ function speed() {
 }
 
 speed();
+await context();
 await report("Other languages", LANGUAGES);
 await report("Requests as they are", SENTENCES);
 await report("Requests without filler words", SENTENCES, withoutFillers);

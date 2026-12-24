@@ -1,6 +1,6 @@
 # Benchmark
 
-How often does a search return the tools that a request needs? Seventeen sets of tools and requests, the search rules of three open agents, the search of six frameworks, and `toolcue`.
+How often does a search return the tools that a request needs? Seventeen sets of tools and requests, the search rules of three open agents, the searches of seven frameworks and of the coding agent Pi, and `toolcue`.
 
 ## Repeat it
 
@@ -10,12 +10,13 @@ cd benchmark
 cargo run --release                             # about 5 minutes on two cores
 cargo run --release --features ratel            # adds Ratel
 
-pip install "../python[pydantic-ai,fastmcp,langchain]"
-python3 frameworks.py                           # the Python frameworks, about 15 minutes
+pip install "../python[pydantic-ai,fastmcp,langchain,livekit]"
+python3 frameworks.py                           # the Python frameworks, about 25 minutes
 
 (cd ../js && npm ci && npm run build)
-npm install --no-save ai@7.1.20 @mastra/core@1.91.0 @strands-agents/sdk@1.30.0 zod@4 ../js
-node frameworks.mjs                             # the TypeScript frameworks, about 20 minutes
+npm install --no-save ai@7.1.20 @mastra/core@1.91.0 @strands-agents/sdk@1.30.0 zod@4 \
+  @earendil-works/pi-coding-agent@1.11.0 ../js
+node frameworks.mjs                             # the TypeScript frameworks and Pi, about an hour
 ```
 
 `prepare.py` reads every dataset from its own source at a fixed revision. Only a sample of 195 Arabic requests is kept in this repository.
@@ -169,13 +170,14 @@ Models wrote these requests for the tools in the set, so they share more words w
 
 ## Python frameworks
 
-Three frameworks can hide tools behind a search:
+Four frameworks can hide tools behind a search:
 
 - Pydantic AI 2.84.0 leaves the search to the provider with OpenAI and Anthropic models. Otherwise, or with `strategy="keywords"`, it counts the words that request and tool share.
 - FastMCP 4.2.11 has `BM25SearchTransform`.
 - LangChain 1.7.1 has `ToolSearchMiddleware`, by default with `BM25ToolRetriever`.
+- LiveKit Agents 1.9.7 has `ToolSearchToolset`, by default with `BM25SearchStrategy`. It passes on the names and descriptions of the parameters, but not their allowed values.
 
-[`frameworks.py`](../benchmark/frameworks.py) runs their own code, and `toolcue` through its integration. The server is a prefix of the tool's name.
+[`frameworks.py`](../benchmark/frameworks.py) runs their own code, and `toolcue` through its integrations. The last row holds for Pydantic AI, FastMCP and LangChain. The server is a prefix of the tool's name.
 
 **Every needed tool in the first 5, % of requests**
 
@@ -184,7 +186,9 @@ Three frameworks can hide tools behind a search:
 | Pydantic AI, `keywords` | 8.0 | 1.1 | 0.9 | 32.7 | 18.1 | 8.2 | 35.2 | 13.5 | 1.4 | 11.5 | 13.2 |
 | FastMCP, `BM25SearchTransform` | 44.5 | 14.9 | 23.5 | 38.6 | 34.0 | 23.8 | 70.2 | 45.9 | 6.6 | 29.9 | 33.6 |
 | LangChain, `BM25ToolRetriever` | 38.5 | 13.8 | 25.9 | 40.6 | 25.4 | 24.2 | 68.5 | 50.2 | 12.1 | 28.1 | 33.2 |
-| toolcue | 59.5 | 20.2 | 38.1 | 42.6 | 36.6 | 32.4 | 78.5 | 80.7 | 39.8 | 38.2 | 47.6 |
+| LiveKit Agents, `BM25SearchStrategy` | 40.5 | 12.8 | 20.8 | 38.6 | 32.8 | 21.6 | 71.9 | 45.3 | 5.4 | 27.9 | 32.2 |
+| LiveKit Agents with toolcue | 59.5 | 21.3 | 38.1 | 42.6 | 36.6 | 32.4 | 73.4 | 80.7 | 39.8 | 38.4 | 47.2 |
+| The others with toolcue | 59.5 | 20.2 | 38.1 | 42.6 | 36.6 | 32.4 | 78.5 | 80.7 | 39.8 | 38.2 | 47.6 |
 
 These searches are made for a few words chosen by a model, and here they get whole sentences. So the same again without filler words such as "the", "I" or "please":
 
@@ -193,7 +197,9 @@ These searches are made for a few words chosen by a model, and here they get who
 | Pydantic AI, `keywords` | 40.0 | 7.4 | 9.8 | 38.6 | 24.7 | 19.2 | 51.5 | 32.3 | 4.8 | 23.3 | 25.4 |
 | FastMCP, `BM25SearchTransform` | 56.0 | 18.1 | 29.8 | 38.6 | 34.0 | 25.0 | 69.7 | 47.7 | 14.3 | 33.6 | 37.0 |
 | LangChain, `BM25ToolRetriever` | 58.0 | 17.0 | 32.5 | 40.6 | 26.4 | 26.6 | 66.3 | 52.4 | 27.2 | 33.5 | 38.6 |
-| toolcue | 59.5 | 20.2 | 37.6 | 41.6 | 36.6 | 32.0 | 77.3 | 78.6 | 40.0 | 37.9 | 47.0 |
+| LiveKit Agents, `BM25SearchStrategy` | 56.0 | 17.0 | 30.0 | 38.6 | 32.8 | 24.2 | 71.1 | 48.2 | 15.7 | 33.1 | 37.1 |
+| LiveKit Agents with toolcue | 59.5 | 20.2 | 37.6 | 41.6 | 36.6 | 32.0 | 72.1 | 78.6 | 40.0 | 37.9 | 46.5 |
+| The others with toolcue | 59.5 | 20.2 | 37.6 | 41.6 | 36.6 | 32.0 | 77.3 | 78.6 | 40.0 | 37.9 | 47.0 |
 
 **Other languages**
 
@@ -202,9 +208,11 @@ These searches are made for a few words chosen by a model, and here they get who
 | Pydantic AI, `keywords` | 2.8 | 9.0 | 51.0 |
 | FastMCP, `BM25SearchTransform` | 1.8 | 1.4 | 53.1 |
 | LangChain, `BM25ToolRetriever` | 4.2 | 12.3 | 0.0 |
-| toolcue | 96.8 | 74.4 | 83.7 |
+| LiveKit Agents, `BM25SearchStrategy` | 2.0 | 1.4 | 51.0 |
+| LiveKit Agents with toolcue | 92.6 | 74.4 | 83.7 |
+| The others with toolcue | 96.8 | 74.4 | 83.7 |
 
-Pydantic AI and FastMCP split text at spaces and punctuation, so a Chinese sentence is one long word. LangChain reads only the letters A to Z and digits: nothing is left of an Arabic request, and of a Chinese one only the Latin words and numbers in it.
+Pydantic AI, FastMCP and LiveKit Agents split text at spaces and punctuation, so a Chinese sentence is one long word. LangChain reads only the letters A to Z and digits: nothing is left of an Arabic request, and of a Chinese one only the Latin words and numbers in it.
 
 **Looking up the 525 tools of livemcpbench by name, %**
 
@@ -213,19 +221,24 @@ Pydantic AI and FastMCP split text at spaces and punctuation, so a Chinese sente
 | Pydantic AI, `keywords` | 92.6 | 100.0 | 85.5 | 99.6 | 80.2 | 96.0 |
 | FastMCP, `BM25SearchTransform` | 91.0 | 98.3 | 90.7 | 99.0 | 86.9 | 97.0 |
 | LangChain, `BM25ToolRetriever` | 100.0 | 100.0 | 93.0 | 98.9 | 93.0 | 98.9 |
-| toolcue | 100.0 | 100.0 | 95.4 | 100.0 | 95.4 | 100.0 |
+| LiveKit Agents, `BM25SearchStrategy` | 94.9 | 99.4 | 95.8 | 99.6 | 92.0 | 97.3 |
+| LiveKit Agents with toolcue | 100.0 | 100.0 | 95.4 | 100.0 | 95.4 | 100.0 |
+| The others with toolcue | 100.0 | 100.0 | 95.4 | 100.0 | 95.4 | 100.0 |
 
-When the model already writes words of the name, all four find nearly every tool. With the full name, LangChain and `toolcue` always put it first.
+When the model already writes words of the name, all of them find nearly every tool. With the full name, LangChain and `toolcue` always put it first.
 
 The numbers say nothing about the search of OpenAI or Anthropic, which `frameworks.py` cannot run. The section [Against models](#against-models) has published results for both.
 
 ## TypeScript frameworks
 
+Three frameworks and Pi, a coding agent:
+
 - The AI SDK 7.1.20 has `toolSearch()`. A tool gets 2 points for each word of the request in its name and 1 for each in its description. Another search can take the place of this rule.
 - Mastra 1.91.0 has `ToolSearchProcessor`, which uses BM25 and has no place for another search.
 - Strands Agents 1.30.0 has `KeywordToolSearchStrategy`, which uses BM25 over name, server and description. A word of the name counts twice, and the beginning of a word is enough. Another search can take its place.
+- Pi 1.11.0 has `tool_search`, which uses BM25 over name, server, description and parameters. Tools that contain more words of the request come before all others. An extension can take its place.
 
-[`frameworks.mjs`](../benchmark/frameworks.mjs) runs their own code, and `toolcue` through its integrations. The AI SDK gives it the names and descriptions of the tools, and Strands Agents also their parameters. The server is a prefix of the tool's name.
+[`frameworks.mjs`](../benchmark/frameworks.mjs) runs their own code, and `toolcue` through its integrations. The AI SDK gives it the names and descriptions of the tools, and the other two also the parameters. The server is a prefix of the tool's name, and in Pi also a field of its own.
 
 **Every needed tool in the first 5, % of requests**
 
@@ -234,8 +247,10 @@ The numbers say nothing about the search of OpenAI or Anthropic, which `framewor
 | AI SDK, `toolSearch()` | 17.5 | 4.3 | 2.1 | 36.6 | 12.5 | 13.0 | 46.3 | 27.8 | 12.7 | 14.3 | 19.2 |
 | Mastra, `ToolSearchProcessor` | 49.0 | 17.0 | 28.6 | 39.6 | 26.8 | 25.2 | 59.3 | 50.6 | 22.9 | 31.0 | 35.4 |
 | Strands Agents, `KeywordToolSearchStrategy` | 57.0 | 18.1 | 31.7 | 41.6 | 33.4 | 31.0 | 69.6 | 50.0 | 36.0 | 35.5 | 40.9 |
+| Pi, `tool_search` | 18.0 | 11.7 | 2.3 | 40.6 | 21.7 | 24.6 | 73.1 | 38.7 | 16.5 | 19.8 | 27.5 |
 | AI SDK with toolcue | 58.5 | 19.1 | 35.6 | 41.6 | 36.6 | 32.4 | 65.0 | 70.2 | 39.8 | 37.3 | 44.3 |
 | Strands Agents with toolcue | 59.5 | 20.2 | 38.1 | 42.6 | 36.6 | 32.4 | 78.5 | 80.7 | 39.8 | 38.2 | 47.6 |
+| Pi with toolcue | 59.5 | 18.1 | 37.5 | 42.6 | 36.6 | 32.4 | 78.5 | 80.7 | 39.8 | 37.8 | 47.3 |
 
 Without filler words:
 
@@ -244,8 +259,10 @@ Without filler words:
 | AI SDK, `toolSearch()` | 53.5 | 13.8 | 17.9 | 38.6 | 22.5 | 19.8 | 52.9 | 43.3 | 31.2 | 27.7 | 32.6 |
 | Mastra, `ToolSearchProcessor` | 60.5 | 20.2 | 33.5 | 41.6 | 25.6 | 26.4 | 60.8 | 56.6 | 31.8 | 34.6 | 39.7 |
 | Strands Agents, `KeywordToolSearchStrategy` | 57.5 | 17.0 | 31.8 | 41.6 | 33.8 | 30.6 | 68.3 | 50.9 | 36.4 | 35.4 | 40.9 |
+| Pi, `tool_search` | 44.0 | 14.9 | 10.5 | 41.6 | 22.5 | 27.4 | 73.8 | 41.9 | 40.4 | 26.8 | 35.2 |
 | AI SDK with toolcue | 59.5 | 18.1 | 35.1 | 41.6 | 36.6 | 32.0 | 64.2 | 69.3 | 40.0 | 37.2 | 44.1 |
 | Strands Agents with toolcue | 59.5 | 20.2 | 37.6 | 41.6 | 36.6 | 32.0 | 77.3 | 78.6 | 40.0 | 37.9 | 47.0 |
+| Pi with toolcue | 59.5 | 18.1 | 36.9 | 41.6 | 36.6 | 32.0 | 77.2 | 78.6 | 40.0 | 37.5 | 46.7 |
 
 **Other languages**
 
@@ -254,12 +271,29 @@ Without filler words:
 | AI SDK, `toolSearch()` | 1.0 | 0.9 | 51.0 |
 | Mastra, `ToolSearchProcessor` | 0.6 | 0.0 | 46.9 |
 | Strands Agents, `KeywordToolSearchStrategy` | 1.8 | 0.9 | 49.0 |
+| Pi, `tool_search` | 91.8 | 71.6 | 51.0 |
 | AI SDK with toolcue | 90.8 | 71.1 | 65.3 |
 | Strands Agents with toolcue | 96.8 | 74.4 | 83.7 |
+| Pi with toolcue | 96.2 | 73.9 | 83.7 |
 
-All three split text at spaces and punctuation, so a Chinese sentence is one long word. In the AI SDK, the missing parameters cost `toolcue` most on the Arabic set, where many words of a request stand only there.
+The three frameworks split text at spaces and punctuation, so a Chinese sentence is one long word. Pi finds the words with `Intl.Segmenter`. In the AI SDK, the missing parameters cost `toolcue` most on the Arabic set, where many words of a request stand only there.
 
-Without filler words, Mastra is slightly ahead of `toolcue` in the AI SDK on `ots_mcp_1k` and `livemcpbench`, level on `toolret_apibank` and behind on the other six. Strands Agents comes closest on English sentences: 35.5 against 38.2 on the first six sets.
+Without filler words, Mastra is slightly ahead of `toolcue` in the AI SDK on `ots_mcp_1k` and `livemcpbench`, level on `toolret_apibank` and behind on the other six. Strands Agents comes closest on English sentences: 35.5 against 38.2 on the first six sets. Pi is made for a few words, and finds much less with whole sentences.
+
+<a id="what-pi-loads"></a>
+
+**What Pi loads**
+
+What a search finds stays in the context of Pi until the end of the session. When the model does not say how many tools it wants, Pi loads 8 and `toolcue` 5. This table counts all of them, and takes 4 characters of their definitions in JSON as one token:
+
+| Search | ots_mcp_1k, every needed tool, % | Tokens | livemcpbench, every needed tool, % | Tokens |
+|---|---:|---:|---:|---:|
+| Pi, `tool_search` | 24.5 | 3,623 | 18.1 | 3,470 |
+| Pi with toolcue | 59.5 | 679 | 18.1 | 1,024 |
+| Pi, `tool_search`, without filler words | 51.5 | 2,158 | 20.2 | 2,495 |
+| Pi with toolcue, without filler words | 59.5 | 680 | 18.1 | 971 |
+
+These are the two sets with tools of MCP servers. A long definition contains more words of any request, so Pi often puts the longest ones first. `livemcpbench` has only 94 requests: two points are two requests.
 
 ## Tuning data
 

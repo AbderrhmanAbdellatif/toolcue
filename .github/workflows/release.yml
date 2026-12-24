@@ -118,3 +118,18 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Publish, unless this version is already there
         run: npm view "toolcue@${GITHUB_REF_NAME#v}" version | grep . || npm publish
+
+  github:
+    needs: [crate, python, npm]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Show the changes on GitHub, unless they are already there
+        run: |
+          gh release view "$GITHUB_REF_NAME" && exit
+          awk -v version="${GITHUB_REF_NAME#v}" '/^## / { on = $2 == version; next } on' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}

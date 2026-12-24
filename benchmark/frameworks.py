@@ -1,12 +1,13 @@
-"""Compare toolcue with the search that comes with Pydantic AI, FastMCP and LangChain.
+"""Compare toolcue with the search of Pydantic AI, FastMCP, LangChain and LiveKit Agents.
 
-    pip install "./python[pydantic-ai,fastmcp,langchain]"
+    pip install "./python[pydantic-ai,fastmcp,langchain,livekit]"
     python3 benchmark/prepare.py
-    python3 benchmark/frameworks.py [DATA_DIR]        (default: benchmark/data, about 15 minutes)
+    python3 benchmark/frameworks.py [DATA_DIR]        (default: benchmark/data, about 25 minutes)
 
 Every framework runs its own code: `keywords_search`, the function behind
-`ToolSearch(strategy="keywords")`, the index of `BM25SearchTransform`, and
-`BM25ToolRetriever`, the default of `ToolSearchMiddleware`.
+`ToolSearch(strategy="keywords")`, the index of `BM25SearchTransform`,
+`BM25ToolRetriever`, the default of `ToolSearchMiddleware`, and
+`BM25SearchStrategy`, the default of `ToolSearchToolset`.
 """
 
 import asyncio
@@ -22,9 +23,11 @@ from fastmcp.server.transforms.search import BM25SearchTransform
 from fastmcp.tools import Tool
 from langchain.agents.middleware import BM25ToolRetriever
 from langchain_core.tools import StructuredTool
+from livekit.agents.beta.toolsets.tool_search import BM25SearchStrategy, SearchItem
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets._tool_search import keywords_search
 
+from toolcue.livekit import ToolcueSearchStrategy
 from toolcue.pydantic_ai import search
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -43,6 +46,12 @@ def load(folder, name):
     return data["tools"], names, requests
 
 
+def parameters(schema):
+    """The names and descriptions that LiveKit Agents reads of a schema."""
+    own = schema.get("properties") or {}
+    return {name: (value.get("description") or "") if isinstance(value, dict) else "" for name, value in own.items()}
+
+
 def methods(tools, names):
     definitions = [ToolDefinition(name=n, description=t["description"], parameters_json_schema=t["schema"])
                    for n, t in zip(names, tools)]
@@ -53,12 +62,18 @@ def methods(tools, names):
                                 args_schema={"type": "object", "properties": t["schema"].get("properties") or {}})
                  for n, t in zip(names, tools)]
     retriever = BM25ToolRetriever(k=5)
+    items = [SearchItem(None, n, t["description"] or "", parameters(t["schema"])) for n, t in zip(names, tools)]
+    livekit, livekit_toolcue = BM25SearchStrategy(), ToolcueSearchStrategy()
+    livekit.build_index(items)
+    livekit_toolcue.build_index(items)
     context = SimpleNamespace(discovered_tool_names=set())
     return {
         "Pydantic AI, `keywords`": lambda text: keywords_search(context, [text], definitions),
         "FastMCP, `BM25SearchTransform`": lambda text: [names[i] for i in bm25._index.query(text, 10)],
         "LangChain, `BM25ToolRetriever`": lambda text: [hit.tool.name for hit in retriever.retrieve(text, langchain, None)],
-        "toolcue": lambda text: search(context, [text], definitions),
+        "LiveKit Agents, `BM25SearchStrategy`": lambda text: [i.name for i in livekit.search(text, items, 5)],
+        "LiveKit Agents with toolcue": lambda text: [i.name for i in livekit_toolcue.search(text, items, 5)],
+        "The others with toolcue": lambda text: search(context, [text], definitions),
     }
 
 
