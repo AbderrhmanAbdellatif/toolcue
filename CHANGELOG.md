@@ -4,7 +4,7 @@ This project follows [Semantic Versioning](https://semver.org). While it is belo
 
 ## 0.2.3
 
-- Fixed in all three packages: a request with one very long word, such as a DNA sequence, could block the search for minutes. 128,000 letters took more than 2 seconds in Rust and Python, and 32,000 took about 10 seconds in JavaScript. Now both take less than 0.02 seconds.
+- Fixed in all three packages: a request with one very long word, such as a DNA sequence, could block the search for minutes. 128,000 letters took about 2 seconds in Rust and Python, and 32,000 took about 10 seconds in JavaScript. Now both take less than 0.02 seconds.
 - Strands Agents: `searchStrategy` of `toolcue/strands` for `Offload.defer(..., { searchStrategy })`.
 - Claude API: examples with the tool runner of the Anthropic SDK, in the READMEs of the npm and the Python package.
 - Benchmark: the search of Strands Agents.
