@@ -2,6 +2,7 @@
 
 [![crates.io](https://img.shields.io/crates/v/toolcue.svg)](https://crates.io/crates/toolcue)
 [![PyPI](https://img.shields.io/pypi/v/toolcue.svg)](https://pypi.org/project/toolcue/)
+[![npm](https://img.shields.io/npm/v/toolcue.svg)](https://www.npmjs.com/package/toolcue)
 [![docs.rs](https://docs.rs/toolcue/badge.svg)](https://docs.rs/toolcue)
 
 Tool search for AI agents. Give it hundreds of MCP or function tools and a short request, and it returns the few that fit.
@@ -11,16 +12,18 @@ An agent with many MCP servers cannot send every tool definition to the model on
 - **Fast and small.** About 40 microseconds for a few keywords among 1,000 tools, 120 for a full question. It adds about 130 KB to a size-optimized program, with no model, no network and no `unsafe`. `serde_json` is the only dependency, and it is optional.
 - **Made for tool names.** `mcp__github__createPullRequest` is found by "pull request", by `create_pull_request` and by its full name.
 - **Covers a request with several steps.** Near-copies of a tool already found are held back, so "check the weather and email it" gets a tool for each part.
-- **Chinese and Arabic too.** On Chinese tools, five of the seven other searches we measured succeed for fewer than 13% of requests, and `toolcue` for 74% and 97% ([numbers](#other-languages)).
+- **Chinese and Arabic too.** On Chinese tools, seven of the nine other searches we measured succeed for fewer than 13% of requests, and `toolcue` for 74% and 97% ([numbers](#other-languages)).
 - **Always the same answer.** The order in which servers connect never changes a result. Equal runs send equal prompts, which prompt caches need.
 
 | You use | Start with |
 |---|---|
 | Rust | `cargo add toolcue`, then the example below |
+| AI SDK | `npm install toolcue`, [one argument](#ai-sdk) |
 | Pydantic AI | `pip install "toolcue[pydantic-ai]"`, [one argument](#pydantic-ai) |
 | FastMCP | `pip install "toolcue[fastmcp]"`, [one argument](#fastmcp) |
 | LangChain | `pip install "toolcue[langchain]"`, [one argument](#langchain) |
 | Other Python | `pip install toolcue`, [three calls](#python) |
+| Other JavaScript | `npm install toolcue`, [three calls](#javascript) |
 
 ```rust
 use serde_json::json;
@@ -65,6 +68,13 @@ Requests for which **every** needed tool is in the first 5 results, in %:
 
 \* New requests, but the tools were also in the data used for tuning, which flatters `toolcue`.
 
+These requests are whole sentences. zeroclaw and rig ask the model for a few keywords instead, and those suit them better. The same without filler words such as "the", "I" or "please":
+
+| | zeroclaw | rig | Codex | toolcue |
+|---|---:|---:|---:|---:|
+| Mean of the six sets without a star | 22.9 | 26.6 | 35.4 | **37.6** |
+| Mean of all nine | 26.2 | 29.6 | 39.4 | **46.8** |
+
 And when the agent already knows the name, share of the 525 LiveMCPBench tools that come first:
 
 | | `create_event` | `calendar__create_event` | `mcp__calendar__create_event` | `create event` |
@@ -80,13 +90,15 @@ These are the search rules of three open agents, rebuilt from their source. The 
 
 The same measure, with both the requests and the descriptions in Chinese or Arabic:
 
-| Dataset | Tools | zeroclaw | rig | Codex | Pydantic AI | FastMCP | LangChain | toolcue |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| ACEBench, Chinese | 1,316 | 0.4 | 1.0 | 85.0 | 2.8 | 1.8 | 4.2 | **96.8** |
-| ITC, Chinese | 2,782 | 0.0 | 1.9 | 55.9 | 9.0 | 1.4 | 12.3 | **74.4** |
-| Arabic Function Calling \* | 36 | 49.0 | 44.9 | 55.1 | 51.0 | 53.1 | 0.0 | **83.7** |
+| Dataset | Tools | zeroclaw | rig | Codex | toolcue |
+|---|---:|---:|---:|---:|---:|
+| ACEBench, Chinese | 1,316 | 0.4 | 1.0 | 85.0 | **96.8** |
+| ITC, Chinese | 2,782 | 0.0 | 1.9 | 55.9 | **74.4** |
+| Arabic Function Calling \* | 36 | 49.0 | 44.9 | 55.1 | **83.7** |
 
 \* 49 new requests, but the Arabic rules of `toolcue` were written with other requests for the same 36 tools, which flatters it.
+
+The searches of five frameworks are [further down](#compared).
 
 The requests were written by models that knew the tools, so real ones will do worse everywhere. A request in one language does not find tools described in another: no word search can do that.
 
@@ -97,6 +109,22 @@ The requests were written by models that knew the tools, so real ones will do wo
 With only a handful of tools, send them all.
 
 ## Use it with a framework
+
+### AI SDK
+
+```ts
+import { generateText, isStepCount, toolSearch } from "ai";
+import { search } from "toolcue/ai";
+
+const result = await generateText({
+  model: "openai/gpt-6-luna",
+  tools: { search: toolSearch({ search }), ...tools },
+  stopWhen: isStepCount(10),
+  prompt: "Open a pull request for this branch and tell the team.",
+});
+```
+
+This takes the place of the SDK's own keyword search. It covers the tools with `deferLoading: true`, by their names and descriptions. The `search` option needs version 7.0.127 of `ai`.
 
 ### Pydantic AI
 
@@ -138,17 +166,21 @@ It takes the place of `BM25ToolRetriever` and also loads 5 tools per search, unl
 
 ### Compared
 
-The search that each framework brings along against `toolcue`, every needed tool in the first 5, in %:
+The search that each framework brings along against `toolcue` in its place. Every needed tool in the first 5, in %:
 
-| | Pydantic AI, `keywords` | FastMCP, `BM25SearchTransform` | LangChain, `BM25ToolRetriever` | toolcue |
-|---|---:|---:|---:|---:|
-| English sentences, mean of six datasets | 11.5 | 29.9 | 28.1 | **38.2** |
-| The same without filler words | 23.3 | 33.6 | 33.5 | **37.9** |
-| Chinese, ACEBench | 2.8 | 1.8 | 4.2 | **96.8** |
-| Chinese, ITC | 9.0 | 1.4 | 12.3 | **74.4** |
-| Arabic \* | 51.0 | 53.1 | 0.0 | **83.7** |
+| Search | English sentences | Without filler words | Chinese, ACEBench | Chinese, ITC | Arabic \* |
+|---|---:|---:|---:|---:|---:|
+| Pydantic AI, `keywords` | 11.5 | 23.3 | 2.8 | 9.0 | 51.0 |
+| FastMCP, `BM25SearchTransform` | 29.9 | 33.6 | 1.8 | 1.4 | 53.1 |
+| LangChain, `BM25ToolRetriever` | 28.1 | 33.5 | 4.2 | 12.3 | 0.0 |
+| These three with `toolcue` | **38.2** | **37.9** | **96.8** | **74.4** | **83.7** |
+| AI SDK, `toolSearch()` | 14.3 | 27.7 | 1.0 | 0.9 | 51.0 |
+| AI SDK with `toolcue` | **37.3** | **37.2** | **90.8** | **71.1** | **65.3** |
+| Mastra, `ToolSearchProcessor` | 31.0 | 34.6 | 0.6 | 0.0 | 46.9 |
 
 \* See [Other languages](#other-languages): this number flatters `toolcue`.
+
+The English columns are means of six datasets. The AI SDK does not pass the parameters of the tools on, which is why `toolcue` finds less there. Mastra has no place for another search.
 
 ## Use it with a model API
 
@@ -229,6 +261,24 @@ index.add(tools, server="github")          # a tools/list result or a list of to
 for hit in index.search("open a pull request", limit=5):
     print(hit.server, hit.name)
 ```
+
+## JavaScript
+
+```sh
+npm install toolcue
+```
+
+```ts
+import { Index } from "toolcue";
+
+const index = new Index();
+index.add(tools, "github");                // a tools/list result or a list of tool objects
+for (const hit of index.search("open a pull request")) {
+  console.log(hit.server, hit.name);
+}
+```
+
+The package is the same ranking in TypeScript, without dependencies: 5 KB compressed, for Node 20 or newer, Bun, Deno, browsers and Cloudflare Workers.
 
 ## Good to know
 

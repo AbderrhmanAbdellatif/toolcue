@@ -1,0 +1,271 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { Index } from "toolcue";
+
+const event = {
+  name: "create_event",
+  description: "Add an event to the calendar.",
+  inputSchema: {
+    type: "object",
+    properties: { start_time: { type: "string", description: "When it starts" } },
+  },
+};
+const email = {
+  type: "function",
+  function: {
+    name: "sendEmail",
+    description: "Send a message.",
+    parameters: {
+      type: "object",
+      properties: { priority: { type: "string", enum: ["urgent", "normal"] } },
+    },
+  },
+};
+
+function office() {
+  const index = new Index();
+  assert.equal(index.add([event, email], "office"), 2);
+  return index;
+}
+
+const names = (index, request, limit) => index.search(request, limit).map((hit) => hit.name);
+
+test("finds tools by name, description, parameter and value", () => {
+  const index = office();
+  assert.deepEqual(names(index, "add something to my calendar"), ["create_event"]);
+  assert.deepEqual(names(index, "starts"), ["create_event"]);
+  assert.deepEqual(names(index, "urgent"), ["sendEmail"]);
+  assert.deepEqual(names(index, "quantum"), []);
+  assert.deepEqual(names(index, ""), []);
+  assert.deepEqual(new Index().search("event"), []);
+});
+
+test("exact names come first", () => {
+  const index = office();
+  for (const request of [
+    "createEvent",
+    "Create Event",
+    "mcp__office__create_event",
+    "use `create_event`",
+  ]) {
+    const [hit] = index.search(request, 1);
+    assert.deepEqual([hit.name, hit.server, hit.exact], ["create_event", "office", true], request);
+  }
+  assert.equal(index.search("calendar event", 1)[0].exact, false);
+});
+
+test("an exact name beats a tool with more matches", () => {
+  const index = new Index();
+  index.add([{ name: "run" }, { name: "run_run", description: "Run, run, run." }]);
+  const [first, second] = index.search("run");
+  assert.deepEqual([first.name, first.exact, second.exact], ["run", true, false]);
+  assert.ok(second.score > first.score);
+});
+
+test("covered words count less the next time", () => {
+  const index = new Index();
+  const add = (name, description) => index.add({ name, description });
+  for (let at = 0; at < 6; at++) add(`filler_${at}`, "Unrelated.");
+  for (const place of ["city", "town", "place"]) add(`weather_${place}`, "Weather.");
+  add("music", "Starts, stops, or repeats a song.");
+  add("other_music", "Sells instruments, notes, and lessons.");
+  add("old_music", "Sells records.");
+  assert.deepEqual(names(index, "weather music", 3), ["weather_city", "music", "weather_place"]);
+});
+
+test("reads every format", () => {
+  const parameters = { type: "object", properties: { city: { type: "string" } } };
+  const tool = { name: "get_weather", description: "Forecast." };
+  for (const tools of [
+    { ...tool, inputSchema: parameters },
+    { ...tool, input_schema: parameters },
+    { ...tool, parameters },
+    { ...tool, parametersJsonSchema: parameters },
+    { type: "function", function: { ...tool, parameters } },
+    { jsonrpc: "2.0", id: 1, result: { tools: [{ ...tool, inputSchema: parameters }] } },
+    [{ functionDeclarations: [{ ...tool, parameters }] }],
+    { function_declarations: [{ ...tool, parameters }] },
+  ]) {
+    const index = new Index();
+    assert.equal(index.add(tools, "w"), 1);
+    assert.equal(index.search("forecast")[0]?.server, "w", JSON.stringify(tools));
+    assert.deepEqual(names(index, "city"), ["get_weather"], JSON.stringify(tools));
+  }
+  const index = new Index();
+  index.add([
+    { type: "namespace", name: "crm", tools: [{ type: "function", name: "get_customer" }] },
+    { name: "t1", title: "Currency converter" },
+    { name: "t2", annotations: { title: "Language detector" } },
+  ]);
+  assert.equal(index.search("customer")[0].server, "crm");
+  assert.deepEqual(names(index, "currency"), ["t1"]);
+  assert.deepEqual(names(index, "language"), ["t2"]);
+});
+
+test("reads nested and shared schemas", () => {
+  const index = new Index();
+  index.add({
+    name: "book",
+    inputSchema: {
+      type: "object",
+      properties: {
+        guests: { type: "array", items: { properties: { passport: { description: "Document" } } } },
+        room: { anyOf: [{ enum: ["penthouse", 3, null] }, { type: "null" }] },
+        meal: { $ref: "#/$defs/Meal" },
+        kind: { const: "reservation" },
+        odd: true,
+      },
+      $defs: { Meal: { enum: ["breakfast"] }, Address: { properties: { postcode: {} } } },
+      additionalProperties: false,
+    },
+  });
+  for (const request of ["passport", "penthouse", "breakfast", "reservation", "postcode"]) {
+    assert.deepEqual(names(index, request), ["book"], request);
+  }
+});
+
+test("reads schemas that contain themselves", () => {
+  const node = { type: "object", properties: { label: { type: "string" } } };
+  for (const link of ["left", "right", "parent", "next"]) node.properties[link] = node;
+  const index = new Index();
+  index.add({ name: "tree", inputSchema: node });
+  assert.deepEqual(names(index, "label"), ["tree"]);
+  const list = [];
+  list.push(list);
+  assert.throws(() => index.add(list), TypeError);
+});
+
+test("adds nothing when something is not a tool", () => {
+  const index = new Index();
+  const wrong = { name: "TypeError", message: "expected a tool or a list of tools" };
+  for (const tools of ["text", null, 5, undefined, [1]]) {
+    assert.throws(() => index.add(tools), wrong);
+  }
+  assert.throws(() => index.add([{ name: "good" }, { description: "no name" }]), {
+    name: "TypeError",
+    message: "the tool at position 1 has no name",
+  });
+  assert.equal(index.size, 0);
+  assert.equal(index.add([]), 0);
+});
+
+test("tools can be replaced and removed", () => {
+  const index = office();
+  assert.equal(
+    index.add({ name: "sendEmail", description: "Schedule a newsletter." }, "office"),
+    1,
+  );
+  assert.equal(index.size, 2);
+  assert.deepEqual(names(index, "newsletter"), ["sendEmail"]);
+  assert.deepEqual(names(index, "urgent"), []);
+  assert.equal(index.remove("sendEmail"), false);
+  assert.equal(index.remove("sendEmail", "office"), true);
+  assert.equal(index.remove("sendEmail", "office"), false);
+  assert.deepEqual(names(index, "newsletter"), []);
+  assert.equal(index.removeServer("office"), 1);
+  assert.equal(index.removeServer("office"), 0);
+  assert.equal(index.size, 0);
+});
+
+test("the filter runs before the limit", () => {
+  const index = new Index();
+  for (let at = 0; at < 100; at++) index.add({ name: "read_file" }, `s${at}`);
+  const hits = index.search("read file", 5, ({ server }) => server === "s77");
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].server, "s77");
+  assert.equal(index.search("read_file", 5, () => false).length, 0);
+  assert.equal(index.search("read_file").length, 5);
+  assert.equal(index.search("read_file", 70).length, 70);
+  assert.equal(index.search("read_file", Infinity).length, 100);
+  assert.deepEqual(index.search("read_file", 0), []);
+});
+
+test("explains a result", () => {
+  const index = office();
+  const [hit] = index.search("urgent email");
+  const reasons = index.explain("urgent email", "sendEmail", "office");
+  assert.deepEqual(reasons.map(({ word, field }) => [word, field]).sort(), [
+    ["email", "name"],
+    ["urgent", "param_value"],
+  ]);
+  const sum = reasons.reduce((total, { score }) => total + score, 0);
+  assert.ok(Math.abs(sum - hit.score) < 1e-5);
+  assert.deepEqual(index.explain("urgent email", "sendEmail"), []);
+  assert.deepEqual(index.explain("calendar", "sendEmail", "office"), []);
+});
+
+const WORDS = `get create list weather event calendar file user message issue search flight price
+  convert image city HTTPServer sha256 données 天气 طقس الطقس احسب حساب the of`.split(/\s+/);
+
+function randomOf(seed) {
+  const below = (end) => {
+    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+    return (seed >>> 8) % end;
+  };
+  const words = (most, joint) =>
+    Array.from({ length: 1 + below(most) }, () => WORDS[below(WORDS.length)]).join(joint);
+  const tool = () => ({
+    name: words(3, "_"),
+    description: words(12, " "),
+    parameters: {
+      properties: { [words(2, "_")]: { description: words(6, " "), enum: [words(2, " ")] } },
+    },
+  });
+  return { below, words, tool };
+}
+
+test("a changed index equals a new one, in any order", () => {
+  const { below, words, tool } = randomOf(23);
+  for (let round = 0; round < 10; round++) {
+    const index = new Index();
+    const tools = new Map();
+    for (let step = 0; step < 200; step++) {
+      const server = ["", "a", "b_c"][below(3)];
+      if (below(3) === 0 && tools.size > 0) {
+        const [key, [old, from]] = [...tools][below(tools.size)];
+        assert.equal(index.remove(old.name, from), true);
+        tools.delete(key);
+      } else {
+        const next = tool();
+        index.add(next, server);
+        tools.set(`${server}/${next.name}`, [next, server]);
+      }
+      assert.equal(index.size, tools.size);
+      if (below(5) === 0) index.search(words(8, " "));
+    }
+    const fresh = new Index();
+    for (const [next, server] of [...tools.values()].reverse()) fresh.add(next, server);
+    for (let at = 0; at < 40; at++) {
+      const request = words(8, " ");
+      assert.deepEqual(index.search(request, 7), fresh.search(request, 7), request);
+    }
+  }
+});
+
+test("any text is safe", () => {
+  const { below } = randomOf(91);
+  const pool = [
+    ..."aZ9_-. :/\\\"'\n\t\0éİıßæ漢かな한글ًـأى٣۴🙂\u0301\u200B\u{10FFFF}ǅﬁ",
+    "\uD83D",
+    "\uDE42",
+  ];
+  const text = (most) =>
+    Array.from({ length: below(most) }, () => pool[below(pool.length)]).join("");
+  const index = new Index();
+  for (const name of ["constructor", "__proto__", "toString"]) index.add({ name });
+  assert.deepEqual(names(index, "constructor"), ["constructor"]);
+  for (let at = 0; at < 300; at++) {
+    const properties = { [text(10)]: { description: text(20), enum: [text(8)] } };
+    index.add(
+      { name: `x${text(20)}`, title: text(10), description: text(60), parameters: { properties } },
+      text(6),
+    );
+  }
+  for (let at = 0; at < 1000; at++) {
+    const request = text(40);
+    for (const { name, server, score } of index.search(request)) {
+      assert.ok(Number.isFinite(score));
+      index.explain(request, name, server);
+    }
+  }
+});

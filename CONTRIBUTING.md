@@ -6,6 +6,7 @@ Bug reports with a tool list and a request that should have found something else
 cargo test
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
+cd js && npm ci && npm test
 ```
 
 A change to the ranking needs numbers. Run the benchmark before and after, tune only on the four tuning datasets, and show all of the results, also the ones that got worse:
@@ -14,5 +15,7 @@ A change to the ranking needs numbers. Run the benchmark before and after, tune 
 python3 benchmark/prepare.py
 cd benchmark && cargo run --release
 ```
+
+The ranking exists twice, in `src` and in `js/src`, and a change goes into both. `UPDATE_SAME=1 cargo test --test same` writes the new results of the crate to `tests/same.json`, and `npm test` then says whether the npm package gives the same.
 
 The crate stays small: no `unsafe`, no dependency besides `serde_json`, and Rust 1.74 must keep working.

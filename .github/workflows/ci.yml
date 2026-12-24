@@ -80,3 +80,18 @@ jobs:
           python-version: "3.13"
       - run: pip install pytest mcp "./python[pydantic-ai,fastmcp,langchain]"
       - run: pytest python/tests
+
+  npm:
+    strategy:
+      matrix:
+        node: [20, 22, 24, 26]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci
+        working-directory: js
+      - run: npm test
+        working-directory: js

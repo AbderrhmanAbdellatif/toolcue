@@ -1,5 +1,7 @@
 # How toolcue ranks tools
 
+The Rust crate holds this ranking and the Python package calls it. The npm package repeats it in TypeScript, with the same 32-bit numbers, so that it runs everywhere without a compiled part. [`same.json`](../tests/same.json) holds the results that both must give.
+
 ## Reading text
 
 Every text is split into words, and each word is folded: lower case, no accents, one form for the variants of an Arabic letter, digits as 0 to 9.

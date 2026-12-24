@@ -14,12 +14,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: The tag, the crate and the Python package have the same version
+      - name: The tag and the packages have the same version
         run: |
           version="${GITHUB_REF_NAME#v}"
           grep -qx "version = \"$version\"" Cargo.toml
           grep -qx "version = \"$version\"" python/Cargo.toml
           grep -qx "version = \"$version\"" python/pyproject.toml
+          grep -qx "  \"version\": \"$version\"," js/package.json
       - run: cargo test
 
   crate:
@@ -90,3 +91,24 @@ jobs:
           merge-multiple: true
           path: dist
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  npm:
+    needs: check
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: js
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: npm ci
+      - run: npm test
+      - name: Publish, unless this version is already there
+        run: npm view "toolcue@${GITHUB_REF_NAME#v}" version | grep . || npm publish

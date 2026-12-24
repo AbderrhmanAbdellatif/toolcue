@@ -1,0 +1,242 @@
+/** A folded word of a text, or a whole compound name such as `createevent`. */
+export interface Word {
+  readonly text: string;
+  readonly compound: boolean;
+}
+
+const BREAK = 0;
+const LOWER = 1;
+const UPPER = 2;
+const DIGIT = 3;
+const LETTER = 4;
+const MARK = 5;
+const IDEOGRAPH = 6;
+
+const MARKS = /[\u0300-\u036F\u0610-\u061A\u0640\u064B-\u065F\u0670]/;
+const IDEOGRAPHS = /[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF]/;
+const NUMERIC = /\p{N}/u;
+const UPPERCASE = /\p{Uppercase}/u;
+const LOWERCASE = /\p{Lowercase}/u;
+const ALPHABETIC = /\p{Alphabetic}/u;
+
+function kindOf(char: string): number {
+  if (char < "\u0080") {
+    if (char >= "a" && char <= "z") return LOWER;
+    if (char >= "A" && char <= "Z") return UPPER;
+    return char >= "0" && char <= "9" ? DIGIT : BREAK;
+  }
+  if (MARKS.test(char)) return MARK;
+  if (IDEOGRAPHS.test(char)) return IDEOGRAPH;
+  if (NUMERIC.test(char)) return DIGIT;
+  if (UPPERCASE.test(char)) return UPPER;
+  if (LOWERCASE.test(char)) return LOWER;
+  return ALPHABETIC.test(char) ? LETTER : BREAK;
+}
+
+const PLAIN = new Map<string, string>();
+for (const [ranges, plain] of [
+  ["ÀÅàåĀą", "a"],
+  ["ÆÆææ", "ae"],
+  ["ÇÇççĆč", "c"],
+  ["ÐÐððĎđ", "d"],
+  ["ÈËèëĒě", "e"],
+  ["Ĝģ", "g"],
+  ["Ĥħ", "h"],
+  ["ÌÏìïĨı", "i"],
+  ["Ĵĵ", "j"],
+  ["Ķĸ", "k"],
+  ["Ĺł", "l"],
+  ["ÑÑññŃŋ", "n"],
+  ["ÒÖØØòöøøŌő", "o"],
+  ["Œœ", "oe"],
+  ["Ŕř", "r"],
+  ["ŚšȘș", "s"],
+  ["ßß", "ss"],
+  ["ŢŧȚț", "t"],
+  ["ÙÜùüŨų", "u"],
+  ["Ŵŵ", "w"],
+  ["ÝÝýýÿÿŶŸ", "y"],
+  ["Źž", "z"],
+  ["آأإإٱٱ", "ا"],
+  ["ىىئئیی", "ي"],
+  ["ةةہہ", "ه"],
+  ["ؤؤ", "و"],
+  ["کک", "ك"],
+] as const) {
+  for (let at = 0; at < ranges.length; at += 2) {
+    for (let code = ranges.charCodeAt(at); code <= ranges.charCodeAt(at + 1); code++) {
+      PLAIN.set(String.fromCharCode(code), plain);
+    }
+  }
+}
+for (let digit = 0; digit < 10; digit++) {
+  PLAIN.set(String.fromCharCode(0x0660 + digit), String(digit));
+  PLAIN.set(String.fromCharCode(0x06f0 + digit), String(digit));
+}
+
+function fold(char: string): string {
+  if (char < "\u0080") return char.toLowerCase();
+  return PLAIN.get(char) ?? (MARKS.test(char) ? "" : char.toLowerCase());
+}
+
+/** The letters and digits of `text`, folded and joined. */
+export function compact(text: string): string {
+  let out = "";
+  for (const char of text) {
+    if (kindOf(char) !== BREAK) out += fold(char);
+  }
+  return out;
+}
+
+/**
+ * Splits a text into folded words.
+ *
+ * Names split at `_`, `-`, humps and digits, and are followed by the whole name
+ * as one compound word. Scripts without spaces split into pairs.
+ */
+export function split(text: string): Word[] {
+  const words: Word[] = [];
+  let word = "";
+  let nameStart = 0;
+  let lastIdeograph = "";
+
+  const push = (text: string, compound: boolean) => words.push({ text, compound });
+  const endWord = () => {
+    if (word) push(word, false);
+    word = "";
+  };
+  const endName = () => {
+    if (words.length > nameStart + 1) {
+      const name = words.slice(nameStart).map((w) => w.text);
+      push(name.join(""), true);
+    }
+    nameStart = words.length;
+  };
+
+  const chars = [...text];
+  const kinds = chars.map(kindOf);
+  let previous = BREAK;
+  for (let at = 0; at < chars.length; at++) {
+    const char = chars[at]!;
+    const current = kinds[at]!;
+    const next = kinds[at + 1] ?? BREAK;
+    if (current === MARK) continue;
+    if (current === BREAK) {
+      const link = (char === "_" || char === "-") && previous !== BREAK && next !== BREAK;
+      endWord();
+      if (!link) endName();
+    } else if (current === IDEOGRAPH) {
+      const follows = previous === IDEOGRAPH;
+      if (!follows) {
+        endWord();
+        endName();
+      }
+      if (follows) push(lastIdeograph + char, false);
+      else if (next !== IDEOGRAPH) push(char, false);
+      lastIdeograph = char;
+      nameStart = words.length;
+    } else {
+      const hump =
+        current === UPPER && (previous === LOWER || (previous === UPPER && next === LOWER));
+      if (hump || (current === DIGIT) !== (previous === DIGIT)) endWord();
+      word += fold(char);
+    }
+    previous = current;
+  }
+  endWord();
+  endName();
+  return words;
+}
+
+const length = (text: string) => [...text].length;
+const endsWithAny = (word: string, endings: readonly string[]) =>
+  endings.some((ending) => word.endsWith(ending));
+
+/** Removes common English and Arabic endings, so that "creating" meets "create". */
+export function stem(word: string): string {
+  if (isArabic(word)) return light(word);
+  if (!/^[a-z]{4,}$/.test(word)) return word;
+  const short = noun(verb(plural(word)));
+  return short.length > 4 && short.endsWith("e") ? short.slice(0, -1) : short;
+}
+
+function plural(word: string): string {
+  if (word.endsWith("ies") && word.length > 4) return word.slice(0, -3) + "y";
+  if (endsWithAny(word, ["sses", "xes", "ches", "shes", "zzes"])) return word.slice(0, -2);
+  if (word.endsWith("s") && !endsWithAny(word, ["ss", "us", "is"])) return word.slice(0, -1);
+  return word;
+}
+
+function verb(word: string): string {
+  for (const ending of ["ing", "ed"]) {
+    const base = word.slice(0, -ending.length);
+    if (!word.endsWith(ending) || base.length < 3 || !/[aeiouy]/.test(base)) continue;
+    const last = base.at(-1)!;
+    const double = last === base.at(-2) && base.length > 3 && !"aeiouylsz".includes(last);
+    return double ? base.slice(0, -1) : base;
+  }
+  return word;
+}
+
+function noun(word: string): string {
+  for (const [ending, kept] of [
+    ["ation", 2],
+    ["ition", 2],
+    ["ator", 2],
+    ["ment", 0],
+    ["er", 0],
+  ] as const) {
+    if (!word.endsWith(ending)) continue;
+    const least = ending === "ment" ? 3 : 4;
+    const long = word.length + kept >= ending.length + least;
+    return long ? word.slice(0, word.length - ending.length + kept) : word;
+  }
+  return word;
+}
+
+const isArabic = (word: string) => /^[\u0621-\u064A]/.test(word);
+
+/** The "light10" rules for Arabic: no article, no "and", no common endings. */
+function light(word: string): string {
+  const cut = (starts: readonly string[], least: number) => {
+    for (const start of starts) {
+      const rest = word.slice(start.length);
+      if (word.startsWith(start) && length(rest) >= least) return rest;
+    }
+    return undefined;
+  };
+  word = cut(["ال", "وال", "بال", "كال", "فال", "لل"], 2) ?? cut(["و"], 3) ?? word;
+  for (const end of ["ها", "ان", "ات", "ون", "ين", "يه", "ه", "ي"]) {
+    const rest = word.slice(0, -end.length);
+    if (word.endsWith(end) && length(rest) >= 2) word = rest;
+  }
+  return word;
+}
+
+/**
+ * The letters that the forms of an Arabic word share, after a root sign.
+ *
+ * Requests use verbs where descriptions use nouns. This brings "احسب"
+ * (calculate) and "حساب" (calculation) together.
+ */
+export function root(stem: string): string | undefined {
+  if (!isArabic(stem)) return undefined;
+  let letters = [...stem].filter((letter) => letter !== "ا");
+  if (letters.length > 3 && "تمينبلس".includes(letters[0]!)) letters.shift();
+  if (letters.length > 3) letters = letters.filter((letter) => letter !== "ي");
+  if (letters.length > 3 && "نلك".includes(letters.at(-1)!)) letters.pop();
+  return letters.length > 2 ? "√" + letters.join("") : undefined;
+}
+
+const STOP_WORDS = new Set(
+  `about all also am an and any are as at be because been but by can could did do does for from
+  had has have he help her here him his how if in into is it its just let ll me my need no not of
+  on or our out please re she should so some than that the their them then there these they this
+  those to too up us ve very want was we were what when where which who why will with would you
+  your الي ان او علي عن في مع من`.split(/\s+/),
+);
+
+/** Whether a word says nothing about which tool is meant. */
+export function isStopWord(word: string): boolean {
+  return (word.length === 1 && word < "\u0080") || STOP_WORDS.has(word);
+}

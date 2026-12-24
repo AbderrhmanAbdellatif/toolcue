@@ -27,15 +27,11 @@ from pydantic_ai.toolsets._tool_search import keywords_search
 
 from toolcue.pydantic_ai import search
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+FILLERS = set(open(os.path.join(HERE, "fillers.txt"), encoding="utf-8").read().split())
 SENTENCES = ["ots_mcp_1k", "livemcpbench", "toolret_toolbench", "toolret_apibank", "toolret_toolink",
              "toolret_gorilla", "bfcl_live", "seal_test", "metatool_multi"]
 LANGUAGES = ["acebench_zh", "itc_zh", "arabic_test"]
-FILLERS = set("""a about all also am an and any are as at be been being but by can could did do does find for from get
-    give had has have he help her here him his how i id if im in into is it its ive just know let lets like ll many
-    may me might mine more most much must my need no nor not now of on one only or other our out over own per please re
-    really s same shall she should show so some such t than that the their them then there these they this those to too
-    two up us use used using ve very want was we were what when where which who whom whose why will with would you
-    your""".split())
 
 
 def load(folder, name):
@@ -121,7 +117,7 @@ def lookups(folder):
 def main():
     logging.disable(logging.WARNING)
     warnings.filterwarnings("ignore")
-    folder = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+    folder = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "data")
     lookups(folder)
     sets(folder, "Other languages", LANGUAGES)
     sets(folder, "Requests as they are", SENTENCES)

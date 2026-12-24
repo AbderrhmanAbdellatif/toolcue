@@ -1,0 +1,45 @@
+{
+  "name": "toolcue",
+  "version": "0.2.2",
+  "description": "Tool search for AI agents: finds the right MCP tools among hundreds, in microseconds, without a model",
+  "keywords": [
+    "mcp",
+    "ai-sdk",
+    "ai",
+    "agents",
+    "tool-search",
+    "tools",
+    "bm25",
+    "llm"
+  ],
+  "license": "MIT OR Apache-2.0",
+  "homepage": "https://github.com/AbderrhmanAbdellatif/toolcue#javascript",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AbderrhmanAbdellatif/toolcue.git",
+    "directory": "js"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js",
+    "./ai": "./dist/ai.js"
+  },
+  "files": [
+    "dist",
+    "LICENSE-*"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc",
+    "pretest": "npm run build",
+    "test": "node --test",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "ai": "^7.1.20",
+    "typescript": "^7.1.2"
+  }
+}

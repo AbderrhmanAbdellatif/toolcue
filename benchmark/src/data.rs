@@ -1,4 +1,5 @@
 use serde_json::Value;
+use std::collections::HashSet;
 use std::path::Path;
 
 pub struct Definition {
@@ -55,4 +56,24 @@ impl Dataset {
                 .collect(),
         }
     }
+
+    /// The same requests as a few words, closer to what a model writes.
+    pub fn without_fillers(mut self) -> Dataset {
+        for request in &mut self.requests {
+            let short = without_fillers(&request.text);
+            if !short.is_empty() {
+                request.text = short;
+            }
+        }
+        self
+    }
+}
+
+fn without_fillers(text: &str) -> String {
+    let fillers: HashSet<&str> = include_str!("../fillers.txt").split_whitespace().collect();
+    let words: Vec<&str> = text
+        .split(|c: char| !c.is_alphanumeric() && c != '_')
+        .filter(|word| !word.is_empty() && !fillers.contains(word.to_lowercase().as_str()))
+        .collect();
+    words.join(" ")
 }

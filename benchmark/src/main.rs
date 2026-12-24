@@ -33,6 +33,16 @@ const NEW_TOOLS: usize = 6;
 /// Requests and descriptions in Chinese and in Arabic.
 const LANGUAGES: &[&str] = &["acebench_zh", "itc_zh", "arabic_test"];
 
+type View = (&'static str, fn(&Score) -> f64);
+
+const VIEWS: &[View] = &[
+    ("every needed tool in the first 5, % of requests", |s| {
+        s.all5
+    }),
+    ("nDCG@10", |s| s.ndcg10),
+    ("a needed tool in first place, % of requests", |s| s.first),
+];
+
 fn main() {
     let folder = std::env::args().nth(1).unwrap_or_else(|| "data".into());
     for (title, names) in [
@@ -46,7 +56,7 @@ fn main() {
             .collect();
         assert!(sets.iter().all(|s| s.tuning == (title == "Tuning data")));
         let new_tools = if title == "Test data" { NEW_TOOLS } else { 0 };
-        report(title, &sets, new_tools);
+        report(title, &sets, new_tools, VIEWS);
         if new_tools > 0 {
             compare::report(&sets, "Codex, function tools");
         }
@@ -58,18 +68,15 @@ fn main() {
         if let Some(largest) = find("toolret_toolbench") {
             speed::report(largest);
         }
+        if new_tools > 0 {
+            let short: Vec<Dataset> = sets.into_iter().map(Dataset::without_fillers).collect();
+            let title = "Test data without filler words";
+            report(title, &short, new_tools, &VIEWS[..1]);
+        }
     }
 }
 
-fn report(title: &str, sets: &[Dataset], new_tools: usize) {
-    type Pick = (&'static str, fn(&Score) -> f64);
-    let views: [Pick; 3] = [
-        ("every needed tool in the first 5, % of requests", |s| {
-            s.all5
-        }),
-        ("nDCG@10", |s| s.ndcg10),
-        ("a needed tool in first place, % of requests", |s| s.first),
-    ];
+fn report(title: &str, sets: &[Dataset], new_tools: usize, views: &[View]) {
     let results: Vec<(&str, Vec<Score>, f64)> = methods::all()
         .into_iter()
         .map(|(name, build)| {

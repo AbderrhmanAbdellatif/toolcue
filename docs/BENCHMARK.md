@@ -1,6 +1,6 @@
 # Benchmark
 
-How often does a search return the tools that a request needs? Seventeen sets of tools and requests, the search rules of three open agents, the search of three Python frameworks, and `toolcue`.
+How often does a search return the tools that a request needs? Seventeen sets of tools and requests, the search rules of three open agents, the search of five frameworks, and `toolcue`.
 
 ## Repeat it
 
@@ -12,6 +12,10 @@ cargo run --release --features ratel            # adds Ratel
 
 pip install "../python[pydantic-ai,fastmcp,langchain]"
 python3 frameworks.py                           # the Python frameworks, about 15 minutes
+
+(cd ../js && npm ci && npm run build)
+npm install --no-save ai@7.1.20 @mastra/core@1.91.0 zod@4 ../js
+node frameworks.mjs                             # the TypeScript frameworks, about 6 minutes
 ```
 
 `prepare.py` reads every dataset from its own source at a fixed revision. Only a sample of 195 Arabic requests is kept in this repository.
@@ -114,6 +118,23 @@ Three measures: whether every needed tool is in the first 5 results, nDCG@10, an
 
 The interval comes from drawing the requests of a set again 5,000 times. Where it includes zero, the set is too small or the two rules are too close to tell. On the six sets with new tools, `toolcue` is clearly ahead on ToolBench and close to Codex on the others when all tools must be in the first 5. The lead in nDCG@10 and in first place is clearer.
 
+### Without filler words
+
+zeroclaw and rig ask the model for a few keywords, and here they got whole sentences. So the same requests again, without the 129 words of [`fillers.txt`](../benchmark/fillers.txt), such as "the", "I" or "please":
+
+**Every needed tool in the first 5, % of requests**
+
+| Method | ots_mcp_1k | livemcpbench | toolret_toolbench | toolret_apibank | toolret_toolink | toolret_gorilla | bfcl_live | seal_test | metatool_multi | Mean of the first 6 | Mean |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| zeroclaw | 35.5 | 9.6 | 12.5 | 37.6 | 20.9 | 21.6 | 57.8 | 23.7 | 16.9 | 22.9 | 26.2 |
+| rig | 53.0 | 14.9 | 18.5 | 39.6 | 11.7 | 22.2 | 54.0 | 26.1 | 26.2 | 26.6 | 29.6 |
+| Codex, MCP tools | 55.0 | 18.1 | 17.4 | 38.6 | 33.4 | 33.2 | 60.4 | 35.5 | 22.9 | 32.6 | 34.9 |
+| Codex, function tools | 59.0 | 17.0 | 29.4 | 40.6 | 33.6 | 32.8 | 73.4 | 46.3 | 22.5 | 35.4 | 39.4 |
+| Ratel (BM25) | 52.0 | 19.1 | 25.5 | 42.6 | 26.6 | 32.2 | 83.9 | 49.7 | 39.8 | 33.0 | 41.3 |
+| toolcue | 59.5 | 18.1 | 37.6 | 41.6 | 36.6 | 32.0 | 77.3 | 78.6 | 40.0 | 37.6 | 46.8 |
+
+zeroclaw and rig find about twice as many this way, because they count every word of the request, "the" as much as "calendar". For the others little changes: they give rare words more weight, and `toolcue` drops most of these words itself.
+
 ## Other languages
 
 Requests and descriptions are both in Chinese, or both in Arabic. Names are mostly English.
@@ -198,6 +219,41 @@ When the model already writes words of the name, all four find nearly every tool
 
 The numbers say nothing about the search of OpenAI or Anthropic, which `frameworks.py` cannot run. The section [Against models](#against-models) has published results for both.
 
+## TypeScript frameworks
+
+- The AI SDK 7.1.20 has `toolSearch()`. A tool gets 2 points for each word of the request in its name and 1 for each in its description. Another search can take the place of this rule.
+- Mastra 1.91.0 has `ToolSearchProcessor`, which uses BM25 and has no place for another search.
+
+[`frameworks.mjs`](../benchmark/frameworks.mjs) runs their own code. `toolcue` runs inside `toolSearch({ search })`, which gives it the names and descriptions of the tools and not their parameters. The server is a prefix of the tool's name.
+
+**Every needed tool in the first 5, % of requests**
+
+| Search | ots_mcp_1k | livemcpbench | toolret_toolbench | toolret_apibank | toolret_toolink | toolret_gorilla | bfcl_live | seal_test | metatool_multi | Mean of the first 6 | Mean |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| AI SDK, `toolSearch()` | 17.5 | 4.3 | 2.1 | 36.6 | 12.5 | 13.0 | 46.3 | 27.8 | 12.7 | 14.3 | 19.2 |
+| Mastra, `ToolSearchProcessor` | 49.0 | 17.0 | 28.6 | 39.6 | 26.8 | 25.2 | 59.3 | 50.6 | 22.9 | 31.0 | 35.4 |
+| AI SDK with toolcue | 58.5 | 19.1 | 35.6 | 41.6 | 36.6 | 32.4 | 65.0 | 70.2 | 39.8 | 37.3 | 44.3 |
+
+Without filler words:
+
+| Search | ots_mcp_1k | livemcpbench | toolret_toolbench | toolret_apibank | toolret_toolink | toolret_gorilla | bfcl_live | seal_test | metatool_multi | Mean of the first 6 | Mean |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| AI SDK, `toolSearch()` | 53.5 | 13.8 | 17.9 | 38.6 | 22.5 | 19.8 | 52.9 | 43.3 | 31.2 | 27.7 | 32.6 |
+| Mastra, `ToolSearchProcessor` | 60.5 | 20.2 | 33.5 | 41.6 | 25.6 | 26.4 | 60.8 | 56.6 | 31.8 | 34.6 | 39.7 |
+| AI SDK with toolcue | 59.5 | 18.1 | 35.1 | 41.6 | 36.6 | 32.0 | 64.2 | 69.3 | 40.0 | 37.2 | 44.1 |
+
+**Other languages**
+
+| Search | acebench_zh | itc_zh | arabic_test |
+|---|---:|---:|---:|
+| AI SDK, `toolSearch()` | 1.0 | 0.9 | 51.0 |
+| Mastra, `ToolSearchProcessor` | 0.6 | 0.0 | 46.9 |
+| AI SDK with toolcue | 90.8 | 71.1 | 65.3 |
+
+Both split text at spaces and punctuation, so a Chinese sentence is one long word. The missing parameters cost `toolcue` most on the Arabic set, where many words of a request stand only there.
+
+Without filler words, Mastra is slightly ahead of `toolcue` on `ots_mcp_1k` and `livemcpbench`, level on `toolret_apibank` and behind on the other six.
+
 ## Tuning data
 
 **Every needed tool in the first 5, % of requests**
@@ -276,6 +332,14 @@ Median time in microseconds, one thread:
 
 Measured on one core of a cloud machine (Intel Xeon, 2.8 GHz) with Rust 1.97. The short searches are five requests such as "create calendar event", the full questions 50 requests from ToolBench. The index of 1,000 tools takes 3.2 MB and that of 14,059 tools 39 MB, with names and server names but without descriptions.
 
+The npm package in Node 22, on the same machine:
+
+| Tools | Build the index | Search, 3 words | Search, full question |
+|---:|---:|---:|---:|
+| 100 | 8435 | 19 | 97 |
+| 1000 | 102042 | 50 | 228 |
+| 10000 | 935123 | 187 | 525 |
+
 A small program that already uses `serde_json` grows by this much, with everything stripped:
 
 | Added crate | Default release profile | `opt-level = "z"`, fat LTO | Crates added |
@@ -285,7 +349,7 @@ A small program that already uses `serde_json` grows by this much, with everythi
 
 ## What this does not show
 
-- The requests are sentences that people or models wrote for a benchmark. In an agent, the model writes a short query and can search again when the result is poor. We know of no public data for that.
+- The requests are sentences that people or models wrote for a benchmark. In an agent, the model writes a short query and can search again when the result is poor. We know of no public data for that. The tables without filler words come closest.
 - Whether an agent finishes its task more often. That needs runs with real models, which cost money and were not done.
 - Languages other than English, Chinese and Arabic. Japanese and Korean are split like Chinese, but were not measured.
 - Requests in one language for tools described in another. They share no words, so no word search helps.

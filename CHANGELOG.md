@@ -2,6 +2,15 @@
 
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a change of ranking or of the minimum Rust version comes with a new minor version.
 
+## 0.2.2
+
+- JavaScript: the npm package `toolcue`, the same ranking in TypeScript and without dependencies.
+- AI SDK: `search` of `toolcue/ai` for `toolSearch({ search })`.
+- README: the comparison with zeroclaw, rig and Codex also without filler words. zeroclaw and rig ask the model for keywords, and whole sentences alone made them look worse than they are.
+- Benchmark: the searches of the AI SDK and of Mastra.
+
+The Rust crate and the Python package are unchanged.
+
 ## 0.2.1
 
 - LangChain: `toolcue.langchain.ToolcueToolRetriever` for `ToolSearchMiddleware(retriever=...)`. Install `toolcue[langchain]`.
