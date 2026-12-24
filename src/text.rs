@@ -190,8 +190,11 @@ impl Splitter {
     }
 }
 
-/// Removes common English endings, so that "creating" meets "create".
+/// Removes common English and Arabic endings, so that "creating" meets "create".
 pub(crate) fn stem(word: &str) -> Cow<'_, str> {
+    if word.starts_with(is_arabic) {
+        return Cow::Borrowed(light(word));
+    }
     if word.len() < 4 || !word.bytes().all(|b| b.is_ascii_lowercase()) {
         return Cow::Borrowed(word);
     }
@@ -258,6 +261,45 @@ fn noun(word: &mut String) {
     }
 }
 
+fn is_arabic(c: char) -> bool {
+    ('\u{0621}'..='\u{064A}').contains(&c)
+}
+
+/// The "light10" rules for Arabic: no article, no "and", no common endings.
+fn light(word: &str) -> &str {
+    let keeps = |least: usize| move |rest: &&str| rest.chars().count() >= least;
+    let mut word = ["ال", "وال", "بال", "كال", "فال", "لل"]
+        .iter()
+        .find_map(|start| word.strip_prefix(start).filter(keeps(2)))
+        .or_else(|| word.strip_prefix('و').filter(keeps(3)))
+        .unwrap_or(word);
+    for end in ["ها", "ان", "ات", "ون", "ين", "يه", "ه", "ي"] {
+        word = word.strip_suffix(end).filter(keeps(2)).unwrap_or(word);
+    }
+    word
+}
+
+/// The letters that the forms of an Arabic word share, after a root sign.
+///
+/// Requests use verbs where descriptions use nouns. This brings "احسب"
+/// (calculate) and "حساب" (calculation) together.
+pub(crate) fn root(stem: &str) -> Option<String> {
+    if !stem.starts_with(is_arabic) {
+        return None;
+    }
+    let mut letters: Vec<char> = stem.chars().filter(|c| *c != 'ا').collect();
+    if letters.len() > 3 && "تمينبلس".contains(letters[0]) {
+        letters.remove(0);
+    }
+    if letters.len() > 3 {
+        letters.retain(|c| *c != 'ي');
+    }
+    if letters.len() > 3 && "نلك".contains(letters[letters.len() - 1]) {
+        letters.pop();
+    }
+    (letters.len() > 2).then(|| std::iter::once('√').chain(letters).collect())
+}
+
 const STOP_WORDS: &[&str] = &[
     "about", "all", "also", "am", "an", "and", "any", "are", "as", "at", "be", "because", "been",
     "but", "by", "can", "could", "did", "do", "does", "for", "from", "had", "has", "have", "he",
@@ -266,6 +308,7 @@ const STOP_WORDS: &[&str] = &[
     "she", "should", "so", "some", "than", "that", "the", "their", "them", "then", "there",
     "these", "they", "this", "those", "to", "too", "up", "us", "ve", "very", "want", "was", "we",
     "were", "what", "when", "where", "which", "who", "why", "will", "with", "would", "you", "your",
+    "الي", "ان", "او", "علي", "عن", "في", "مع", "من",
 ];
 
 /// Whether a word says nothing about which tool is meant.
@@ -435,6 +478,54 @@ mod tests {
                 stems.windows(2).all(|p| p[0] == p[1]),
                 "{group:?} gave {stems:?}"
             );
+        }
+    }
+
+    #[test]
+    fn arabic_words_lose_articles_and_endings() {
+        for (word, short) in [
+            ("الطقس", "طقس"),
+            ("والطقس", "طقس"),
+            ("بالطقس", "طقس"),
+            ("كالطقس", "طقس"),
+            ("فالطقس", "طقس"),
+            ("للطقس", "طقس"),
+            ("وطقس", "طقس"),
+            ("رحلة", "رحل"),
+            ("رحلات", "رحل"),
+            ("رحلتها", "رحلت"),
+            ("مسافرون", "مسافر"),
+            ("مسافرين", "مسافر"),
+            ("مسافران", "مسافر"),
+            ("قانونية", "قانون"),
+            ("قانوني", "قانون"),
+        ] {
+            assert_eq!(stem(&compact(word)), short, "{word}");
+        }
+        for word in ["ولد", "الم", "له", "بها", "وطن"] {
+            assert_eq!(stem(word), word);
+        }
+    }
+
+    #[test]
+    fn forms_of_an_arabic_word_share_their_letters() {
+        for (letters, forms) in [
+            ("√حسب", &["احسب", "حساب", "حسابات", "بحساب"][..]),
+            ("√حجز", &["أحجز", "سأحجز", "نحجز", "الحجز", "لحجز"]),
+            ("√بحث", &["ابحث", "يبحث", "البحث", "أبحاث"]),
+            ("√قرن", &["أقارن", "مقارنة"]),
+            ("√ذكر", &["ذكرني", "تذكير", "يذكرك"]),
+            ("√رسل", &["أرسل", "إرسال", "رسالة", "رسائل", "نرسل"]),
+            ("√رجم", &["ترجم", "ترجملي", "ترجمة"]),
+            ("√بيت", &["بيت", "البيت"]),
+        ] {
+            for form in forms {
+                let stem = stem(&compact(form)).into_owned();
+                assert_eq!(root(&stem).as_deref(), Some(letters), "{form}");
+            }
+        }
+        for word in ["ماء", "يد", "weather", "天气", ""] {
+            assert_eq!(root(word), None, "{word}");
         }
     }
 

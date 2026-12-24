@@ -276,6 +276,32 @@ fn other_languages_work() {
 }
 
 #[test]
+fn arabic_requests_meet_arabic_descriptions() {
+    let index: Index = [
+        tool("", "get_weather", "الحصول على حالة الطقس في مدينة"),
+        tool("", "convert_currency", "تحويل العملات بسعر الصرف"),
+        tool("", "set_reminder", "تعيين تذكير"),
+        tool("", "search_hotels", "البحث عن الفنادق في مدينة"),
+        tool("", "send_message", "إرسال رسالة"),
+    ]
+    .into_iter()
+    .collect();
+    for (request, name) in [
+        ("كيف طقس القاهرة اليوم؟", "get_weather"),
+        ("حول لي ٢٠٠ دولار", "convert_currency"),
+        ("ذكرني بموعد الطبيب", "set_reminder"),
+        ("أريد فندقًا في دبي", "search_hotels"),
+        ("أرسل رسائل إلى الفريق", "send_message"),
+    ] {
+        assert_eq!(names(&index, request, 1), [name], "{request}");
+    }
+    let reasons = index.explain("ذكرني", "", "set_reminder");
+    assert_eq!(reasons.len(), 1);
+    assert_eq!(reasons[0].word, "√ذكر");
+    assert_eq!(reasons[0].field, Field::Description);
+}
+
+#[test]
 fn nothing_in_common_gives_nothing() {
     let index = office();
     assert!(index.search("quantum chromodynamics", 5).is_empty());

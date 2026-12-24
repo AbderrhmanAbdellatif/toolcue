@@ -78,5 +78,5 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: pip install pytest mcp ./python
+      - run: pip install pytest mcp "./python[pydantic-ai,fastmcp]"
       - run: pytest python/tests

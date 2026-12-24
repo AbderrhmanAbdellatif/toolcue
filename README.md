@@ -1,6 +1,7 @@
 # toolcue
 
 [![crates.io](https://img.shields.io/crates/v/toolcue.svg)](https://crates.io/crates/toolcue)
+[![PyPI](https://img.shields.io/pypi/v/toolcue.svg)](https://pypi.org/project/toolcue/)
 [![docs.rs](https://docs.rs/toolcue/badge.svg)](https://docs.rs/toolcue)
 
 Tool search for AI agents. Give it hundreds of MCP or function tools and a short request, and it returns the few that fit.
@@ -10,12 +11,15 @@ An agent with many MCP servers cannot send every tool definition to the model on
 - **Fast and small.** About 40 microseconds for a few keywords among 1,000 tools, 120 for a full question. It adds 127 KB to a size-optimized program, with no model, no network and no `unsafe`. `serde_json` is the only dependency, and it is optional.
 - **Made for tool names.** `mcp__github__createPullRequest` is found by "pull request", by `create_pull_request` and by its full name.
 - **Covers a request with several steps.** Near-copies of a tool already found are held back, so "check the weather and email it" gets a tool for each part.
+- **Chinese and Arabic too.** On Chinese tools, four of the six other searches we measured succeed for fewer than 10% of requests, and `toolcue` for 74% and 97% ([numbers](#other-languages)).
 - **Always the same answer.** The order in which servers connect never changes a result. Equal runs send equal prompts, which prompt caches need.
 
-```toml
-[dependencies]
-toolcue = "0.1"
-```
+| You use | Start with |
+|---|---|
+| Rust | `cargo add toolcue`, then the example below |
+| Pydantic AI | `pip install "toolcue[pydantic-ai]"`, [one argument](#pydantic-ai) |
+| FastMCP | `pip install "toolcue[fastmcp]"`, [one argument](#fastmcp) |
+| Other Python | `pip install toolcue`, [three calls](#python) |
 
 ```rust
 use serde_json::json;
@@ -42,7 +46,7 @@ assert_eq!(hits[0].server, "github");
 
 ## How well it works
 
-Share of requests for which **every** needed tool is in the first 5 results:
+Requests for which **every** needed tool is in the first 5 results, in %:
 
 | Dataset | Tools | zeroclaw | rig | Codex | toolcue |
 |---|---:|---:|---:|---:|---:|
@@ -71,11 +75,60 @@ And when the agent already knows the name, share of the 525 LiveMCPBench tools t
 
 These are the search rules of three open agents, rebuilt from their source. The products around them do more. Codex has two text layouts: the first table shows the better one, the second the one for MCP tools. Differences below about 3 points are within the noise of these datasets. [BENCHMARK.md](docs/BENCHMARK.md) has the intervals, other measures, Ratel, embedding models, and the commands to repeat it all.
 
+### Other languages
+
+The same measure, with both the requests and the descriptions in Chinese or Arabic:
+
+| Dataset | Tools | zeroclaw | rig | Codex | Pydantic AI | FastMCP | toolcue |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| ACEBench, Chinese | 1,316 | 0.4 | 1.0 | 85.0 | 2.8 | 1.8 | **96.8** |
+| ITC, Chinese | 2,782 | 0.0 | 1.9 | 55.9 | 9.0 | 1.4 | **74.4** |
+| Arabic Function Calling | 36 | 49.0 | 44.9 | 55.1 | 51.0 | 53.1 | **83.7** |
+
+The requests were written by models that knew the tools, so real ones will do worse everywhere. A request in one language does not find tools described in another: no word search can do that.
+
 ## When to use something else
 
 `toolcue` matches words. When a person's own sentence is the query and it shares no words with the right tool, an embedding model finds more: on OTS-MCP-1k, a 0.6B embedder reaches 83.6 nDCG@10 and `toolcue` 63.1. If you already run one, use it. `toolcue` fits when the model writes the query, when names matter, or when a search must cost nothing.
 
 With only a handful of tools, send them all.
+
+## Use it with a framework
+
+### Pydantic AI
+
+```python
+from pydantic_ai import Agent
+from pydantic_ai.capabilities import ToolSearch
+from toolcue.pydantic_ai import search
+
+agent = Agent("mistral:mistral-large-latest", toolsets=[...], capabilities=[ToolSearch(strategy=search, tools="all")])
+```
+
+Pydantic AI then uses this search with every model. `tools="all"` needs version 2.70; before that, mark the tools with `defer_loading=True`. A second search brings tools that the first one did not.
+
+With an OpenAI model, try the default first: OpenAI then searches itself, and on English sentences it [finds more](docs/BENCHMARK.md#against-models). Where a provider has no tool search, the default counts equal words.
+
+### FastMCP
+
+```python
+from fastmcp import FastMCP
+from toolcue.fastmcp import ToolcueSearchTransform
+
+mcp = FastMCP("Server", transforms=[ToolcueSearchTransform()])
+```
+
+It takes the arguments of `BM25SearchTransform` and shows clients the same two tools.
+
+Against the search that each framework brings along, every needed tool in the first 5, in %:
+
+| | Pydantic AI, `keywords` | FastMCP, `BM25SearchTransform` | toolcue |
+|---|---:|---:|---:|
+| English sentences, mean of six datasets | 11.5 | 29.9 | **38.2** |
+| The same without filler words | 23.3 | 33.6 | **37.9** |
+| Chinese, ACEBench | 2.8 | 1.8 | **96.8** |
+| Chinese, ITC | 9.0 | 1.4 | **74.4** |
+| Arabic | 51.0 | 53.1 | **83.7** |
 
 ## Use it with a model API
 
@@ -159,7 +212,7 @@ for hit in index.search("open a pull request", limit=5):
 
 ## Good to know
 
-- English word forms are matched ("creating" finds "create"). Other languages match by whole words, without accents; Chinese, Japanese and Korean by pairs of characters.
+- English and Arabic word forms are matched ("creating" finds "create", "احسب" finds "حساب"). Chinese, Japanese and Korean match by pairs of characters, and other languages by whole words, without accents.
 - Rust 1.74 or newer. Raising it is a minor version.
 - [docs/DESIGN.md](docs/DESIGN.md) explains the ranking and what was tried and dropped.
 

@@ -1,6 +1,53 @@
 # toolcue
 
-Tool search for AI agents. Give it hundreds of tools and a short request, and it returns the few that fit. It takes microseconds and needs no model and no network.
+Tool search for AI agents. Give it hundreds of tools and a short request, and it returns the few that fit. It needs no model and no network.
+
+## Pydantic AI
+
+```sh
+pip install "toolcue[pydantic-ai]"
+```
+
+```python
+from pydantic_ai import Agent
+from pydantic_ai.capabilities import ToolSearch
+from toolcue.pydantic_ai import search
+
+agent = Agent("mistral:mistral-large-latest", toolsets=[...], capabilities=[ToolSearch(strategy=search, tools="all")])
+```
+
+The model gets one search tool, and the definitions of the tools that it finds. `tools="all"` needs Pydantic AI 2.70; before that, mark the tools with `defer_loading=True`. A second search brings tools that the first one did not.
+
+## FastMCP
+
+```sh
+pip install "toolcue[fastmcp]"
+```
+
+```python
+from fastmcp import FastMCP
+from toolcue.fastmcp import ToolcueSearchTransform
+
+mcp = FastMCP("Server", transforms=[ToolcueSearchTransform()])
+```
+
+It takes the arguments of FastMCP's `BM25SearchTransform` and shows clients the same two tools, `search_tools` and `call_tool`.
+
+## How often does it find the tools?
+
+Requests for which every needed tool is in the first 5 results, in %:
+
+| | Pydantic AI, `keywords` | FastMCP, `BM25SearchTransform` | toolcue |
+|---|---:|---:|---:|
+| English sentences, mean of six datasets | 11.5 | 29.9 | **38.2** |
+| The same without filler words | 23.3 | 33.6 | **37.9** |
+| Chinese, ACEBench | 2.8 | 1.8 | **96.8** |
+| Chinese, ITC | 9.0 | 1.4 | **74.4** |
+| Arabic | 51.0 | 53.1 | **83.7** |
+
+[How this was measured](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/BENCHMARK.md#pydantic-ai-and-fastmcp), and where another search is the better choice.
+
+## On its own
 
 ```sh
 pip install toolcue
@@ -37,6 +84,6 @@ index.add(await session.list_tools(), server="github")
 
 Results never depend on the order in which tools were added.
 
-The package is a thin layer over the Rust crate of the same name. How it ranks tools, how well it does and when an embedding model is the better choice are described in the [main repository](https://github.com/AbderrhmanAbdellatif/toolcue).
+The package is a thin layer over the Rust crate of the same name. How it ranks tools and when an embedding model is the better choice are described in the [main repository](https://github.com/AbderrhmanAbdellatif/toolcue).
 
 Licensed under either of Apache-2.0 or MIT, at your option.

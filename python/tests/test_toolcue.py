@@ -1,7 +1,7 @@
 import threading
+from importlib.metadata import version
 
 import pytest
-
 import toolcue
 from toolcue import Index
 
@@ -111,4 +111,4 @@ def test_threads(index):
 
 
 def test_version():
-    assert toolcue.__version__ == "0.1.0"
+    assert toolcue.__version__ == version("toolcue")

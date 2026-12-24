@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "toolcue"
-version = "0.1.0"
+version = "0.2.0"
 description = "Tool search for AI agents: finds the right MCP tools among hundreds, in microseconds, without a model"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -20,10 +20,16 @@ classifiers = [
     "Typing :: Typed",
 ]
 
+[project.optional-dependencies]
+pydantic-ai = ["pydantic-ai-slim>=1.105"]
+fastmcp = ["fastmcp>=3.1"]
+
 [project.urls]
 Repository = "https://github.com/AbderrhmanAbdellatif/toolcue"
 Changelog = "https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/CHANGELOG.md"
 
 [tool.maturin]
+python-source = "."
+module-name = "toolcue._toolcue"
 features = ["pyo3/extension-module"]
 strip = true

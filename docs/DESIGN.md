@@ -8,7 +8,9 @@ Names split at `_`, `-`, humps (`createEvent`) and between letters and digits (`
 
 English endings are cut, so "creating", "creates" and "creation" become the same word. Words such as "the" and "please", and single letters and digits, are dropped from descriptions and requests, unless a request has no other words. They stay in names.
 
-Chinese, Japanese and Korean text has no spaces to split at, so it is indexed as pairs of neighboring characters.
+Arabic words lose their article, "and", and common endings by the light10 rules of Larkey, Ballesteros and Connell, so "الفنادق" and "فنادق" become the same word. The eight most common particles are dropped like "the".
+
+Chinese and Japanese text has no spaces to split at, and Korean words carry their particles, so all three are indexed as pairs of neighboring characters.
 
 ## Scoring
 
@@ -41,6 +43,8 @@ Two additions:
 
 - **Pairs.** Two neighboring words that are also neighbors in a tool ("pull request") count as one more word, at 0.4 of its gain.
 - **Longer and shorter forms.** A word that no tool has stands for the indexed words that begin with it, or that it begins with ("repo" and "repository"). The gain is multiplied by 0.6 and by the ratio of the two lengths.
+
+An Arabic word that no tool has also stands for the words with the same letters. A request says "احسب" (calculate) and a description "حساب" (calculation): without the long vowels "ا" and "ي", and without one leading and one trailing letter that only marks the form, both are "حسب". The gain is multiplied by 0.6.
 
 ## Exact names
 
@@ -76,6 +80,14 @@ Decisions were made with the tuning columns alone. The test columns were filled 
 | Only name, title and server | 60.9 | 56.4 | 46.5 | 33.7 |
 
 Whole names hardly matter for questions. They are there for lookups: without them `getweather` does not find `get_weather`.
+
+The Arabic rules, on 195 Arabic requests for 36 tools ([arabic.json](../benchmark/arabic.json)). They were written with the first 146 at hand, and the other 49 were scored once at the end:
+
+| Version | 146 requests: nDCG@10 | All in 5 | 49 requests: nDCG@10 | All in 5 |
+|---|---:|---:|---:|---:|
+| Version 0.1, only the variants of letters joined | 59.8 | 61.0 | 52.0 | 53.1 |
+| Articles, endings and particles | 76.1 | 78.1 | 74.9 | 77.6 |
+| **As shipped**, also words with the same letters | 87.4 | 90.4 | 80.1 | 83.7 |
 
 ## What was tried and left out
 

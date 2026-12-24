@@ -646,7 +646,10 @@ impl Index {
             .skip(4)
             .filter_map(|(end, _)| self.vocabulary.get_key_value(&word[..end]))
             .map(|(text, &id)| clue(text, id));
-        longer.chain(shorter).collect()
+        let root = text::root(word)
+            .and_then(|root| self.vocabulary.get(root.as_str()))
+            .map(|&id| self.clue(id, PREFIX_WEIGHT));
+        longer.chain(shorter).chain(root).collect()
     }
 
     fn gains(&self, ranker: &Ranker, clues: &[Clue<'_>]) -> Vec<(u32, f32)> {
@@ -773,7 +776,11 @@ impl Reader {
                 bump(self.terms.entry(term).or_default(), at);
                 continue;
             }
-            let term = index.term(&text::stem(&word.text));
+            let stem = text::stem(&word.text);
+            if let Some(root) = text::root(&stem) {
+                bump(self.terms.entry(index.term(&root)).or_default(), at);
+            }
+            let term = index.term(&stem);
             bump(self.terms.entry(term).or_default(), at);
             self.lengths[at] += 1;
             if let Some(last) = previous.replace(term) {

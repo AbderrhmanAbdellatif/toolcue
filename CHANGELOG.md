@@ -2,6 +2,13 @@
 
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a change of ranking or of the minimum Rust version comes with a new minor version.
 
+## 0.2.0
+
+- Pydantic AI: `toolcue.pydantic_ai.search` for `ToolSearch(strategy=...)`. Install `toolcue[pydantic-ai]`.
+- FastMCP: `toolcue.fastmcp.ToolcueSearchTransform`. Install `toolcue[fastmcp]`.
+- Arabic: words lose their articles and endings, and a verb in the request finds the noun in the description. This changes the ranking of text in Arabic script and of nothing else.
+- Benchmark: Chinese and Arabic data, and a comparison with the search of both frameworks.
+
 ## 0.1.0
 
 First release.

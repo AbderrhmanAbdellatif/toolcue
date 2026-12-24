@@ -161,7 +161,7 @@ fn copy(hit: &toolcue_core::Hit<'_>) -> Hit {
 }
 
 #[pymodule]
-fn toolcue(module: &Bound<'_, PyModule>) -> PyResult<()> {
+fn _toolcue(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("__version__", env!("CARGO_PKG_VERSION"))?;
     module.add_class::<Hit>()?;
     module.add_class::<Index>()

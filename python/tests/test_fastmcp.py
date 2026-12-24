@@ -1,0 +1,80 @@
+import asyncio
+
+import pytest
+
+pytest.importorskip("fastmcp")
+
+from fastmcp import Client, FastMCP
+from toolcue.fastmcp import ToolcueSearchTransform
+
+
+def server(**options):
+    mcp = FastMCP("office")
+
+    @mcp.tool
+    def createEvent(title: str) -> str:
+        """Add an event to the calendar."""
+        return f"created {title}"
+
+    @mcp.tool
+    def send_email(to: str) -> str:
+        """Send a message to a person."""
+        return f"sent to {to}"
+
+    @mcp.tool(description="获取指定城市的当前空气质量指数。")
+    def query_air_quality(city: str) -> str:
+        return "good"
+
+    mcp.add_transform(ToolcueSearchTransform(**options))
+    return mcp
+
+
+def ask(mcp, *calls):
+    async def talk():
+        async with Client(mcp) as client:
+            names = [tool.name for tool in await client.list_tools()]
+            results = [await client.call_tool(name, args) for name, args in calls]
+            return names, [result.structured_content["result"] for result in results]
+
+    return asyncio.run(talk())
+
+
+def found(mcp, query):
+    return [tool["name"] for tool in ask(mcp, ("search_tools", {"query": query}))[1][0]]
+
+
+def test_the_model_sees_two_tools_and_reaches_the_rest():
+    names, answers = ask(
+        server(),
+        ("search_tools", {"query": "create a calendar event"}),
+        ("call_tool", {"name": "createEvent", "arguments": {"title": "lunch"}}),
+    )
+    assert names == ["search_tools", "call_tool"]
+    assert answers[0][0]["name"] == "createEvent"
+    assert answers[0][0]["inputSchema"]["required"] == ["title"]
+    assert answers[1] == "created lunch"
+
+
+def test_names_and_languages():
+    mcp = server(max_results=1)
+    assert found(mcp, "create_event") == ["createEvent"]
+    assert found(mcp, "空气质量") == ["query_air_quality"]
+    assert found(mcp, "xylophone") == []
+
+
+def test_the_limit_and_the_pinned_tools():
+    mcp = server(max_results=1, always_visible=["send_email"])
+    assert ask(mcp)[0] == ["send_email", "search_tools", "call_tool"]
+    assert len(found(mcp, "calendar event person city")) == 1
+
+
+def test_changes_to_the_server_are_seen():
+    mcp = server()
+    assert found(mcp, "translate") == []
+
+    @mcp.tool
+    def translate(text: str) -> str:
+        """Translate a text."""
+        return text
+
+    assert found(mcp, "translate") == ["translate"]

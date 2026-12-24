@@ -30,10 +30,16 @@ const TEST: &[&str] = &[
     "metatool_multi",
 ];
 const NEW_TOOLS: usize = 6;
+/// Requests and descriptions in Chinese and in Arabic.
+const LANGUAGES: &[&str] = &["acebench_zh", "itc_zh", "arabic_test"];
 
 fn main() {
     let folder = std::env::args().nth(1).unwrap_or_else(|| "data".into());
-    for (title, names) in [("Tuning data", TUNING), ("Test data", TEST)] {
+    for (title, names) in [
+        ("Tuning data", TUNING),
+        ("Test data", TEST),
+        ("Other languages", LANGUAGES),
+    ] {
         let sets: Vec<Dataset> = names
             .iter()
             .map(|n| Dataset::read(&PathBuf::from(&folder).join(format!("{n}.json"))))

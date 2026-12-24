@@ -2,8 +2,8 @@
 
     python3 benchmark/prepare.py [OUT_DIR]        (default: benchmark/data)
 
-Needs git, pip and an internet connection. Nothing is redistributed here: every
-dataset is read from its own source, at the pinned revision below.
+Needs git, pip and an internet connection. Every dataset is read from its own
+source, at the pinned revision below. Only a small Arabic sample is kept here.
 
 Output, one JSON file per dataset:
 
@@ -15,6 +15,7 @@ Each entry of "gold" is one tool the request needs, given as the list of tools
 that are accepted for it (more than one when tools are interchangeable).
 """
 
+import ast
 import csv
 import json
 import os
@@ -31,8 +32,11 @@ SOURCES = {
     "sealtools": ("https://github.com/fairyshine/Seal-Tools", "ce753ecd60ed08dd376984035de531ab8421f1c6"),
     "mftr": ("https://github.com/LittleDinoC/MFTR", "c3f4d40a560a3017200141c3de0fff66e2dcbe8f"),
     "opentoolsearch": ("https://github.com/ai3inc/opentoolsearch", "7da656db3e57de95fb2bf5a89052430fb3dfdd46"),
+    "acebench": ("https://github.com/ACEBench/ACEBench", "56dd66cf6439b0d9655ee1b353e4cd745c6f664e"),
+    "itc": ("https://github.com/QingChengLineOne/International-Tool-Calling-ITC-dataset", "8f268de82b03d70657a524743ea4939d7bd375c6"),
 }
 BFCL = "bfcl-eval==2026.3.23"
+HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def fetch(cache):
@@ -182,13 +186,67 @@ def toolret(cache):
         yield {"name": "toolret_" + folder.split("-")[0], "role": role, "tools": tools, "queries": queries}
 
 
+def acebench(cache):
+    root = os.path.join(cache, "acebench", "data_all", "data_zh")
+    read = lambda *path: [json.loads(l) for l in open(os.path.join(root, *path), encoding="utf-8") if l.strip()]
+    tools, order, queries = [], {}, []
+    for part in ("atom_bool", "atom_enum", "atom_list", "atom_number", "atom_object_deep", "atom_object_short",
+                 "single_turn_single_function", "single_turn_parallel_function"):
+        file = f"data_normal_{part}.json"
+        truth = {r["id"]: r["ground_truth"] for r in read("possible_answer", file)}
+        for r in read(file):
+            local = {t["name"] for t in r["function"]}
+            for t in r["function"]:
+                if t["name"] not in order:
+                    order[t["name"]] = len(tools)
+                    tools.append({"name": t["name"], "server": None, "description": t.get("description") or "",
+                                  "schema": t.get("parameters") or {}})
+            calls = truth[r["id"]] if isinstance(truth[r["id"]], list) else [truth[r["id"]]]
+            gold = {n if n in local else re.sub(r"_\d+$", "", n) for call in calls for n in call}
+            turns = re.split(r"(?:^|\n)\s*(user|system)\s*:", r["question"])
+            text = " ".join(t.strip() for who, t in zip(turns[1::2], turns[2::2]) if who == "user")
+            queries.append({"q": text, "gold": [[order[n]] for n in sorted(gold)]})
+    yield {"name": "acebench_zh", "role": "test", "tools": tools, "queries": queries}
+
+
+def itc(cache):
+    chinese = re.compile("[\u4e00-\u9fff]").search
+    tools, order, names, queries = [], {}, {}, []
+    for task in json.load(open(os.path.join(cache, "itc", "dataset", "test", "tool_call_test.json"), encoding="utf-8")):
+        listed = task["system"].split("JSON format)", 1)[1].split("Please strictly follow", 1)[0]
+        local = {}
+        for t in ast.literal_eval(listed.strip()):
+            name, text = str(t.get("api_name")), str(t.get("api_description") or "")
+            if (name, text) not in order:
+                names[name] = names.get(name, 0) + 1
+                params = (t.get("required_parameters") or []) + (t.get("optional_parameters") or [])
+                order[name, text] = len(tools)
+                tools.append({"name": name if names[name] == 1 else f"{name}_{names[name]}", "server": None,
+                              "description": text,
+                              "schema": obj({str(p.get("name")): {"description": str(p.get("description") or "")}
+                                             for p in params if isinstance(p, dict)})})
+            local[name] = order[name, text]
+        request, answer = task["conversations"][0]["content"], task["conversations"][-1]["content"]
+        action = re.search(r'"Action"\s*:\s*"\[(.*)\]"', answer, re.S)
+        gold = [i for n, i in local.items()
+                if action and re.search(r"(?:^|[,\s])" + re.escape(n) + r"\s*\(", action.group(1))]
+        if gold and chinese(request) and all(chinese(tools[i]["description"]) for i in gold):
+            queries.append({"q": request, "gold": [[i] for i in gold]})
+    yield {"name": "itc_zh", "role": "test", "tools": tools, "queries": queries}
+
+
+def arabic(cache):
+    sample = json.load(open(os.path.join(HERE, "arabic.json"), encoding="utf-8"))
+    for role in ("dev", "test"):
+        yield {"name": f"arabic_{role}", "role": role, "tools": sample["tools"], "queries": sample[role]}
+
+
 def main():
-    here = os.path.dirname(os.path.abspath(__file__))
-    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, "data")
+    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "data")
     cache = os.environ.get("TOOLCUE_CACHE", os.path.join(out, "sources"))
     fetch(cache)
     os.makedirs(out, exist_ok=True)
-    for convert in (bfcl, sealtools, metatool, livemcp, ots, toolret):
+    for convert in (bfcl, sealtools, metatool, livemcp, ots, toolret, acebench, itc, arabic):
         for data in convert(cache):
             with open(os.path.join(out, data["name"] + ".json"), "w", encoding="utf-8") as f:
                 json.dump(data, f, ensure_ascii=False)

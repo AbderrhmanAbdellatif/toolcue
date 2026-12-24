@@ -1,17 +1,20 @@
 # Benchmark
 
-How often does a search return the tools that a request needs? Thirteen public sets of tools and requests, the search rules of three open agents, and `toolcue`.
+How often does a search return the tools that a request needs? Seventeen sets of tools and requests, the search rules of three open agents, the search of two Python frameworks, and `toolcue`.
 
 ## Repeat it
 
 ```sh
-python3 benchmark/prepare.py                    # downloads the data, about 115 MB
+python3 benchmark/prepare.py                    # downloads the data, about 130 MB
 cd benchmark
 cargo run --release                             # about 5 minutes on two cores
 cargo run --release --features ratel            # adds Ratel
+
+pip install "../python[pydantic-ai,fastmcp]"
+python3 frameworks.py                           # Pydantic AI and FastMCP, about 10 minutes
 ```
 
-`prepare.py` reads every dataset from its own source at a fixed revision. Nothing is redistributed here.
+`prepare.py` reads every dataset from its own source at a fixed revision. Only a sample of 195 Arabic requests is kept in this repository.
 
 ## What is compared
 
@@ -42,13 +45,17 @@ These are search rules and not products. The first four are rebuilt in [`methods
 | `bfcl_live`: BFCL v4, live | test | 1,287 | 1,351 | 1.0 | gorilla |
 | `seal_test`: Seal-Tools, out of domain | test | 4,076 | 654 | 3.0 | Seal-Tools |
 | `metatool_multi`: MetaTool, two tools | test | 199 | 497 | 2.0 | MetaTool |
+| `acebench_zh`: ACEBench, Chinese | test | 1,316 | 500 | 1.1 | [ACEBench](https://github.com/ACEBench/ACEBench), MIT |
+| `itc_zh`: International Tool Calling, Chinese | test | 2,782 | 211 | 1.0 | [ITC](https://github.com/QingChengLineOne/International-Tool-Calling-ITC-dataset), no license stated |
+| `arabic_dev`: Arabic Function Calling, 146 rows | tuning | 36 | 146 | 1.0 | [Arabic Function Calling](https://huggingface.co/datasets/HeshamHaroon/Arabic_Function_Calling), Apache-2.0 |
+| `arabic_test`: the same, 49 other rows | test | 36 | 49 | 1.0 | the same |
 
-**Tuning and test.** Every setting of `toolcue` was chosen on the four tuning sets. The test sets were run when the settings were final, and nothing was changed because of them. Two things to know:
+**Tuning and test.** Every setting of `toolcue` was chosen on the four English tuning sets, and the Arabic rules were written with `arabic_dev`. The test sets were run when the settings were final, and nothing was changed because of them. Two things to know:
 
 - `bfcl_live`, `seal_test` and `metatool_multi` have their own requests, but share their tools with a tuning set. They flatter `toolcue` more than the other six, so the tables also give the mean of those six alone.
 - An early prototype had been tried on `bfcl_live` before the tuning started.
 
-**Conversion.** BFCL defines some tools more than once, and the longest definition is used. LiveMCPBench names the needed tools in its annotators' notes, and a tool of the same name on another server is accepted. MetaTool has no parameters. The ToolRet sets come from the [MFTR](https://github.com/LittleDinoC/MFTR) repository, which states no license.
+**Conversion.** BFCL defines some tools more than once, and the longest definition is used. LiveMCPBench names the needed tools in its annotators' notes, and a tool of the same name on another server is accepted. MetaTool has no parameters. The ToolRet sets come from the [MFTR](https://github.com/LittleDinoC/MFTR) repository, which states no license. From ACEBench come the parts with one user goal and an answer; what the user says in several turns is joined. From ITC come the tasks with Chinese text in both the request and the needed tool, among the tools of all its test tasks.
 
 ## Test data
 
@@ -106,6 +113,78 @@ Three measures: whether every needed tool is in the first 5 results, nDCG@10, an
 | metatool_multi | 497 | +17.7 (+14.3 to +21.3) | +11.5 (+9.7 to +13.3) | +15.5 (+11.3 to +19.7) |
 
 The interval comes from drawing the requests of a set again 5,000 times. Where it includes zero, the set is too small or the two rules are too close to tell. On the six sets with new tools, `toolcue` is clearly ahead on ToolBench and close to Codex on the others when all tools must be in the first 5. The lead in nDCG@10 and in first place is clearer.
+
+## Other languages
+
+Requests and descriptions are both in Chinese, or both in Arabic. Names are mostly English.
+
+**Every needed tool in the first 5, % of requests**
+
+| Method | acebench_zh | itc_zh | arabic_test |
+|---|---:|---:|---:|
+| zeroclaw | 0.4 | 0.0 | 49.0 |
+| rig | 1.0 | 1.9 | 44.9 |
+| Codex, MCP tools | 73.4 | 49.8 | 53.1 |
+| Codex, function tools | 85.0 | 55.9 | 55.1 |
+| Ratel (BM25) | 79.8 | 57.8 | 59.2 |
+| toolcue | 96.8 | 74.4 | 83.7 |
+
+**nDCG@10**
+
+| Method | acebench_zh | itc_zh | arabic_test |
+|---|---:|---:|---:|
+| zeroclaw | 0.4 | 0.0 | 47.0 |
+| rig | 0.9 | 1.4 | 41.5 |
+| Codex, MCP tools | 66.4 | 41.5 | 49.9 |
+| Codex, function tools | 81.1 | 49.7 | 52.9 |
+| Ratel (BM25) | 76.7 | 50.8 | 52.3 |
+| toolcue | 95.1 | 66.0 | 80.1 |
+
+zeroclaw and rig split the request at spaces, and Chinese has none. The `bm25` crate that Codex uses writes every character as a Latin syllable ("tian", "qi"), and `toolcue` uses pairs of characters. For Arabic, `toolcue` has rules of its own, described in [DESIGN.md](DESIGN.md). They were written with `arabic_dev` at hand, and `arabic_test` was scored once, at the end.
+
+Models wrote these requests for the tools in the set, so they share more words with the descriptions than real ones do. The Arabic set has only 36 tools and 49 requests: one request is two points.
+
+## Pydantic AI and FastMCP
+
+Both frameworks can hide tools behind a search. Pydantic AI 2.84.0 leaves the search to the provider with OpenAI and Anthropic models, and otherwise, or with `strategy="keywords"`, counts the words that request and tool share. FastMCP 4.2.11 has `BM25SearchTransform`. [`frameworks.py`](../benchmark/frameworks.py) runs their own code, and `toolcue` through its integration. As in both frameworks, the server is a prefix of the name.
+
+**Every needed tool in the first 5, % of requests**
+
+| Search | ots_mcp_1k | livemcpbench | toolret_toolbench | toolret_apibank | toolret_toolink | toolret_gorilla | bfcl_live | seal_test | metatool_multi | Mean of the first 6 | Mean |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Pydantic AI, `keywords` | 8.0 | 1.1 | 0.9 | 32.7 | 18.1 | 8.2 | 35.2 | 13.5 | 1.4 | 11.5 | 13.2 |
+| FastMCP, `BM25SearchTransform` | 44.5 | 14.9 | 23.5 | 38.6 | 34.0 | 23.8 | 70.2 | 45.9 | 6.6 | 29.9 | 33.6 |
+| toolcue | 59.5 | 20.2 | 38.1 | 42.6 | 36.6 | 32.4 | 78.5 | 80.7 | 39.8 | 38.2 | 47.6 |
+
+`keywords` is made for a few words chosen by a model, and here it gets whole sentences. So the same again without filler words such as "the", "I" or "please":
+
+| Search | ots_mcp_1k | livemcpbench | toolret_toolbench | toolret_apibank | toolret_toolink | toolret_gorilla | bfcl_live | seal_test | metatool_multi | Mean of the first 6 | Mean |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Pydantic AI, `keywords` | 40.0 | 7.4 | 9.8 | 38.6 | 24.7 | 19.2 | 51.5 | 32.3 | 4.8 | 23.3 | 25.4 |
+| FastMCP, `BM25SearchTransform` | 56.0 | 18.1 | 29.8 | 38.6 | 34.0 | 25.0 | 69.7 | 47.7 | 14.3 | 33.6 | 37.0 |
+| toolcue | 59.5 | 20.2 | 37.6 | 41.6 | 36.6 | 32.0 | 77.3 | 78.6 | 40.0 | 37.9 | 47.0 |
+
+**Other languages**
+
+| Search | acebench_zh | itc_zh | arabic_test |
+|---|---:|---:|---:|
+| Pydantic AI, `keywords` | 2.8 | 9.0 | 51.0 |
+| FastMCP, `BM25SearchTransform` | 1.8 | 1.4 | 53.1 |
+| toolcue | 96.8 | 74.4 | 83.7 |
+
+Both split text at spaces and punctuation, so a Chinese sentence is one long word.
+
+**Looking up the 525 tools of livemcpbench by name, %**
+
+| Search | `calendar_create_event`, first | `calendar_create_event`, in 5 | `create_event`, first | `create_event`, in 5 | `create event`, first | `create event`, in 5 |
+|---|---:|---:|---:|---:|---:|---:|
+| Pydantic AI, `keywords` | 92.6 | 100.0 | 85.5 | 99.6 | 80.2 | 96.0 |
+| FastMCP, `BM25SearchTransform` | 91.0 | 98.3 | 90.7 | 99.0 | 86.9 | 97.0 |
+| toolcue | 100.0 | 100.0 | 95.4 | 100.0 | 95.4 | 100.0 |
+
+When the model already writes words of the name, all three find the tool. `toolcue` puts it first more often.
+
+The numbers say nothing about the search of OpenAI or Anthropic, which `frameworks.py` cannot run. The section [Against models](#against-models) has published results for both.
 
 ## Tuning data
 
@@ -196,4 +275,5 @@ A small program that already uses `serde_json` grows by this much, with everythi
 
 - The requests are sentences that people or models wrote for a benchmark. In an agent, the model writes a short query and can search again when the result is poor. We know of no public data for that.
 - Whether an agent finishes its task more often. That needs runs with real models, which cost money and were not done.
-- Languages other than English. The unit tests have a few examples in Turkish, Arabic and Chinese, and that is all.
+- Languages other than English, Chinese and Arabic. Japanese and Korean are split like Chinese, but were not measured.
+- Requests in one language for tools described in another. They share no words, so no word search helps.
