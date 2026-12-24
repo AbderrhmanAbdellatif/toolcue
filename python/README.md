@@ -33,19 +33,36 @@ mcp = FastMCP("Server", transforms=[ToolcueSearchTransform()])
 
 It takes the arguments of FastMCP's `BM25SearchTransform` and shows clients the same two tools, `search_tools` and `call_tool`.
 
+## LangChain
+
+```sh
+pip install "toolcue[langchain]"
+```
+
+```python
+from langchain.agents import create_agent
+from langchain.agents.middleware import ToolSearchMiddleware
+from toolcue.langchain import ToolcueToolRetriever
+
+search = ToolSearchMiddleware(retriever=ToolcueToolRetriever(), searchable_tools=tools)
+agent = create_agent("openai:gpt-5.5", tools, middleware=[search])
+```
+
+It takes the place of `BM25ToolRetriever` and also loads 5 tools per search, unless you pass another `k`. It needs LangChain 1.6, which still marks this middleware as beta.
+
 ## How often does it find the tools?
 
 Requests for which every needed tool is in the first 5 results, in %:
 
-| | Pydantic AI, `keywords` | FastMCP, `BM25SearchTransform` | toolcue |
-|---|---:|---:|---:|
-| English sentences, mean of six datasets | 11.5 | 29.9 | **38.2** |
-| The same without filler words | 23.3 | 33.6 | **37.9** |
-| Chinese, ACEBench | 2.8 | 1.8 | **96.8** |
-| Chinese, ITC | 9.0 | 1.4 | **74.4** |
-| Arabic | 51.0 | 53.1 | **83.7** |
+| | Pydantic AI, `keywords` | FastMCP, `BM25SearchTransform` | LangChain, `BM25ToolRetriever` | toolcue |
+|---|---:|---:|---:|---:|
+| English sentences, mean of six datasets | 11.5 | 29.9 | 28.1 | **38.2** |
+| The same without filler words | 23.3 | 33.6 | 33.5 | **37.9** |
+| Chinese, ACEBench | 2.8 | 1.8 | 4.2 | **96.8** |
+| Chinese, ITC | 9.0 | 1.4 | 12.3 | **74.4** |
+| Arabic | 51.0 | 53.1 | 0.0 | **83.7** |
 
-[How this was measured](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/BENCHMARK.md#pydantic-ai-and-fastmcp), and where another search is the better choice.
+[How this was measured](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/BENCHMARK.md#python-frameworks), and where another search is the better choice.
 
 ## On its own
 

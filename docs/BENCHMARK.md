@@ -1,6 +1,6 @@
 # Benchmark
 
-How often does a search return the tools that a request needs? Seventeen sets of tools and requests, the search rules of three open agents, the search of two Python frameworks, and `toolcue`.
+How often does a search return the tools that a request needs? Seventeen sets of tools and requests, the search rules of three open agents, the search of three Python frameworks, and `toolcue`.
 
 ## Repeat it
 
@@ -10,8 +10,8 @@ cd benchmark
 cargo run --release                             # about 5 minutes on two cores
 cargo run --release --features ratel            # adds Ratel
 
-pip install "../python[pydantic-ai,fastmcp]"
-python3 frameworks.py                           # Pydantic AI and FastMCP, about 10 minutes
+pip install "../python[pydantic-ai,fastmcp,langchain]"
+python3 frameworks.py                           # the Python frameworks, about 15 minutes
 ```
 
 `prepare.py` reads every dataset from its own source at a fixed revision. Only a sample of 195 Arabic requests is kept in this repository.
@@ -144,9 +144,17 @@ zeroclaw and rig split the request at spaces, and Chinese has none. The `bm25` c
 
 Models wrote these requests for the tools in the set, so they share more words with the descriptions than real ones do. The Arabic set has only 36 tools and 49 requests: one request is two points.
 
-## Pydantic AI and FastMCP
+<a id="pydantic-ai-and-fastmcp"></a>
 
-Both frameworks can hide tools behind a search. Pydantic AI 2.84.0 leaves the search to the provider with OpenAI and Anthropic models, and otherwise, or with `strategy="keywords"`, counts the words that request and tool share. FastMCP 4.2.11 has `BM25SearchTransform`. [`frameworks.py`](../benchmark/frameworks.py) runs their own code, and `toolcue` through its integration. As in both frameworks, the server is a prefix of the name.
+## Python frameworks
+
+Three frameworks can hide tools behind a search:
+
+- Pydantic AI 2.84.0 leaves the search to the provider with OpenAI and Anthropic models. Otherwise, or with `strategy="keywords"`, it counts the words that request and tool share.
+- FastMCP 4.2.11 has `BM25SearchTransform`.
+- LangChain 1.7.1 has `ToolSearchMiddleware`, by default with `BM25ToolRetriever`.
+
+[`frameworks.py`](../benchmark/frameworks.py) runs their own code, and `toolcue` through its integration. The server is a prefix of the tool's name.
 
 **Every needed tool in the first 5, % of requests**
 
@@ -154,14 +162,16 @@ Both frameworks can hide tools behind a search. Pydantic AI 2.84.0 leaves the se
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Pydantic AI, `keywords` | 8.0 | 1.1 | 0.9 | 32.7 | 18.1 | 8.2 | 35.2 | 13.5 | 1.4 | 11.5 | 13.2 |
 | FastMCP, `BM25SearchTransform` | 44.5 | 14.9 | 23.5 | 38.6 | 34.0 | 23.8 | 70.2 | 45.9 | 6.6 | 29.9 | 33.6 |
+| LangChain, `BM25ToolRetriever` | 38.5 | 13.8 | 25.9 | 40.6 | 25.4 | 24.2 | 68.5 | 50.2 | 12.1 | 28.1 | 33.2 |
 | toolcue | 59.5 | 20.2 | 38.1 | 42.6 | 36.6 | 32.4 | 78.5 | 80.7 | 39.8 | 38.2 | 47.6 |
 
-`keywords` is made for a few words chosen by a model, and here it gets whole sentences. So the same again without filler words such as "the", "I" or "please":
+These searches are made for a few words chosen by a model, and here they get whole sentences. So the same again without filler words such as "the", "I" or "please":
 
 | Search | ots_mcp_1k | livemcpbench | toolret_toolbench | toolret_apibank | toolret_toolink | toolret_gorilla | bfcl_live | seal_test | metatool_multi | Mean of the first 6 | Mean |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Pydantic AI, `keywords` | 40.0 | 7.4 | 9.8 | 38.6 | 24.7 | 19.2 | 51.5 | 32.3 | 4.8 | 23.3 | 25.4 |
 | FastMCP, `BM25SearchTransform` | 56.0 | 18.1 | 29.8 | 38.6 | 34.0 | 25.0 | 69.7 | 47.7 | 14.3 | 33.6 | 37.0 |
+| LangChain, `BM25ToolRetriever` | 58.0 | 17.0 | 32.5 | 40.6 | 26.4 | 26.6 | 66.3 | 52.4 | 27.2 | 33.5 | 38.6 |
 | toolcue | 59.5 | 20.2 | 37.6 | 41.6 | 36.6 | 32.0 | 77.3 | 78.6 | 40.0 | 37.9 | 47.0 |
 
 **Other languages**
@@ -170,9 +180,10 @@ Both frameworks can hide tools behind a search. Pydantic AI 2.84.0 leaves the se
 |---|---:|---:|---:|
 | Pydantic AI, `keywords` | 2.8 | 9.0 | 51.0 |
 | FastMCP, `BM25SearchTransform` | 1.8 | 1.4 | 53.1 |
+| LangChain, `BM25ToolRetriever` | 4.2 | 12.3 | 0.0 |
 | toolcue | 96.8 | 74.4 | 83.7 |
 
-Both split text at spaces and punctuation, so a Chinese sentence is one long word.
+Pydantic AI and FastMCP split text at spaces and punctuation, so a Chinese sentence is one long word. LangChain reads only the letters A to Z and digits: nothing is left of an Arabic request, and of a Chinese one only the Latin words and numbers in it.
 
 **Looking up the 525 tools of livemcpbench by name, %**
 
@@ -180,9 +191,10 @@ Both split text at spaces and punctuation, so a Chinese sentence is one long wor
 |---|---:|---:|---:|---:|---:|---:|
 | Pydantic AI, `keywords` | 92.6 | 100.0 | 85.5 | 99.6 | 80.2 | 96.0 |
 | FastMCP, `BM25SearchTransform` | 91.0 | 98.3 | 90.7 | 99.0 | 86.9 | 97.0 |
+| LangChain, `BM25ToolRetriever` | 100.0 | 100.0 | 93.0 | 98.9 | 93.0 | 98.9 |
 | toolcue | 100.0 | 100.0 | 95.4 | 100.0 | 95.4 | 100.0 |
 
-When the model already writes words of the name, all three find the tool. `toolcue` puts it first more often.
+When the model already writes words of the name, all four find nearly every tool. With the full name, LangChain and `toolcue` always put it first.
 
 The numbers say nothing about the search of OpenAI or Anthropic, which `frameworks.py` cannot run. The section [Against models](#against-models) has published results for both.
 

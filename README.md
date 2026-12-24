@@ -11,7 +11,7 @@ An agent with many MCP servers cannot send every tool definition to the model on
 - **Fast and small.** About 40 microseconds for a few keywords among 1,000 tools, 120 for a full question. It adds 127 KB to a size-optimized program, with no model, no network and no `unsafe`. `serde_json` is the only dependency, and it is optional.
 - **Made for tool names.** `mcp__github__createPullRequest` is found by "pull request", by `create_pull_request` and by its full name.
 - **Covers a request with several steps.** Near-copies of a tool already found are held back, so "check the weather and email it" gets a tool for each part.
-- **Chinese and Arabic too.** On Chinese tools, four of the six other searches we measured succeed for fewer than 10% of requests, and `toolcue` for 74% and 97% ([numbers](#other-languages)).
+- **Chinese and Arabic too.** On Chinese tools, five of the seven other searches we measured succeed for fewer than 13% of requests, and `toolcue` for 74% and 97% ([numbers](#other-languages)).
 - **Always the same answer.** The order in which servers connect never changes a result. Equal runs send equal prompts, which prompt caches need.
 
 | You use | Start with |
@@ -19,6 +19,7 @@ An agent with many MCP servers cannot send every tool definition to the model on
 | Rust | `cargo add toolcue`, then the example below |
 | Pydantic AI | `pip install "toolcue[pydantic-ai]"`, [one argument](#pydantic-ai) |
 | FastMCP | `pip install "toolcue[fastmcp]"`, [one argument](#fastmcp) |
+| LangChain | `pip install "toolcue[langchain]"`, [one argument](#langchain) |
 | Other Python | `pip install toolcue`, [three calls](#python) |
 
 ```rust
@@ -79,11 +80,11 @@ These are the search rules of three open agents, rebuilt from their source. The 
 
 The same measure, with both the requests and the descriptions in Chinese or Arabic:
 
-| Dataset | Tools | zeroclaw | rig | Codex | Pydantic AI | FastMCP | toolcue |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| ACEBench, Chinese | 1,316 | 0.4 | 1.0 | 85.0 | 2.8 | 1.8 | **96.8** |
-| ITC, Chinese | 2,782 | 0.0 | 1.9 | 55.9 | 9.0 | 1.4 | **74.4** |
-| Arabic Function Calling | 36 | 49.0 | 44.9 | 55.1 | 51.0 | 53.1 | **83.7** |
+| Dataset | Tools | zeroclaw | rig | Codex | Pydantic AI | FastMCP | LangChain | toolcue |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| ACEBench, Chinese | 1,316 | 0.4 | 1.0 | 85.0 | 2.8 | 1.8 | 4.2 | **96.8** |
+| ITC, Chinese | 2,782 | 0.0 | 1.9 | 55.9 | 9.0 | 1.4 | 12.3 | **74.4** |
+| Arabic Function Calling | 36 | 49.0 | 44.9 | 55.1 | 51.0 | 53.1 | 0.0 | **83.7** |
 
 The requests were written by models that knew the tools, so real ones will do worse everywhere. A request in one language does not find tools described in another: no word search can do that.
 
@@ -120,15 +121,30 @@ mcp = FastMCP("Server", transforms=[ToolcueSearchTransform()])
 
 It takes the arguments of `BM25SearchTransform` and shows clients the same two tools.
 
-Against the search that each framework brings along, every needed tool in the first 5, in %:
+### LangChain
 
-| | Pydantic AI, `keywords` | FastMCP, `BM25SearchTransform` | toolcue |
-|---|---:|---:|---:|
-| English sentences, mean of six datasets | 11.5 | 29.9 | **38.2** |
-| The same without filler words | 23.3 | 33.6 | **37.9** |
-| Chinese, ACEBench | 2.8 | 1.8 | **96.8** |
-| Chinese, ITC | 9.0 | 1.4 | **74.4** |
-| Arabic | 51.0 | 53.1 | **83.7** |
+```python
+from langchain.agents import create_agent
+from langchain.agents.middleware import ToolSearchMiddleware
+from toolcue.langchain import ToolcueToolRetriever
+
+search = ToolSearchMiddleware(retriever=ToolcueToolRetriever(), searchable_tools=tools)
+agent = create_agent("openai:gpt-5.5", tools, middleware=[search])
+```
+
+It takes the place of `BM25ToolRetriever` and also loads 5 tools per search, unless you pass another `k`. It needs LangChain 1.6, which still marks this middleware as beta.
+
+### Compared
+
+The search that each framework brings along against `toolcue`, every needed tool in the first 5, in %:
+
+| | Pydantic AI, `keywords` | FastMCP, `BM25SearchTransform` | LangChain, `BM25ToolRetriever` | toolcue |
+|---|---:|---:|---:|---:|
+| English sentences, mean of six datasets | 11.5 | 29.9 | 28.1 | **38.2** |
+| The same without filler words | 23.3 | 33.6 | 33.5 | **37.9** |
+| Chinese, ACEBench | 2.8 | 1.8 | 4.2 | **96.8** |
+| Chinese, ITC | 9.0 | 1.4 | 12.3 | **74.4** |
+| Arabic | 51.0 | 53.1 | 0.0 | **83.7** |
 
 ## Use it with a model API
 

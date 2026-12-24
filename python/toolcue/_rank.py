@@ -9,10 +9,19 @@ DEPTH = 100
 
 
 @lru_cache(maxsize=8)
-def _index(definitions: str) -> Index:
+def _build(definitions: str) -> Index:
     index = Index()
-    index.add(json.loads(definitions))
+    for tool in json.loads(definitions, parse_constant=str):
+        index.add(tool, server=tool.pop("server", ""))
     return index
+
+
+def index_of(tools: list[dict[str, Any]]) -> Index:
+    """An index of these tools, by `server` if they name one. It is kept while they stay the same.
+
+    A value that JSON does not have, such as a date or infinity, becomes a string.
+    """
+    return _build(json.dumps(tools, default=str))
 
 
 def rank(queries: Sequence[str], tools: list[dict[str, Any]]) -> list[str]:
@@ -21,7 +30,7 @@ def rank(queries: Sequence[str], tools: list[dict[str, Any]]) -> list[str]:
     Several queries can be words for one need or different needs. Each of them and
     all of them together rank the tools, and high places in these lists add up.
     """
-    index = _index(json.dumps(tools))
+    index = index_of(tools)
     places: dict[str, float] = {}
     for query in dict.fromkeys([" ".join(queries), *queries]):
         for place, hit in enumerate(index.search(query, DEPTH)):

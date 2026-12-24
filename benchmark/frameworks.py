@@ -1,11 +1,12 @@
-"""Compare toolcue with the search that comes with Pydantic AI and FastMCP.
+"""Compare toolcue with the search that comes with Pydantic AI, FastMCP and LangChain.
 
-    pip install "./python[pydantic-ai,fastmcp]"
+    pip install "./python[pydantic-ai,fastmcp,langchain]"
     python3 benchmark/prepare.py
-    python3 benchmark/frameworks.py [DATA_DIR]        (default: benchmark/data, about 10 minutes)
+    python3 benchmark/frameworks.py [DATA_DIR]        (default: benchmark/data, about 15 minutes)
 
 Every framework runs its own code: `keywords_search`, the function behind
-`ToolSearch(strategy="keywords")`, and the index of `BM25SearchTransform`.
+`ToolSearch(strategy="keywords")`, the index of `BM25SearchTransform`, and
+`BM25ToolRetriever`, the default of `ToolSearchMiddleware`.
 """
 
 import asyncio
@@ -14,10 +15,13 @@ import logging
 import os
 import re
 import sys
+import warnings
 from types import SimpleNamespace
 
 from fastmcp.server.transforms.search import BM25SearchTransform
 from fastmcp.tools import Tool
+from langchain.agents.middleware import BM25ToolRetriever
+from langchain_core.tools import StructuredTool
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets._tool_search import keywords_search
 
@@ -49,10 +53,15 @@ def methods(tools, names):
     bm25 = BM25SearchTransform(max_results=10)
     asyncio.run(bm25._search([Tool(name=n, description=t["description"], parameters=t["schema"])
                               for n, t in zip(names, tools)], "build the index"))
+    langchain = [StructuredTool(name=n, description=t["description"] or " ", func=lambda: None,
+                                args_schema={"type": "object", "properties": t["schema"].get("properties") or {}})
+                 for n, t in zip(names, tools)]
+    retriever = BM25ToolRetriever(k=5)
     context = SimpleNamespace(discovered_tool_names=set())
     return {
         "Pydantic AI, `keywords`": lambda text: keywords_search(context, [text], definitions),
         "FastMCP, `BM25SearchTransform`": lambda text: [names[i] for i in bm25._index.query(text, 10)],
+        "LangChain, `BM25ToolRetriever`": lambda text: [hit.tool.name for hit in retriever.retrieve(text, langchain, None)],
         "toolcue": lambda text: search(context, [text], definitions),
     }
 
@@ -111,6 +120,7 @@ def lookups(folder):
 
 def main():
     logging.disable(logging.WARNING)
+    warnings.filterwarnings("ignore")
     folder = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
     lookups(folder)
     sets(folder, "Other languages", LANGUAGES)

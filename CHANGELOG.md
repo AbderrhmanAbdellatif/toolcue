@@ -2,6 +2,12 @@
 
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a change of ranking or of the minimum Rust version comes with a new minor version.
 
+## 0.2.1
+
+- LangChain: `toolcue.langchain.ToolcueToolRetriever` for `ToolSearchMiddleware(retriever=...)`. Install `toolcue[langchain]`.
+- Pydantic AI and FastMCP: a tool whose schema has a value that JSON does not know, such as a default of infinity, no longer stops every search.
+- Benchmark: LangChain's own search in the comparison.
+
 ## 0.2.0
 
 - Pydantic AI: `toolcue.pydantic_ai.search` for `ToolSearch(strategy=...)`. Install `toolcue[pydantic-ai]`.
