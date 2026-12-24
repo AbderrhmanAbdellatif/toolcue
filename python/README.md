@@ -60,7 +60,9 @@ Requests for which every needed tool is in the first 5 results, in %:
 | The same without filler words | 23.3 | 33.6 | 33.5 | **37.9** |
 | Chinese, ACEBench | 2.8 | 1.8 | 4.2 | **96.8** |
 | Chinese, ITC | 9.0 | 1.4 | 12.3 | **74.4** |
-| Arabic | 51.0 | 53.1 | 0.0 | **83.7** |
+| Arabic \* | 51.0 | 53.1 | 0.0 | **83.7** |
+
+\* 49 new requests, but the Arabic rules of `toolcue` were written with other requests for the same 36 tools, which flatters it.
 
 [How this was measured](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/BENCHMARK.md#python-frameworks), and where another search is the better choice.
 

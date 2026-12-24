@@ -8,7 +8,7 @@ Tool search for AI agents. Give it hundreds of MCP or function tools and a short
 
 An agent with many MCP servers cannot send every tool definition to the model on every turn. The usual answer is to send one search tool and load the rest on demand. `toolcue` is the search behind that tool:
 
-- **Fast and small.** About 40 microseconds for a few keywords among 1,000 tools, 120 for a full question. It adds 127 KB to a size-optimized program, with no model, no network and no `unsafe`. `serde_json` is the only dependency, and it is optional.
+- **Fast and small.** About 40 microseconds for a few keywords among 1,000 tools, 120 for a full question. It adds about 130 KB to a size-optimized program, with no model, no network and no `unsafe`. `serde_json` is the only dependency, and it is optional.
 - **Made for tool names.** `mcp__github__createPullRequest` is found by "pull request", by `create_pull_request` and by its full name.
 - **Covers a request with several steps.** Near-copies of a tool already found are held back, so "check the weather and email it" gets a tool for each part.
 - **Chinese and Arabic too.** On Chinese tools, five of the seven other searches we measured succeed for fewer than 13% of requests, and `toolcue` for 74% and 97% ([numbers](#other-languages)).
@@ -84,7 +84,9 @@ The same measure, with both the requests and the descriptions in Chinese or Arab
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | ACEBench, Chinese | 1,316 | 0.4 | 1.0 | 85.0 | 2.8 | 1.8 | 4.2 | **96.8** |
 | ITC, Chinese | 2,782 | 0.0 | 1.9 | 55.9 | 9.0 | 1.4 | 12.3 | **74.4** |
-| Arabic Function Calling | 36 | 49.0 | 44.9 | 55.1 | 51.0 | 53.1 | 0.0 | **83.7** |
+| Arabic Function Calling \* | 36 | 49.0 | 44.9 | 55.1 | 51.0 | 53.1 | 0.0 | **83.7** |
+
+\* 49 new requests, but the Arabic rules of `toolcue` were written with other requests for the same 36 tools, which flatters it.
 
 The requests were written by models that knew the tools, so real ones will do worse everywhere. A request in one language does not find tools described in another: no word search can do that.
 
@@ -144,7 +146,9 @@ The search that each framework brings along against `toolcue`, every needed tool
 | The same without filler words | 23.3 | 33.6 | 33.5 | **37.9** |
 | Chinese, ACEBench | 2.8 | 1.8 | 4.2 | **96.8** |
 | Chinese, ITC | 9.0 | 1.4 | 12.3 | **74.4** |
-| Arabic | 51.0 | 53.1 | 0.0 | **83.7** |
+| Arabic \* | 51.0 | 53.1 | 0.0 | **83.7** |
+
+\* See [Other languages](#other-languages): this number flatters `toolcue`.
 
 ## Use it with a model API
 

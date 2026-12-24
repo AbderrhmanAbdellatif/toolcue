@@ -280,7 +280,7 @@ A small program that already uses `serde_json` grows by this much, with everythi
 
 | Added crate | Default release profile | `opt-level = "z"`, fat LTO | Crates added |
 |---|---:|---:|---:|
-| `toolcue` | 225 KB | 127 KB | 1 |
+| `toolcue` | 230 KB | 130 KB | 1 |
 | `bm25` 2.3.2 | 1,232 KB | 905 KB | 34 |
 
 ## What this does not show
