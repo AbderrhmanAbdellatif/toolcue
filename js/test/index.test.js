@@ -180,6 +180,89 @@ test("the filter runs before the limit", () => {
   assert.deepEqual(index.search("read_file", 0), []);
 });
 
+const ids = (...required) => ({
+  properties: Object.fromEntries(required.map((name) => [name, { type: "string" }])),
+  required,
+});
+
+function chat() {
+  const index = new Index();
+  index.add(
+    [
+      { name: "send_message", inputSchema: ids("channel_id", "text") },
+      { name: "list_channels", inputSchema: ids("team_id") },
+      { name: "list_teams" },
+    ],
+    "chat",
+  );
+  return index;
+}
+
+test("supplies what the hits need", () => {
+  const index = chat();
+  const hits = index.search("send");
+  assert.deepEqual(names(index, "send"), ["send_message"]);
+  const [first, second] = index.suppliers(hits);
+  assert.deepEqual(first, {
+    name: "list_channels",
+    server: "chat",
+    param: "channel_id",
+    neededBy: "send_message",
+  });
+  assert.deepEqual([second.name, second.neededBy], ["list_teams", "list_channels"]);
+  assert.deepEqual(index.suppliers([first]), [second]);
+  assert.deepEqual(index.suppliers(hits, 1), [first]);
+  assert.deepEqual(index.suppliers(hits, Infinity), [first, second]);
+  for (const limit of [0, -1, NaN]) assert.deepEqual(index.suppliers(hits, limit), []);
+  for (const tools of [[], [{ name: "send_message" }], [{ name: "gone", server: "chat" }]]) {
+    assert.deepEqual(index.suppliers(tools), []);
+  }
+  assert.deepEqual(new Index().suppliers(hits), []);
+});
+
+test("supplies only what is allowed and there", () => {
+  const index = chat();
+  const hits = index.search("send");
+  const asked = [];
+  index.suppliers(hits, 3, (hit) => !asked.push(hit));
+  assert.deepEqual(asked[0], { name: "list_channels", server: "chat", score: 0, exact: false });
+  assert.deepEqual(
+    index.suppliers(hits, 3, ({ name }) => name === "list_teams"),
+    [],
+  );
+  index.add({ name: "find_channels", inputSchema: ids("query") }, "chat");
+  index.remove("list_channels", "chat");
+  assert.deepEqual(
+    index.suppliers(hits).map(({ name }) => name),
+    ["find_channels"],
+  );
+});
+
+test("reads results and shared schemas for suppliers", () => {
+  const index = new Index();
+  const person = { properties: { id: { type: "string" } } };
+  const people = { $ref: "#/$defs/People" };
+  const next = { $ref: "#" };
+  index.add([
+    {
+      name: "block",
+      inputSchema: {
+        properties: { params: { $ref: "#/$defs/Block" } },
+        $defs: { Block: ids("customer_id") },
+      },
+    },
+    {
+      name: "get_order",
+      outputSchema: {
+        properties: { next, customers: people },
+        $defs: { People: { type: "array", items: person } },
+      },
+    },
+  ]);
+  const [found] = index.suppliers([{ name: "block" }]);
+  assert.deepEqual([found?.name, found?.param], ["get_order", "customer_id"]);
+});
+
 test("explains a result", () => {
   const index = office();
   const [hit] = index.search("urgent email");
@@ -204,18 +287,26 @@ function randomOf(seed) {
   };
   const words = (most, joint) =>
     Array.from({ length: 1 + below(most) }, () => WORDS[below(WORDS.length)]).join(joint);
-  const tool = () => ({
-    name: words(3, "_"),
-    description: words(12, " "),
-    parameters: {
-      properties: { [words(2, "_")]: { description: words(6, " "), enum: [words(2, " ")] } },
-    },
-  });
+  const tool = () => {
+    const [value, id] = [words(2, "_"), `${words(1, "")}_id`];
+    return {
+      name: words(3, "_"),
+      description: words(12, " "),
+      parameters: {
+        properties: {
+          [value]: { description: words(6, " "), enum: [words(2, " ")] },
+          [id]: { description: words(6, " ") },
+        },
+        required: [[], [value], [id]][below(3)],
+      },
+    };
+  };
   return { below, words, tool };
 }
 
 test("a changed index equals a new one, in any order", () => {
   const { below, words, tool } = randomOf(23);
+  let supplied = 0;
   for (let round = 0; round < 10; round++) {
     const index = new Index();
     const tools = new Map();
@@ -231,15 +322,20 @@ test("a changed index equals a new one, in any order", () => {
         tools.set(`${server}/${next.name}`, [next, server]);
       }
       assert.equal(index.size, tools.size);
-      if (below(5) === 0) index.search(words(8, " "));
+      if (below(5) === 0) index.suppliers(index.search(words(8, " ")));
     }
     const fresh = new Index();
     for (const [next, server] of [...tools.values()].reverse()) fresh.add(next, server);
     for (let at = 0; at < 40; at++) {
       const request = words(8, " ");
-      assert.deepEqual(index.search(request, 7), fresh.search(request, 7), request);
+      const hits = index.search(request, 7);
+      assert.deepEqual(hits, fresh.search(request, 7), request);
+      const suppliers = index.suppliers(hits, 7);
+      assert.deepEqual(suppliers, fresh.suppliers(hits, 7), request);
+      supplied += suppliers.length;
     }
   }
+  assert.ok(supplied > 100, supplied);
 });
 
 test("a very long word does not stop the search", () => {
@@ -261,15 +357,22 @@ test("any text is safe", () => {
   for (const name of ["constructor", "__proto__", "toString"]) index.add({ name });
   assert.deepEqual(names(index, "constructor"), ["constructor"]);
   for (let at = 0; at < 300; at++) {
-    const properties = { [text(10)]: { description: text(20), enum: [text(8)] } };
+    const id = `${text(6)}Id`;
+    const properties = {
+      [text(10)]: { description: text(20), enum: [text(8)] },
+      [id]: { description: text(40) },
+    };
+    const parameters = { properties, required: [id] };
     index.add(
-      { name: `x${text(20)}`, title: text(10), description: text(60), parameters: { properties } },
+      { name: `x${text(20)}`, title: text(10), description: text(60), parameters },
       text(6),
     );
   }
   for (let at = 0; at < 1000; at++) {
     const request = text(40);
-    for (const { name, server, score } of index.search(request)) {
+    const hits = index.search(request);
+    assert.ok(index.suppliers(hits).length <= 3);
+    for (const { name, server, score } of hits) {
       assert.ok(Number.isFinite(score));
       index.explain(request, name, server);
     }

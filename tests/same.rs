@@ -2,7 +2,7 @@
 //! The npm package repeats the ranking in TypeScript. Both must give the results in `same.json`.
 
 use serde_json::{json, Map, Value};
-use toolcue::Index;
+use toolcue::{Hit, Index};
 
 const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/same.json");
 
@@ -26,16 +26,38 @@ fn hits(index: &Index, request: &str) -> Vec<(String, String, f64, bool)> {
         .collect()
 }
 
+fn suppliers(index: &Index, tools: &Value) -> Value {
+    let places: Vec<(&str, &str)> = tools
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| (tool[0].as_str().unwrap(), tool[1].as_str().unwrap()))
+        .collect();
+    let hits: Vec<Hit> = places.iter().map(|(s, n)| Hit::named(s, n)).collect();
+    index
+        .suppliers(&hits, 8)
+        .iter()
+        .map(|s| json!([s.server, s.name, s.param, s.needed_by]))
+        .collect()
+}
+
 #[test]
 fn the_results_are_those_in_the_file() {
     let text = std::fs::read_to_string(FILE).unwrap();
     let mut file: Map<String, Value> = serde_json::from_str(&text).unwrap();
     let index = index(&file["servers"]);
+    let supply = self::index(&file["supply"]);
     if std::env::var_os("UPDATE_SAME").is_some() {
         for search in file["searches"].as_array_mut().unwrap() {
             search["hits"] = json!(hits(&index, search["request"].as_str().unwrap()));
         }
+        for case in file["suppliers"].as_array_mut().unwrap() {
+            case["found"] = suppliers(&supply, &case["for"]);
+        }
         std::fs::write(FILE, lines(&file)).unwrap();
+    }
+    for case in file["suppliers"].as_array().unwrap() {
+        assert_eq!(suppliers(&supply, &case["for"]), case["found"], "{case}");
     }
     for search in file["searches"].as_array().unwrap() {
         let request = search["request"].as_str().unwrap();
@@ -54,25 +76,25 @@ fn the_results_are_those_in_the_file() {
     }
 }
 
-/// One line for each tool and each search, so that a change is easy to read.
+/// One line for each tool and each result, so that a change is easy to read.
 fn lines(file: &Map<String, Value>) -> String {
     let joined = |list: &Value| -> String {
         let items = list.as_array().unwrap().iter();
         items.map(Value::to_string).collect::<Vec<_>>().join(",\n")
     };
-    let servers: Vec<String> = file["servers"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|part| {
+    let servers = |list: &Value| -> String {
+        let parts = list.as_array().unwrap().iter().map(|part| {
             let tools = joined(&part["tools"]);
             format!("{{\"server\": {}, \"tools\": [\n{tools}]}}", part["server"])
-        })
-        .collect();
+        });
+        parts.collect::<Vec<_>>().join(",\n")
+    };
     format!(
-        "{{\n\"about\": {},\n\"servers\": [\n{}],\n\"searches\": [\n{}]\n}}\n",
+        "{{\n\"about\": {},\n\"servers\": [\n{}],\n\"searches\": [\n{}],\n\"supply\": [\n{}],\n\"suppliers\": [\n{}]\n}}\n",
         file["about"],
-        servers.join(",\n"),
-        joined(&file["searches"])
+        servers(&file["servers"]),
+        joined(&file["searches"]),
+        servers(&file["supply"]),
+        joined(&file["suppliers"]),
     )
 }

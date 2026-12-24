@@ -1,9 +1,12 @@
 use crate::index::Index;
+use crate::supply;
 use crate::tool::{Param, Tool};
 use serde_json::{Map, Value};
 use std::fmt;
 
 const MAX_DEPTH: usize = 16;
+const MAX_RESULT_DEPTH: usize = 8;
+const MAX_RESULT_PARTS: usize = 1000;
 
 /// Why a JSON value could not be read as tools.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -74,10 +77,31 @@ impl Tool {
     /// Adds the parameters of a JSON Schema object.
     ///
     /// Reads names, descriptions and allowed values, also of nested objects,
-    /// alternatives and shared definitions.
+    /// alternatives and shared definitions, and which parameters are required.
     #[must_use]
     pub fn schema(mut self, schema: &Value) -> Self {
-        properties(schema, &mut self.params, 0);
+        let mut arguments = Arguments {
+            root: schema,
+            top: arguments(schema),
+            found: &mut self.params,
+        };
+        arguments.read(schema, 0);
+        self
+    }
+
+    /// Adds the fields of a result that a JSON Schema describes, as the
+    /// `outputSchema` of MCP does.
+    ///
+    /// The same as one call of [`returns`](Tool::returns) for each field.
+    #[must_use]
+    pub fn result_schema(mut self, schema: &Value) -> Self {
+        let mut result = Fields {
+            root: schema,
+            path: Vec::new(),
+            left: MAX_RESULT_PARTS,
+            tool: &mut self,
+        };
+        result.read(schema, 0);
         self
     }
 }
@@ -133,51 +157,95 @@ fn tool(server: &str, object: &Map<String, Value>) -> Option<Tool> {
     ]
     .iter()
     .find_map(|key| object.get(*key));
-    Some(match schema {
+    let result = ["outputSchema", "output_schema"]
+        .iter()
+        .find_map(|key| object.get(*key));
+    let tool = match schema {
         Some(schema) => tool.schema(schema),
+        None => tool,
+    };
+    Some(match result {
+        Some(result) => tool.result_schema(result),
         None => tool,
     })
 }
 
-fn properties(schema: &Value, params: &mut Vec<Param>, depth: usize) {
-    if depth > MAX_DEPTH {
-        return;
-    }
-    if let Some(map) = schema.get("properties").and_then(Value::as_object) {
-        for (name, value) in map {
+/// The parameters that a schema describes.
+struct Arguments<'a, 'p> {
+    root: &'a Value,
+    /// The object whose fields a call gives. All others are parts of these.
+    top: &'a Value,
+    found: &'p mut Vec<Param>,
+}
+
+impl<'a> Arguments<'a, '_> {
+    fn read(&mut self, schema: &'a Value, depth: usize) {
+        if depth > MAX_DEPTH {
+            return;
+        }
+        let required = schema.get("required").and_then(Value::as_array);
+        for (name, value) in entries(schema, "properties") {
             let mut values = Vec::new();
             allowed_values(value, &mut values, depth);
-            params.push(Param {
+            self.found.push(Param {
                 name: name.clone(),
                 description: value
                     .get("description")
                     .and_then(Value::as_str)
                     .unwrap_or_default()
                     .to_string(),
+                required: required.is_some_and(|list| list.iter().any(|r| r == name)),
+                fixed: !values.is_empty() || is_fixed(referred(self.root, value)),
+                nested: !std::ptr::eq(schema, self.top),
                 values,
             });
-            properties(value, params, depth + 1);
+            self.read(value, depth + 1);
         }
-    }
-    for inner in nested(schema) {
-        properties(inner, params, depth + 1);
-    }
-    for key in ["$defs", "definitions"] {
-        if let Some(map) = schema.get(key).and_then(Value::as_object) {
-            for (name, value) in map {
+        for inner in nested(schema) {
+            self.read(inner, depth + 1);
+        }
+        for key in ["$defs", "definitions"] {
+            for (name, value) in entries(schema, key) {
                 let mut values = Vec::new();
                 allowed_values(value, &mut values, depth);
                 if !values.is_empty() {
-                    params.push(Param {
+                    self.found.push(Param {
                         name: name.clone(),
-                        description: String::new(),
                         values,
+                        nested: true,
+                        ..Param::default()
                     });
                 }
-                properties(value, params, depth + 1);
+                self.read(value, depth + 1);
             }
         }
     }
+}
+
+/// The object whose fields a call gives: the schema itself, or the one object that it asks
+/// for, as tools do that take a single Pydantic model.
+fn arguments(root: &Value) -> &Value {
+    let mut top = referred(root, root);
+    for _ in 0..MAX_DEPTH {
+        let mut fields = entries(top, "properties");
+        let (Some((_, only)), None) = (fields.next(), fields.next()) else {
+            break;
+        };
+        let only = referred(root, only);
+        if entries(only, "properties").next().is_none() {
+            break;
+        }
+        top = only;
+    }
+    top
+}
+
+fn entries<'a>(schema: &'a Value, key: &str) -> impl Iterator<Item = (&'a String, &'a Value)> {
+    schema
+        .get(key)
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
 }
 
 fn allowed_values(schema: &Value, values: &mut Vec<String>, depth: usize) {
@@ -193,6 +261,72 @@ fn allowed_values(schema: &Value, values: &mut Vec<String>, depth: usize) {
     for inner in nested(schema) {
         allowed_values(inner, values, depth + 1);
     }
+}
+
+/// Whether a value can only be one of a few, or yes or no.
+fn is_fixed(schema: &Value) -> bool {
+    schema.get("enum").is_some() || schema.get("const").is_some() || is_a(schema, "boolean")
+}
+
+/// Whether a value may have this JSON type.
+fn is_a(schema: &Value, kind: &str) -> bool {
+    let named = match schema.get("type") {
+        Some(Value::Array(kinds)) => kinds.iter().any(|k| k == kind),
+        Some(one) => one == kind,
+        None => false,
+    };
+    let alternatives = ["anyOf", "oneOf"]
+        .iter()
+        .filter_map(|key| schema.get(*key))
+        .filter_map(Value::as_array)
+        .flatten();
+    named
+        || alternatives
+            .into_iter()
+            .any(|s| s.get("type").is_some_and(|t| t == kind))
+}
+
+/// The fields of a result, read for the things that they hold.
+struct Fields<'a, 't> {
+    root: &'a Value,
+    path: Vec<&'a str>,
+    /// How many parts of the schema are still read. References can point back at themselves.
+    left: usize,
+    tool: &'t mut Tool,
+}
+
+impl<'a> Fields<'a, '_> {
+    fn read(&mut self, schema: &'a Value, depth: usize) {
+        if depth > MAX_RESULT_DEPTH || self.left == 0 {
+            return;
+        }
+        self.left -= 1;
+        let schema = referred(self.root, schema);
+        for inner in nested(schema) {
+            self.read(inner, depth + 1);
+        }
+        for (name, value) in entries(schema, "properties") {
+            let is_list = is_list(referred(self.root, value));
+            let parents = self.path.iter().rev().copied();
+            self.tool.hold(supply::held(name, is_list, parents));
+            self.path.push(name);
+            self.read(value, depth + 1);
+            self.path.pop();
+        }
+    }
+}
+
+/// The shared definition that a `$ref` points at, or the schema itself.
+fn referred<'a>(root: &'a Value, schema: &'a Value) -> &'a Value {
+    schema
+        .get("$ref")
+        .and_then(Value::as_str)
+        .and_then(|place| root.pointer(place.strip_prefix('#')?))
+        .unwrap_or(schema)
+}
+
+fn is_list(schema: &Value) -> bool {
+    schema.get("items").is_some() || is_a(schema, "array")
 }
 
 fn nested(schema: &Value) -> impl Iterator<Item = &Value> {

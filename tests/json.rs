@@ -1,7 +1,7 @@
 #![cfg(feature = "json")]
 
 use serde_json::{json, Value};
-use toolcue::{Index, JsonError};
+use toolcue::{Hit, Index, JsonError};
 
 fn schema() -> Value {
     json!({
@@ -191,4 +191,123 @@ fn odd_values_are_skipped() {
     );
     assert_eq!(added, Ok(1));
     assert_eq!(index.search("yes", 1)[0].name, "odd");
+}
+
+/// The supplier of the first tool, among `list_customers` and `read_order`.
+fn supplier(arguments: Value, result: Value) -> Option<(String, String)> {
+    let mut index = Index::new();
+    let tools = json!([
+        { "name": "refund", "inputSchema": arguments },
+        { "name": "list_customers" },
+        { "name": "read_order", "outputSchema": result }
+    ]);
+    index.add_json("shop", &tools).unwrap();
+    let suppliers = index.suppliers(&[Hit::named("shop", "refund")], 9);
+    assert!(suppliers.len() < 2);
+    suppliers
+        .first()
+        .map(|s| (s.param.to_string(), s.name.to_string()))
+}
+
+fn asks(param: &str, schema: Value) -> Value {
+    json!({ "type": "object", "properties": { param: schema }, "required": [param] })
+}
+
+#[test]
+fn required_parameters_are_read() {
+    let text = || json!({ "type": "string" });
+    let from = |arguments: Value| supplier(arguments, Value::Null);
+    let listed = |param: &str| Some((param.to_string(), "list_customers".to_string()));
+
+    assert_eq!(from(asks("customer_id", text())), listed("customer_id"));
+    assert_eq!(from(asks("customer", text())), listed("customer"));
+    let either = json!({ "anyOf": [{ "type": "string" }, { "type": "null" }] });
+    assert_eq!(from(asks("customer", either)), listed("customer"));
+    let optional =
+        json!({ "properties": { "customer_id": text(), "note": text() }, "required": ["note"] });
+    assert_eq!(from(optional), None);
+    let odd = json!({ "properties": { "customer_id": true }, "required": "customer_id" });
+    assert_eq!(from(odd), listed("customer_id"));
+}
+
+#[test]
+fn fixed_values_need_no_supplier() {
+    let from = |schema: Value| supplier(asks("customer", schema), Value::Null);
+    for fixed in [
+        json!({ "enum": ["new", "old"] }),
+        json!({ "enum": [1, 2] }),
+        json!({ "const": 1 }),
+        json!({ "type": "boolean" }),
+        json!({ "type": ["boolean", "null"] }),
+        json!({ "anyOf": [{ "type": "boolean" }, { "type": "null" }] }),
+        json!({ "type": "array", "items": { "enum": ["new", "old"] } }),
+    ] {
+        assert_eq!(from(fixed.clone()), None, "{fixed}");
+    }
+    let mut shared = asks("customer", json!({ "$ref": "#/$defs/Kind" }));
+    shared["$defs"] = json!({ "Kind": { "enum": ["new", "old"] } });
+    assert_eq!(supplier(shared, Value::Null), None);
+}
+
+#[test]
+fn the_fields_of_a_single_object_are_the_parameters() {
+    let inner = asks("customer_id", json!({ "type": "string" }));
+    let listed = Some(("customer_id".to_string(), "list_customers".to_string()));
+    assert_eq!(supplier(asks("params", inner.clone()), Value::Null), listed);
+
+    let mut model = asks("params", json!({ "$ref": "#/$defs/Refund" }));
+    model["$defs"] = json!({ "Refund": inner });
+    assert_eq!(supplier(model, Value::Null), listed);
+    let whole = json!({ "$ref": "#/definitions/Refund", "definitions": { "Refund": inner } });
+    assert_eq!(supplier(whole, Value::Null), listed);
+
+    let mut two = asks("params", inner);
+    two["properties"]["note"] = json!({ "type": "string" });
+    assert_eq!(supplier(two, Value::Null), None);
+    let endless = json!({ "$ref": "#", "properties": { "params": { "$ref": "#" } } });
+    assert_eq!(supplier(endless, Value::Null), None);
+}
+
+#[test]
+fn results_say_which_ids_they_hold() {
+    let gives = |result: Value| {
+        let mut index = Index::new();
+        let tools = json!([
+            { "name": "refund", "inputSchema": asks("customer_id", json!({})) },
+            { "name": "read_order", "outputSchema": result }
+        ]);
+        index.add_json("shop", &tools).unwrap();
+        index.suppliers(&[Hit::named("shop", "refund")], 9).len() == 1
+    };
+    let object = |name: &str, schema: Value| json!({ "properties": { name: schema } });
+    let id = || object("id", json!({ "type": "string" }));
+    let list = |items: Value| json!({ "type": "array", "items": items });
+    let maybe = |schema: Value| json!({ "anyOf": [schema, { "type": "null" }] });
+
+    assert!(gives(object("customer_id", json!({}))));
+    assert!(gives(object("customer", id())));
+    assert!(gives(object("customer", maybe(id()))));
+    assert!(gives(object("customers", list(id()))));
+    assert!(gives(object("customers", maybe(list(json!({}))))));
+    assert!(gives(object("result", object("customer", id()))));
+    assert!(!gives(id()));
+    assert!(!gives(object("customer", json!({}))));
+    assert!(!gives(object("order", id())));
+
+    let mut shared = object("customer", json!({ "$ref": "#/$defs/Person" }));
+    shared["$defs"] = json!({ "Person": id() });
+    assert!(gives(shared));
+    let mut shared = object("customers", json!({ "$ref": "#/$defs/People" }));
+    shared["$defs"] = json!({ "People": list(json!({})) });
+    assert!(gives(shared));
+}
+
+#[test]
+fn a_result_that_refers_to_itself_is_read_once() {
+    let again = vec![json!({ "$ref": "#/$defs/Node" }); 50];
+    let node = json!({ "properties": { "next": { "anyOf": again }, "all": { "allOf": again } } });
+    let result = json!({ "$ref": "#/$defs/Node", "$defs": { "Node": node } });
+    let start = std::time::Instant::now();
+    assert!(supplier(asks("customer_id", json!({})), result).is_some());
+    assert!(start.elapsed().as_secs() < 2);
 }

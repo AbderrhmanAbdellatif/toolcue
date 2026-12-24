@@ -1,3 +1,5 @@
+from itertools import starmap
+
 import pytest
 
 pytest.importorskip("pydantic_ai")
@@ -6,7 +8,7 @@ from pydantic_ai import Agent, Tool
 from pydantic_ai.capabilities import ToolSearch
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.function import FunctionModel
-from toolcue.pydantic_ai import search
+from toolcue.pydantic_ai import search, search_with_suppliers
 
 TOOLS = {
     "send_email": "Send a message to a person.",
@@ -17,7 +19,11 @@ TOOLS = {
 }
 
 
-def run(*calls, max_results=1):
+def tool(name, description):
+    return Tool(lambda: f"{name} ran", name=name, description=description, defer_loading=True)
+
+
+def run(*calls, strategy=search, tools=tuple(starmap(tool, TOOLS.items())), max_results=1):
     """What an agent answers when its model makes these calls, one after the other."""
     answers = []
 
@@ -27,13 +33,10 @@ def run(*calls, max_results=1):
             return ModelResponse(parts=[TextPart("done")])
         return ModelResponse(parts=[ToolCallPart(*calls[len(answers)])])
 
-    def tool(name, description):
-        return Tool(lambda: f"{name} ran", name=name, description=description, defer_loading=True)
-
     agent = Agent(
         FunctionModel(model),
-        tools=[tool(*item) for item in TOOLS.items()],
-        capabilities=[ToolSearch(strategy=search, max_results=max_results)],
+        tools=tools,
+        capabilities=[ToolSearch(strategy=strategy, max_results=max_results)],
     )
     agent.run_sync("go")
     return answers
@@ -63,3 +66,22 @@ def test_languages_without_spaces():
 
 def test_nothing_fits():
     assert found(["xylophone"]) == [[]]
+
+
+def test_suppliers_come_after_the_best_five():
+    def send_message(channel_id: str) -> None:
+        """Send a message."""
+
+    tools = [
+        Tool(send_message, defer_loading=True),
+        tool("list_channels", "Show all rooms."),
+        *(tool(f"message_{number}", "Message, message.") for number in range(9)),
+    ]
+    plain = found(["send a message"], tools=tools, max_results=10)[0]
+    names = found(["send a message"], tools=tools, max_results=10, strategy=search_with_suppliers)[0]
+    assert "list_channels" not in plain
+    assert names == [*plain[:5], "list_channels", *plain[5:9]]
+
+    first, second = found(["send"], ["message"], tools=tools[:3], max_results=3, strategy=search_with_suppliers)
+    assert first == ["send_message", "list_channels"]
+    assert second == ["message_0", "send_message"]

@@ -1,3 +1,4 @@
+use crate::supply::Role;
 use crate::text;
 use crate::tool::Tool;
 use std::cmp::Ordering;
@@ -5,6 +6,11 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::ops::Bound;
 use std::sync::Arc;
+
+mod suppliers;
+
+pub use suppliers::Supplier;
+use suppliers::Supply;
 
 const FIELDS: usize = 6;
 const SATURATION: f32 = 1.6;
@@ -127,6 +133,21 @@ pub struct Hit<'a> {
     pub exact: bool,
 }
 
+impl<'a> Hit<'a> {
+    /// A tool that no search found, with a score of zero.
+    ///
+    /// Lets [`Index::suppliers`] start from tools that an agent already has.
+    #[must_use]
+    pub fn named(server: &'a str, name: &'a str) -> Self {
+        Hit {
+            name,
+            server,
+            score: 0.0,
+            exact: false,
+        }
+    }
+}
+
 /// One word that made a tool fit a request.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
@@ -160,6 +181,7 @@ struct Entry {
     lengths: [u32; FIELDS],
     terms: Vec<u32>,
     pairs: Vec<(u32, u32)>,
+    role: Box<Role>,
 }
 
 impl Entry {
@@ -244,6 +266,7 @@ pub struct Index {
     pairs: HashMap<(u32, u32), Vec<Posting>>,
     totals: [u64; FIELDS],
     count: usize,
+    supply: Supply,
 }
 
 impl Index {
@@ -487,7 +510,10 @@ impl Index {
                 .or_insert_with(|| Vec::with_capacity(1))
                 .push(Posting { slot, counts });
         }
+        let role = Box::new(Role::read(&tool));
+        self.supply.add(slot, &tool.server, &role);
         Entry {
+            role,
             name: tool.name,
             server: tool.server,
             lengths: reader.lengths,
@@ -497,6 +523,7 @@ impl Index {
     }
 
     fn forget(&mut self, slot: u32, entry: &Entry) {
+        self.supply.remove(slot, &entry.server, &entry.role);
         for key in entry.keys() {
             if let Some(slots) = self.names.get_mut(&key) {
                 slots.retain(|s| *s != slot);

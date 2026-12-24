@@ -2,6 +2,16 @@
 
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a change of ranking or of the minimum Rust version comes with a new minor version.
 
+## 0.3.0
+
+- **Suppliers.** `index.suppliers(&hits, 3)` proposes the tools that give what the found tools need: `list_channels` for the `channel_id` of `send_message`. It reads names and schemas only, needs no model, and gives the same results in Rust, Python and JavaScript. How often it is right, and where it does not help, is in [BENCHMARK.md](docs/BENCHMARK.md#suppliers).
+- LangChain, FastMCP and LiveKit Agents: the option `suppliers=3`. Pydantic AI: `search_with_suppliers` next to `search`. The examples for the Claude API and the MCP gateway use suppliers too.
+- Pi: `tool_search` now also loads up to 3 suppliers, and names the parameter that each of them gives. It is always on, because a tool that needs an unknown id is of no use alone. Everything needed is found in 61.0% instead of 59.5% and in 20.2% instead of 18.1% of the requests, for 60 to 140 more tokens per search.
+- Rust: `Tool::required`, `Tool::returns`, `Tool::result_schema` and `Hit::named`. `Tool::schema` and `add_json` now also read `required` and the `outputSchema` of a tool.
+- Benchmark: `suppliers.py`, and labels for 18 public MCP servers.
+
+The ranking of searches is unchanged: 10,599 requests give the same results, to the last digit. Reading what a tool gives and needs has a price in Rust and Python: 10 microseconds and 1.2 KB for each tool. A size-optimized Rust program grows by 218 KB instead of 146 KB, and the npm package is 10 KB compressed instead of 5 KB.
+
 ## 0.2.4
 
 - Pi: an extension that takes the place of `tool_search`. Install it with `pi install npm:toolcue`.

@@ -1,5 +1,8 @@
+import { suppliersOf, Supply, type Supplier } from "./supply.js";
 import { compact, isStopWord, root, split, stem, type Word } from "./text.js";
 import { read, type Tool } from "./tool.js";
+
+export type { Supplier } from "./supply.js";
 
 /** A part of a tool that a word was found in. */
 export type Field =
@@ -78,8 +81,7 @@ interface Postings {
 }
 
 interface Entry {
-  readonly name: string;
-  readonly server: string;
+  readonly tool: Tool;
   readonly lengths: number[];
   readonly terms: Map<Postings, Counts>;
   readonly pairs: Map<Postings, Counts>;
@@ -113,6 +115,8 @@ export class Index {
   #sorted: string[] | undefined;
   #totals = FIELDS.map(() => 0);
   #averages = FIELDS.map(() => 1);
+  /** Made for a server when suppliers are asked for, and kept until its tools change. */
+  #supplies = new Map<string, Supply>();
   #size = 0;
   #made = 0;
   #version = 0;
@@ -182,11 +186,37 @@ export class Index {
       const score = scores[slot]!;
       const named = exact.has(slot);
       if (!named && !best.takes(score)) continue;
-      const { name, server } = this.#entries[slot]!;
+      const { name, server } = this.#entries[slot]!.tool;
       const hit = { name, server, score, exact: named };
       if (!allowed || allowed(hit)) best.add(slot, hit);
     }
     return this.#cover(best, gains, limit);
+  }
+
+  /**
+   * The tools that supply what these tools need, at most `limit` of them.
+   *
+   * A search for "message the team that I am late" finds `send_message`, which needs a
+   * `channel_id`. The user never says one, and `list_channels`, which gives it, shares no word
+   * with the request. This finds such tools, from the names and schemas alone, on the same
+   * server and up to two steps back. Show them to the model after the hits.
+   *
+   * They list, search or read, as far as names and descriptions tell. The only others begin
+   * what is missing, such as `login` for a `session_id`. None of them is one of `tools`. What
+   * most of these need comes first, and ids weigh more than names and other values that a user
+   * often gives. `allowed` works as in `search`.
+   */
+  suppliers(
+    tools: readonly { readonly name: string; readonly server?: string }[],
+    limit = 3,
+    allowed?: (hit: Hit) => boolean,
+  ): Supplier[] {
+    return suppliersOf(
+      tools,
+      limit,
+      (server) => this.#supplyOf(server),
+      ({ name, server }) => !allowed || allowed({ name, server, score: 0, exact: false }),
+    );
   }
 
   /**
@@ -223,7 +253,7 @@ export class Index {
     this.remove(tool.name, tool.server);
     const { name, server } = tool;
     const lengths = FIELDS.map(() => 0);
-    const entry: Entry = { name, server, lengths, terms: new Map(), pairs: new Map() };
+    const entry: Entry = { tool, lengths, terms: new Map(), pairs: new Map() };
     this.#read(entry, NAME, split(name));
     this.#read(entry, NAME, prose(tool.title));
     this.#read(entry, SERVER, split(server));
@@ -307,7 +337,18 @@ export class Index {
     this.#count(entry, -1);
   }
 
+  #supplyOf(server: string): Supply {
+    const known = this.#supplies.get(server);
+    if (known) return known;
+    const slots = [...(this.#servers.get(server)?.values() ?? [])];
+    const tools = slots.map((slot) => this.#entries[slot]!.tool);
+    const supply = new Supply(server, tools);
+    if (tools.length > 0) this.#supplies.set(server, supply);
+    return supply;
+  }
+
   #count(entry: Entry, change: 1 | -1): void {
+    this.#supplies.delete(entry.tool.server);
     this.#size += change;
     this.#version += 1;
     entry.lengths.forEach((length, at) => {
@@ -528,7 +569,7 @@ const bestFirst = (a: Hit, b: Hit) =>
   compare(a.name, b.name) ||
   compare(a.server, b.server);
 
-function keysOf({ name, server }: Entry): string[] {
+function keysOf({ tool: { name, server } }: Entry): string[] {
   const short = compact(name);
   return [...new Set([short, compact(server) + short])].filter(Boolean);
 }

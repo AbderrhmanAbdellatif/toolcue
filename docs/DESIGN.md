@@ -58,6 +58,57 @@ Results are chosen one at a time. A word that an earlier result already covers c
 
 This is the reason that `Hit::score` depends on the results before it.
 
+## What a tool needs, and what gives it
+
+`suppliers` looks at the tools that were found, finds out what a call of them needs, and proposes tools of the same server that give it. It reads names and schemas only, once, when a tool is added.
+
+**Reading a name.** A name is a verb and the things it speaks of: `list_pull_request_comments` lists many "pull request comment", and the last word is what it is about. About 150 known verbs say whether a tool finds, reads or does something else. A name without a verb, such as `current_organization`, is read with the first word of its description. Words count in the singular, "repo" is "repository", and a "member" is a "user". Endings that do not change the subject are left out: `get_order_details` is about an order, and `search_files_tool` about files. A first word that several names of a server share before their verb, such as `jira_`, is taken as the name of a server within the server.
+
+**What a call needs.** The parameters that are marked as required and are no choice between fixed values:
+
+- an id: `channel_id`, `issueKeyId`, `sha`. A bare `id` belongs to the thing in the name of the tool, or to the one that the description of the parameter mentions,
+- the name or number of a thing: `issue_number`, `table_name`,
+- a thing itself: `branch`.
+
+Words such as `text`, `limit` or `title` are what a person says, and need no tool. A tool that creates a thing does not need the thing. Where a tool marks nothing as required, its ids count, unless it is a search or a list itself.
+
+**What gives it.** The first of these that exists on the server:
+
+1. A tool that the description of the parameter names: "Call `resolve_link` first."
+2. A tool that lists or finds the thing.
+3. A tool whose result holds the id, if its schema says so (`outputSchema` in MCP).
+4. A tool that gets one such thing, such as `get_customer(email)` for a `customer_id`.
+5. The search of the whole server, if it has one.
+6. A tool that begins the thing: `login` for a `session_id`, `run_query` for a `query_id`.
+
+Names and numbers come from 1 and 2 only. A tool that needs the same id itself is no help, and neither is one whose verb is known to change something, such as `create_issue`. Nor is `list_discussion_comments(discussion_id)` for the comment of `update_issue_comment`, since both names say whose comments they mean.
+
+**Which one, if there are several.** The closest name: one point for each word that it shares with the tool that asks or with the parameter, one less for each other word, two more if it is about the thing itself, and one more each for a parameter that takes a text and for giving many. The same prefix adds one, and another prefix takes one away. Without a server, tools with different prefixes never supply each other.
+
+**The chain.** The tool that gives an id may need one too, so the same is done once more for the suppliers. What most of the tools need comes first. An id counts double, and the first step double. If any tool that could give something is already among the results, nothing is proposed for it.
+
+What each part adds, on the labeled servers of [BENCHMARK.md](BENCHMARK.md#suppliers) and on its requests. "Right" is the share of proposals and "found" the share of what is needed. The last two columns are means of ten datasets, for 5 results and up to 3 suppliers:
+
+| Version | Servers: right | Servers: found | Requests with every tool | Tools shown |
+|---|---:|---:|---:|---:|
+| **As shipped** | 96.8 | 90.9 | 45.9 | 6.4 |
+| One step back instead of two | 96.8 | 90.9 | 43.9 | 6.3 |
+| Only tools that list or find (1 and 2) | 97.4 | 85.5 | 42.7 | 5.8 |
+| Without the schemas of results | 97.0 | 90.5 | 42.7 | 6.0 |
+| Without tools that get one thing | 96.6 | 87.1 | 45.9 | 6.3 |
+| Without the search of the server | 97.1 | 89.9 | 45.9 | 6.3 |
+| Comments of a discussion for those of an issue | 96.4 | 90.6 | 45.9 | 6.4 |
+| Without tool names in descriptions | 96.5 | 90.2 | 45.2 | 6.3 |
+| Tools that create a thing ask for it too | 95.6 | 90.0 | 45.7 | 6.4 |
+| Only parameters marked as required | 96.9 | 89.4 | 44.0 | 6.3 |
+| Without "repo" for "repository", "member" for "user" and the like | 95.7 | 85.1 | 45.9 | 6.4 |
+| Verbs from names only | 96.6 | 87.2 | 45.9 | 6.4 |
+| The first by name instead of the closest | 91.2 | 85.7 | 43.7 | 6.4 |
+
+These are the servers and requests that the rules were written with, about 70 servers in all. On servers that they had not seen, 92% were right and 78% found.
+
+Tried and left out, because it changed nothing or made it worse: ranking the suppliers by the request, proposing tools whose description mentions the thing, a penalty for suppliers that need an id themselves, proposing the same supplier again for another need, skipping parameters that take an object, and finer weights for the closest name.
+
 ## Same tools, same answer
 
 Results depend on the set of tools and never on the order in which they were added, replaced or removed. Equal scores are ordered by name, then by server. This matters because tool definitions are part of the prompt, and a prompt that changes loses its cache.

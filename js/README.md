@@ -73,12 +73,12 @@ To have it for all servers, also with [`pi-mcp-adapter`](https://www.npmjs.com/p
 }
 ```
 
-**Why another search?** What a search loads stays in the context until the end of the session. By default, Pi loads 8 tools and prefers those that contain most of the words, which are often the ones with the longest definitions. `toolcue` loads 5. Measured with requests for the tools of real MCP servers, without filler words:
+**Why another search?** What a search loads stays in the context until the end of the session. By default, Pi loads 8 tools and prefers those that contain most of the words, which are often the ones with the longest definitions. `toolcue` loads 5, and up to 3 more that give what these need: `send_message` brings `list_channels`, "gives channel_id". Measured with requests for the tools of real MCP servers, without filler words:
 
 | | Every needed tool found, 1,000 tools | Tokens per search | Every needed tool found, 525 tools | Tokens per search |
 |---|---:|---:|---:|---:|
-| Pi's own search | 51.5% | 2,158 | **20.2%** | 2,495 |
-| `toolcue` | **59.5%** | **680** | 18.1% | **971** |
+| Pi's own search | 51.5% | 2,158 | 20.2% | 2,495 |
+| `toolcue` | **61.0%** | **744** | 20.2% | **1,109** |
 
 The second set has only 94 requests, and a request needs several tools: there the two are level.
 
@@ -106,7 +106,8 @@ const searchTools = betaZodTool({
   run: ({ task }) => {
     const hits = index.search(task);
     if (hits.length === 0) return "No tool found. Try other words.";
-    return hits.map(({ name }) => ({ type: "tool_reference", tool_name: name }));
+    const found = [...hits, ...index.suppliers(hits)];
+    return found.map(({ name }) => ({ type: "tool_reference", tool_name: name }));
   },
 });
 
@@ -118,7 +119,7 @@ const message = await new Anthropic().beta.messages.toolRunner({
 });
 ```
 
-The list of tools stays the same, so the prompt cache is kept. Claude also has a keyword search of its own, which needs none of this code. The benchmark [compares them](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/BENCHMARK.md#against-models).
+`suppliers` adds [what the found tools need](#tools-that-other-tools-need). The list of tools stays the same, so the prompt cache is kept. Claude also has a keyword search of its own, which needs none of this code. The benchmark [compares them](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/BENCHMARK.md#against-models).
 
 ## How often does it find the tools?
 
@@ -167,11 +168,27 @@ index.add(await client.listTools(), "github");
 |---|---|
 | `add(tools, server = "")` | Adds tools, or replaces those with the same server and name |
 | `search(request, limit = 5, allowed?)` | The best tools first. `allowed(hit)` can leave tools out before the limit applies |
+| `suppliers(tools, limit = 3, allowed?)` | The tools that give what these tools need ([below](#tools-that-other-tools-need)) |
 | `explain(request, name, server = "")` | Which words matched, in which part of the tool, and what each added |
 | `remove(name, server = "")`, `removeServer(server)` | Take tools out again |
 
 Results never depend on the order in which tools were added.
 
 The package is an ES module for Node 20 or newer, Bun, Deno, browsers and edge runtimes. It gives the same ranking as the Rust crate and the Python package of the same name, and a shared test checks that. How it ranks, and when an embedding model is the better choice, is described in the [main repository](https://github.com/AbderrhmanAbdellatif/toolcue).
+
+### Tools that other tools need
+
+`send_message` needs a `channel_id`. `list_channels` gives it, but shares no word with "message the team that I am late", so no search finds it. `suppliers` does, from the names and schemas alone:
+
+```ts
+const hits = index.search("message the team that I am late");
+for (const { name, param, neededBy } of index.suppliers(hits)) {
+  console.log(`${name} gives the ${param} of ${neededBy}`);
+}
+```
+
+It proposes tools that list, search or read, on the same server, and goes back two steps. It takes the hits of a search or any objects with a `name` and a `server`. [How often it is right, and where it does not help](https://github.com/AbderrhmanAbdellatif/toolcue#tools-that-other-tools-need).
+
+The AI SDK and Strands Agents cut the list of a search themselves, so their integrations do not add suppliers.
 
 Licensed under either of Apache-2.0 or MIT, at your option.

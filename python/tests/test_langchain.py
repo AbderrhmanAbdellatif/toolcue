@@ -27,9 +27,9 @@ def send_email(to: str) -> str:
     return f"sent to {to}"
 
 
-def described(name, description, server="office", properties=None):
+def described(name, description, server="office", properties=None, required=()):
     """A tool as `langchain.mcp` makes it. MCP lets a schema without arguments leave out `properties`."""
-    schema = {"type": "object", "properties": properties} if properties else {"type": "object"}
+    schema = {"type": "object", "properties": properties, "required": list(required)} if properties else {"type": "object"}
     metadata = {"mcp": {"server": {"name": server, "version": "1"}}}
     return StructuredTool(name=name, description=description, args_schema=schema, metadata=metadata, func=lambda: "ok")
 
@@ -96,6 +96,24 @@ def test_the_server_counts():
 def test_the_limit():
     assert len(found("calendar event message person")) == 2
     assert len(found("calendar event message person", k=1)) == 1
+
+
+def test_suppliers_come_after_the_hits():
+    @tool
+    def send_message(channel_id: str, text: str) -> str:
+        """Send a message."""
+
+    @tool
+    def list_channels() -> str:
+        """Show all rooms."""
+
+    asks = described("archive", "Closes a room.", "chat", {"channel_id": {"type": "string"}}, ["channel_id"])
+    gives = described("list_channels", "Shows all of them.", "chat")
+    for tools, query in [([send_message, list_channels], "message"), ([gives, asks], "close")]:
+        assert len(found(query, tools)) == 1
+        hits = ToolcueToolRetriever(k=1, suppliers=3).retrieve(query, tools, None)
+        assert [hit.tool.name for hit in hits][1:] == ["list_channels"]
+        assert hits[0].score > 0 and hits[1].score is None
 
 
 def test_an_odd_tool_does_not_stop_the_search():

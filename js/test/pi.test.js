@@ -76,6 +76,31 @@ test("loads the tools and tells the model", async () => {
   assert.equal(pi.active, before);
 });
 
+test("loads the tools that give the ids", async () => {
+  const chat = { name: "mcp__chat" };
+  const asks = (id) => ({ parameters: { properties: { [id]: {} }, required: [id] } });
+  const pi = session([
+    own("mcp__chat__send", "Send a message.", {}, { ...asks("channel_id"), namespace: chat }),
+    own("mcp__chat__list_channels", "All rooms.", {}, { ...asks("team_id"), namespace: chat }),
+    own("mcp__chat__list_teams", "All groups.", {}, { namespace: chat }),
+    own("list_channels", "Of a television."),
+  ]);
+  const { text, loaded } = await pi.search("send a message");
+  assert.equal(
+    text,
+    "Loaded for your next call:\n- mcp__chat__send: Send a message." +
+      "\n- mcp__chat__list_channels (gives channel_id): All rooms." +
+      "\n- mcp__chat__list_teams (gives team_id): All groups.",
+  );
+  assert.deepEqual(pi.active, ["read", "tool_search", ...loaded]);
+
+  pi.active = ["mcp__chat__list_channels"];
+  assert.deepEqual((await pi.search("send a message")).loaded, [
+    "mcp__chat__send",
+    "mcp__chat__list_teams",
+  ]);
+});
+
 test("never loads a tool that a model API refuses", async () => {
   const bad = { filter: { type: "array", items: { properties: { $search: {} } } } };
   const worse = { default: { properties: { "a b": {} } } };
@@ -97,15 +122,22 @@ const pi = fileURLToPath(new URL("../node_modules/.bin/pi", import.meta.url));
 
 const WEATHER = `
 import { createInterface } from "node:readline";
-const inputSchema = { type: "object", properties: { city: { type: "string" } } };
+const none = { type: "object", properties: {} };
+const city = { ...none, properties: { city_id: { type: "string" } }, required: ["city_id"] };
 const answers = {
   initialize: ({ protocolVersion }) => ({
     protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "weather", version: "1" },
   }),
   "tools/list": () => ({
-    tools: [{ name: "get_forecast", description: "查询指定城市的天气预报", inputSchema }],
+    tools: [
+      { name: "get_forecast", description: "查询指定城市的天气预报", inputSchema: city },
+      { name: "list_cities", description: "All cities.", inputSchema: none },
+      { name: "remove_city", description: "Remove a city.", inputSchema: city },
+    ],
   }),
-  "tools/call": (call) => ({ content: [{ type: "text", text: call.arguments.city + "：晴" }] }),
+  "tools/call": ({ name, arguments: { city_id } }) => ({
+    content: [{ type: "text", text: name === "list_cities" ? "SHA 上海" : city_id + "：晴" }],
+  }),
 };
 for await (const line of createInterface({ input: process.stdin })) {
   const { id, method, params } = JSON.parse(line);
@@ -113,10 +145,11 @@ for await (const line of createInterface({ input: process.stdin })) {
   if (id !== undefined) console.log(JSON.stringify({ jsonrpc: "2.0", id, result }));
 }`;
 
-test("Pi finds a tool of an MCP server and calls it", { skip: !existsSync(pi) }, async () => {
+test("Pi finds tools of an MCP server and calls them", { skip: !existsSync(pi) }, async () => {
   const steps = [
     { name: "tool_search", arguments: '{"query":"查询天气"}' },
-    { name: "mcp__weather__get_forecast", arguments: '{"city":"上海"}' },
+    { name: "mcp__weather__list_cities", arguments: "{}" },
+    { name: "mcp__weather__get_forecast", arguments: '{"city_id":"SHA"}' },
   ];
   const sent = [];
   /** A model that makes these calls and then answers. */
@@ -158,8 +191,10 @@ test("Pi finds a tool of an MCP server and calls it", { skip: !existsSync(pi) },
 
   assert.equal(printed.trim(), "晴");
   const names = sent.map(({ tools }) => tools.map((tool) => tool.function.name));
-  assert.ok(names[0].includes("tool_search") && !names[0].includes("mcp__weather__get_forecast"));
-  assert.ok(names[1].includes("mcp__weather__get_forecast"));
-  assert.match(JSON.stringify(sent[1].messages.at(-1)), /Loaded for your next call/);
-  assert.match(JSON.stringify(sent[2].messages.at(-1)), /上海：晴/);
+  const weatherTools = names.map((all) => all.filter((name) => name.startsWith("mcp__weather__")));
+  assert.ok(names[0].includes("tool_search"));
+  assert.deepEqual(weatherTools[0], []);
+  assert.deepEqual(weatherTools[1], ["mcp__weather__get_forecast", "mcp__weather__list_cities"]);
+  assert.match(JSON.stringify(sent[1].messages.at(-1)), /list_cities \(gives city_id\)/);
+  assert.match(JSON.stringify(sent[3].messages.at(-1)), /SHA：晴/);
 });

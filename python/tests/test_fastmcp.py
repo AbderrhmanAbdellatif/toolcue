@@ -68,6 +68,30 @@ def test_the_limit_and_the_pinned_tools():
     assert len(found(mcp, "calendar event person city")) == 1
 
 
+def test_suppliers_come_after_the_hits():
+    def chat(**options):
+        mcp = FastMCP("chat")
+
+        @mcp.tool
+        def send_message(channel_id: str, team: str) -> str:
+            """Send a message."""
+
+        @mcp.tool
+        def list_channels() -> str:
+            """Show all rooms."""
+
+        @mcp.tool
+        def whoami() -> dict:
+            """Who you are."""
+
+        mcp.add_transform(ToolcueSearchTransform(max_results=1, **options))
+        return mcp
+
+    assert found(chat(), "message") == ["send_message"]
+    assert found(chat(suppliers=3), "message") == ["send_message", "list_channels"]
+    assert found(chat(suppliers=3), "rooms") == ["list_channels"]
+
+
 def test_changes_to_the_server_are_seen():
     mcp = server()
     assert found(mcp, "translate") == []

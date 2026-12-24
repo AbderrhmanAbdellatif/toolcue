@@ -160,6 +160,9 @@ export function stem(word: string): string {
   return short.length > 4 && short.endsWith("e") ? short.slice(0, -1) : short;
 }
 
+/** The singular of an English word, so that "queries" is "query". */
+export const singular = (word: string) => (/^[a-z]{4,}$/.test(word) ? plural(word) : word);
+
 function plural(word: string): string {
   if (word.endsWith("ies") && word.length > 4) return word.slice(0, -3) + "y";
   if (endsWithAny(word, ["sses", "xes", "ches", "shes", "zzes"])) return word.slice(0, -2);

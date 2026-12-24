@@ -4,11 +4,16 @@ import { test } from "node:test";
 import { Index } from "toolcue";
 
 const file = new URL("../../tests/same.json", import.meta.url);
-const { servers, searches } = JSON.parse(readFileSync(file, "utf8"));
+const { servers, searches, supply, suppliers } = JSON.parse(readFileSync(file, "utf8"));
 
-test("the results are those of the Rust library", () => {
+function indexOf(servers) {
   const index = new Index();
   for (const { server, tools } of servers) index.add(tools, server);
+  return index;
+}
+
+test("the results are those of the Rust library", () => {
+  const index = indexOf(servers);
   assert.ok(searches.length > 100);
   for (const { request, hits } of searches) {
     const found = index.search(request, 8);
@@ -21,5 +26,18 @@ test("the results are those of the Rust library", () => {
       const difference = Math.abs(score - hits[at][2]);
       assert.ok(difference <= 1e-5 * score, `${request}: ${name} has ${score}`);
     });
+  }
+});
+
+test("the suppliers are those of the Rust library", () => {
+  const index = indexOf(supply);
+  assert.ok(suppliers.length > 60);
+  for (const { for: tools, found } of suppliers) {
+    const hits = tools.map(([server, name]) => ({ server, name }));
+    assert.deepEqual(
+      index.suppliers(hits, 8).map((s) => [s.server, s.name, s.param, s.neededBy]),
+      found,
+      JSON.stringify(tools),
+    );
   }
 });

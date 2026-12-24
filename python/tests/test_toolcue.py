@@ -80,6 +80,45 @@ def test_filter(index):
         index.search("event", allowed=lambda hit: 1 / 0)
 
 
+CHAT = [
+    {"name": "send_message", "inputSchema": {"properties": {"channel_id": {}, "text": {}}, "required": ["channel_id"]}},
+    {"name": "list_channels", "inputSchema": {"properties": {"team_id": {}}, "required": ["team_id"]}},
+    {"name": "list_teams"},
+]
+
+
+def test_supplies_what_the_hits_need():
+    index = Index()
+    index.add(CHAT, server="chat")
+    hits = index.search("send")
+    first, second = index.suppliers(hits)
+    assert [hit.name for hit in hits] == ["send_message"]
+    assert (first.name, first.server, first.param, first.needed_by) == (
+        "list_channels",
+        "chat",
+        "channel_id",
+        "send_message",
+    )
+    assert repr(second) == 'Supplier(name="list_teams", server="chat", param="team_id", needed_by="list_channels")'
+    assert [tool.name for tool in index.suppliers([first])] == ["list_teams"]
+    assert len(index.suppliers(hits, limit=1)) == 1
+    assert index.suppliers(hits, limit=0) == index.suppliers([]) == []
+
+
+def test_supplies_what_named_tools_need():
+    index = Index()
+    index.add(CHAT)
+    names = lambda **options: [tool.name for tool in index.suppliers(["send_message", "gone"], **options)]
+    assert names() == ["list_channels", "list_teams"]
+    assert names(allowed=lambda hit: hit.name != "list_channels") == []
+    with pytest.raises(ZeroDivisionError):
+        names(allowed=lambda hit: 1 / 0)
+    with pytest.raises(AttributeError):
+        index.suppliers([1])
+    with pytest.raises(TypeError):
+        index.suppliers("send_message")
+
+
 def test_explains(index):
     word, part, share = index.explain("email", "sendEmail", server="office")[0]
     assert (word, part) == ("email", "name") and share > 0

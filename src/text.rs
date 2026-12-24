@@ -208,6 +208,14 @@ pub(crate) fn stem(word: &str) -> Cow<'_, str> {
     Cow::Owned(word)
 }
 
+/// The singular of an English word, so that "queries" is "query".
+pub(crate) fn singular(mut word: String) -> String {
+    if word.len() > 3 && word.bytes().all(|b| b.is_ascii_lowercase()) {
+        plural(&mut word);
+    }
+    word
+}
+
 fn cut(word: &mut String, count: usize) {
     word.truncate(word.len() - count);
 }

@@ -60,6 +60,15 @@ def test_ranks_the_tools_that_livekit_passes():
     assert found("send", []) == []
 
 
+def test_suppliers_come_after_the_hits():
+    items = [
+        SearchItem(createEvent, "send_message", "Send a message.", {"channel_id": "", "text": ""}),
+        SearchItem(get_weather, "list_channels", "Show all rooms."),
+    ]
+    assert ToolcueSearchStrategy().search("message", items, 1) == items[:1]
+    assert ToolcueSearchStrategy(suppliers=3).search("message", items, 1) == items
+
+
 def test_one_strategy_can_serve_two_toolsets():
     strategy = ToolcueSearchStrategy()
     first, second = ITEMS[:1], ITEMS[1:]

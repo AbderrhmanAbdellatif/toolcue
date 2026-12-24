@@ -18,6 +18,8 @@ agent = Agent("mistral:mistral-large-latest", toolsets=[...], capabilities=[Tool
 
 The model gets one search tool, and the definitions of the tools that it finds. `tools="all"` needs Pydantic AI 2.70; before that, mark the tools with `defer_loading=True`. A second search brings tools that the first one did not.
 
+`search_with_suppliers`, in place of `search`, also brings [what the found tools need](#tools-that-other-tools-need), right after the best five.
+
 ## FastMCP
 
 ```sh
@@ -31,7 +33,7 @@ from toolcue.fastmcp import ToolcueSearchTransform
 mcp = FastMCP("Server", transforms=[ToolcueSearchTransform()])
 ```
 
-It takes the arguments of FastMCP's `BM25SearchTransform` and shows clients the same two tools, `search_tools` and `call_tool`.
+It takes the arguments of FastMCP's `BM25SearchTransform` and shows clients the same two tools, `search_tools` and `call_tool`. With `ToolcueSearchTransform(suppliers=3)`, a search also shows [what the found tools need](#tools-that-other-tools-need).
 
 ## LangChain
 
@@ -48,7 +50,7 @@ search = ToolSearchMiddleware(retriever=ToolcueToolRetriever(), searchable_tools
 agent = create_agent("openai:gpt-5.5", tools, middleware=[search])
 ```
 
-It takes the place of `BM25ToolRetriever` and also loads 5 tools per search, unless you pass another `k`. It needs LangChain 1.6, which still marks this middleware as beta.
+It takes the place of `BM25ToolRetriever` and also loads 5 tools per search, unless you pass another `k`. `ToolcueToolRetriever(suppliers=3)` adds [what the found tools need](#tools-that-other-tools-need). It needs LangChain 1.6, which still marks this middleware as beta.
 
 ## LiveKit Agents
 
@@ -65,7 +67,7 @@ search = ToolSearchToolset(id="search", tools=[...], search_strategy=ToolcueSear
 agent = Agent(instructions="You are a voice assistant.", tools=[search])
 ```
 
-It takes the place of `BM25SearchStrategy`, also in `ToolProxyToolset`. It needs version 1.5.3 of `livekit-agents`, which still marks these toolsets as beta.
+It takes the place of `BM25SearchStrategy`, also in `ToolProxyToolset`. In LiveKit a new search unloads the tools of the last one. `ToolcueSearchStrategy(suppliers=3)` adds [what the found tools need](#tools-that-other-tools-need), so that both are there together. It needs version 1.5.3 of `livekit-agents`, which still marks these toolsets as beta.
 
 ## Claude API
 
@@ -86,8 +88,9 @@ def search_tools(task: str):
         task: The task in a few words.
     """
     hits = index.search(task)
-    found = [{"type": "tool_reference", "tool_name": hit.name} for hit in hits]
-    return found or "No tool found. Try other words."
+    found = [*hits, *index.suppliers(hits)]
+    references = [{"type": "tool_reference", "tool_name": tool.name} for tool in found]
+    return references or "No tool found. Try other words."
 
 message = Anthropic().beta.messages.tool_runner(
     model="claude-opus-5-6",
@@ -97,7 +100,7 @@ message = Anthropic().beta.messages.tool_runner(
 ).until_done()
 ```
 
-The list of tools stays the same, so the prompt cache is kept. Claude also has a keyword search of its own, which needs none of this code. The benchmark [compares them](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/BENCHMARK.md#against-models).
+`suppliers` adds [what the found tools need](#tools-that-other-tools-need). The list of tools stays the same, so the prompt cache is kept. Claude also has a keyword search of its own, which needs none of this code. The benchmark [compares them](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/BENCHMARK.md#against-models).
 
 ## How often does it find the tools?
 
@@ -147,11 +150,24 @@ index.add(await session.list_tools(), server="github")
 |---|---|
 | `add(tools, server="")` | Adds tools, or replaces those with the same server and name |
 | `search(request, limit=5, allowed=None)` | The best tools first. `allowed(hit)` can leave tools out before the limit applies |
+| `suppliers(tools, limit=3, allowed=None)` | The tools that give what these tools need ([below](#tools-that-other-tools-need)) |
 | `explain(request, name, server="")` | Which words matched, in which part of the tool, and what each added |
 | `remove(name, server="")`, `remove_server(server)` | Take tools out again |
 
 Results never depend on the order in which tools were added.
 
 The package is a thin layer over the Rust crate of the same name. How it ranks tools and when an embedding model is the better choice are described in the [main repository](https://github.com/AbderrhmanAbdellatif/toolcue).
+
+### Tools that other tools need
+
+`send_message` needs a `channel_id`. `list_channels` gives it, but shares no word with "message the team that I am late", so no search finds it. `suppliers` does, from the names and schemas alone:
+
+```python
+hits = index.search("message the team that I am late")
+for tool in index.suppliers(hits):
+    print(f"{tool.name} gives the {tool.param} of {tool.needed_by}")
+```
+
+It proposes tools that list, search or read, on the same server, and goes back two steps. It takes the hits of a search or the names of tools. [How often it is right, and where it does not help](https://github.com/AbderrhmanAbdellatif/toolcue#tools-that-other-tools-need).
 
 Licensed under either of Apache-2.0 or MIT, at your option.

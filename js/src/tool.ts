@@ -2,6 +2,12 @@ export interface Param {
   readonly name: string;
   readonly description: string;
   readonly values: readonly string[];
+  /** Whether every call must give it. */
+  readonly required: boolean;
+  /** A choice between fixed values, or yes and no. */
+  readonly fixed: boolean;
+  /** Part of another parameter. */
+  readonly nested: boolean;
 }
 
 export interface Tool {
@@ -10,6 +16,15 @@ export interface Tool {
   readonly title: string;
   readonly description: string;
   readonly params: readonly Param[];
+  /** The schema of the result. */
+  readonly result: unknown;
+}
+
+/** A field of a result, and the names of the fields around it, nearest first. */
+export interface ResultField {
+  readonly name: string;
+  readonly isList: boolean;
+  readonly parents: readonly string[];
 }
 
 type Json = Readonly<Record<string, unknown>>;
@@ -18,6 +33,8 @@ const MAX_DEPTH = 16;
 
 /** An object can contain itself, unlike JSON text. Real tools have up to about a hundred parts. */
 const MAX_PARTS = 10_000;
+const MAX_RESULT_DEPTH = 8;
+const MAX_RESULT_PARTS = 1000;
 
 const isObject = (value: unknown): value is Json =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -64,10 +81,12 @@ function tool(server: string, value: Json, position: number): Tool {
     title: textOf(value, "title") ?? noted ?? "",
     description: textOf(value, "description") ?? "",
     params: paramsOf(first(value, schemas)),
+    result: first(value, ["outputSchema", "output_schema"]),
   };
 }
 
-function paramsOf(schema: unknown): Param[] {
+function paramsOf(root: unknown): Param[] {
+  const top = argumentsOf(root);
   const params: Param[] = [];
   let left = MAX_PARTS;
   const isPart = (value: unknown, depth: number): value is Json =>
@@ -75,16 +94,27 @@ function paramsOf(schema: unknown): Param[] {
 
   const visit = (schema: unknown, depth: number) => {
     if (!isPart(schema, depth)) return;
+    const required = Array.isArray(schema.required) ? schema.required : [];
     for (const [name, value] of entries(schema.properties)) {
-      const description = isObject(value) ? (textOf(value, "description") ?? "") : "";
-      params.push({ name, description, values: allowedValues(value, depth) });
+      const values = allowedValues(value, depth);
+      params.push({
+        name,
+        description: isObject(value) ? (textOf(value, "description") ?? "") : "",
+        values,
+        required: required.includes(name),
+        fixed: values.length > 0 || isFixed(referred(root, value)),
+        nested: schema !== top,
+      });
       visit(value, depth + 1);
     }
     for (const inner of nested(schema)) visit(inner, depth + 1);
     for (const shared of [schema.$defs, schema.definitions]) {
       for (const [name, value] of entries(shared)) {
         const values = allowedValues(value, depth);
-        if (values.length > 0) params.push({ name, description: "", values });
+        if (values.length > 0) {
+          const about = { required: false, fixed: false, nested: true };
+          params.push({ name, description: "", values, ...about });
+        }
         visit(value, depth + 1);
       }
     }
@@ -96,11 +126,74 @@ function paramsOf(schema: unknown): Param[] {
       .filter((value): value is string => typeof value === "string")
       .concat(nested(schema).flatMap((inner) => allowedValues(inner, depth + 1)));
   };
-  visit(schema, 0);
+  visit(root, 0);
   return params;
 }
 
+/**
+ * The object whose fields a call gives: the schema itself, or the one object that it asks
+ * for, as tools do that take a single Pydantic model.
+ */
+function argumentsOf(root: unknown): unknown {
+  let top = referred(root, root);
+  for (let step = 0; step < MAX_DEPTH; step++) {
+    const fields = fieldsOf(top);
+    if (fields.length !== 1) break;
+    const only = referred(root, fields[0]![1]);
+    if (fieldsOf(only).length === 0) break;
+    top = only;
+  }
+  return top;
+}
+
+/** The fields of a result that a schema describes. */
+export function resultFields(root: unknown): ResultField[] {
+  const found: ResultField[] = [];
+  let left = MAX_RESULT_PARTS;
+  const visit = (part: unknown, parents: readonly string[], depth: number) => {
+    if (part === undefined || depth > MAX_RESULT_DEPTH || left === 0) return;
+    left -= 1;
+    const schema = referred(root, part);
+    if (!isObject(schema)) return;
+    for (const inner of nested(schema)) visit(inner, parents, depth + 1);
+    for (const [name, value] of entries(schema.properties)) {
+      found.push({ name, isList: isList(referred(root, value)), parents });
+      visit(value, [name, ...parents], depth + 1);
+    }
+  };
+  visit(root, [], 0);
+  return found;
+}
+
+/** The shared definition that a `$ref` points at, or the schema itself. */
+function referred(root: unknown, schema: unknown): unknown {
+  const place = isObject(schema) ? textOf(schema, "$ref") : undefined;
+  if (place !== "#" && !place?.startsWith("#/")) return schema;
+  let at = root;
+  for (const key of place.split("/").slice(1)) {
+    const name = key.replaceAll("~1", "/").replaceAll("~0", "~");
+    if (typeof at !== "object" || at === null || !Object.hasOwn(at, name)) return schema;
+    at = (at as Json)[name];
+  }
+  return at;
+}
+
+/** Whether a value can only be one of a few, or yes or no. */
+const isFixed = (schema: unknown) =>
+  isObject(schema) && ("enum" in schema || "const" in schema || isA(schema, "boolean"));
+
+const isList = (schema: unknown) => isObject(schema) && ("items" in schema || isA(schema, "array"));
+
+/** Whether a value may have this JSON type. */
+function isA(schema: Json, type: string): boolean {
+  const own = Array.isArray(schema.type) ? schema.type : [schema.type];
+  const others = [schema.anyOf, schema.oneOf].filter(Array.isArray).flat();
+  return own.includes(type) || others.some((other) => isObject(other) && other.type === type);
+}
+
 const entries = (value: unknown) => (isObject(value) ? Object.entries(value) : []);
+
+const fieldsOf = (schema: unknown) => (isObject(schema) ? entries(schema.properties) : []);
 
 const nested = (schema: Json): unknown[] => [
   ...[schema.anyOf, schema.oneOf, schema.allOf, schema.prefixItems].filter(Array.isArray).flat(),

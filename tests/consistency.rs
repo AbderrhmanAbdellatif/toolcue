@@ -57,10 +57,19 @@ impl Random {
             .server(["", "a", "b_c"][self.next(3)])
             .description(self.words(12, " "));
         for _ in 0..self.next(4) {
-            tool = tool.param(self.words(2, "_"), self.words(6, " "));
+            tool = match self.next(2) {
+                0 => tool.param(self.words(1, "") + "_id", self.words(6, " ")),
+                _ => tool.param(self.words(2, "_"), self.words(6, " ")),
+            };
+            if self.next(2) == 0 {
+                tool = tool.required();
+            }
             if self.next(2) == 0 {
                 tool = tool.values([self.words(1, ""), self.words(2, " ")]);
             }
+        }
+        if self.next(3) == 0 {
+            tool = tool.returns(self.words(2, "[].") + "_id");
         }
         tool
     }
@@ -80,9 +89,19 @@ fn results(index: &Index, requests: &[String]) -> Vec<(String, String, u32, bool
         .collect()
 }
 
+/// The suppliers of every tool that these requests find.
+fn suppliers(index: &Index, requests: &[String]) -> Vec<String> {
+    requests
+        .iter()
+        .flat_map(|r| index.suppliers(&index.search(r, 7), 7))
+        .map(|supplier| format!("{supplier:?}"))
+        .collect()
+}
+
 #[test]
 fn the_order_of_insertion_changes_nothing() {
     let mut random = Random(11);
+    let mut supplied = 0;
     for _ in 0..20 {
         let unique: Index = (0..60).map(|_| random.tool()).collect();
         assert!(unique.len() > 30);
@@ -97,12 +116,16 @@ fn the_order_of_insertion_changes_nothing() {
             }
         }
         let requests: Vec<String> = (0..30).map(|_| random.words(8, " ")).collect();
-        let first = results(&tools.iter().cloned().collect(), &requests);
+        let first: Index = tools.iter().cloned().collect();
+        supplied += suppliers(&first, &requests).len();
         for _ in 0..3 {
             random.shuffle(&mut tools);
-            assert_eq!(first, results(&tools.iter().cloned().collect(), &requests));
+            let other: Index = tools.iter().cloned().collect();
+            assert_eq!(results(&first, &requests), results(&other, &requests));
+            assert_eq!(suppliers(&first, &requests), suppliers(&other, &requests));
         }
     }
+    assert!(supplied > 300, "{supplied}");
 }
 
 #[test]
@@ -131,6 +154,7 @@ fn a_changed_index_equals_a_new_one() {
         let requests: Vec<String> = (0..40).map(|_| random.words(8, " ")).collect();
         let fresh: Index = tools.into_iter().collect();
         assert_eq!(results(&index, &requests), results(&fresh, &requests));
+        assert_eq!(suppliers(&index, &requests), suppliers(&fresh, &requests));
     }
 }
 
@@ -196,13 +220,17 @@ fn any_text_is_safe() {
                 .title(text(10))
                 .description(text(60))
                 .param(text(10), text(20))
-                .values([text(8)]),
+                .values([text(8)])
+                .param(text(6) + "Id", text(40))
+                .required()
+                .returns(text(12)),
         );
     }
     for _ in 0..2000 {
         let request = text(40);
         let hits = index.search(&request, 5);
         assert!(hits.len() <= 5);
+        assert!(index.suppliers(&hits, 3).len() <= 3);
         for hit in &hits {
             assert!(hit.score.is_finite() && index.contains(hit.server, hit.name));
             let _ = index.explain(&request, hit.server, hit.name);

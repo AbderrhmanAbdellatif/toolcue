@@ -2,6 +2,7 @@ use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use serde_json::Value;
+use std::cell::RefCell;
 use toolcue_core::Field;
 
 /// A tool that fits a request.
@@ -13,6 +14,17 @@ struct Hit {
     exact: bool,
 }
 
+impl From<&toolcue_core::Hit<'_>> for Hit {
+    fn from(hit: &toolcue_core::Hit<'_>) -> Self {
+        Hit {
+            name: hit.name.to_string(),
+            server: hit.server.to_string(),
+            score: hit.score,
+            exact: hit.exact,
+        }
+    }
+}
+
 #[pymethods]
 impl Hit {
     fn __repr__(&self) -> String {
@@ -22,6 +34,36 @@ impl Hit {
             self.server,
             self.score,
             if self.exact { "True" } else { "False" }
+        )
+    }
+}
+
+/// A tool that supplies what another tool needs.
+#[pyclass(frozen, get_all, module = "toolcue")]
+struct Supplier {
+    name: String,
+    server: String,
+    param: String,
+    needed_by: String,
+}
+
+impl From<&toolcue_core::Supplier<'_>> for Supplier {
+    fn from(supplier: &toolcue_core::Supplier<'_>) -> Self {
+        Supplier {
+            name: supplier.name.to_string(),
+            server: supplier.server.to_string(),
+            param: supplier.param.to_string(),
+            needed_by: supplier.needed_by.to_string(),
+        }
+    }
+}
+
+#[pymethods]
+impl Supplier {
+    fn __repr__(&self) -> String {
+        format!(
+            "Supplier(name={:?}, server={:?}, param={:?}, needed_by={:?})",
+            self.name, self.server, self.param, self.needed_by
         )
     }
 }
@@ -79,31 +121,55 @@ impl Index {
         limit: usize,
         allowed: Option<Py<PyAny>>,
     ) -> PyResult<Vec<Hit>> {
-        let mut failure = None;
-        let found = match allowed {
+        let ask = Ask::new(py, allowed);
+        let found = match &ask {
             None => self.0.search(request, limit),
-            Some(allowed) => {
-                let error = std::cell::RefCell::new(None);
-                let hits = self.0.search_where(request, limit, |hit| {
-                    if error.borrow().is_some() {
-                        return false;
-                    }
-                    let answer = allowed
-                        .call1(py, (copy(hit),))
-                        .and_then(|a| a.is_truthy(py));
-                    answer.unwrap_or_else(|e| {
-                        error.replace(Some(e));
-                        false
-                    })
-                });
-                failure = error.into_inner();
-                hits
-            }
+            Some(ask) => self.0.search_where(request, limit, |hit| ask.accepts(hit)),
         };
-        match failure {
-            Some(error) => Err(error),
-            None => Ok(found.iter().map(copy).collect()),
-        }
+        let hits = found.iter().map(Hit::from).collect();
+        ask.map_or(Ok(()), Ask::finish).map(|()| hits)
+    }
+
+    /// The tools that supply what these tools need, at most `limit` of them.
+    ///
+    /// `send_message` needs a `channel_id`, which the user never says. `list_channels`
+    /// gives it, but shares no word with the request, so no search finds it. This does,
+    /// from the names and schemas alone, on the same server and up to two steps back.
+    ///
+    /// They list, search or read, as far as names and descriptions tell. The only others
+    /// begin what is missing, such as `login` for a `session_id`.
+    ///
+    /// `tools` are the hits of a search, or the names of tools, and are never among the
+    /// suppliers. What most of them need comes first. `allowed` works as in `search`.
+    #[pyo3(signature = (tools, limit = 3, allowed = None))]
+    fn suppliers(
+        &self,
+        py: Python<'_>,
+        tools: Vec<Bound<'_, PyAny>>,
+        limit: usize,
+        allowed: Option<Py<PyAny>>,
+    ) -> PyResult<Vec<Supplier>> {
+        let places = tools
+            .iter()
+            .map(|tool| match tool.extract() {
+                Ok(name) => Ok((String::new(), name)),
+                Err(_) => Ok((
+                    tool.getattr("server")?.extract()?,
+                    tool.getattr("name")?.extract()?,
+                )),
+            })
+            .collect::<PyResult<Vec<(String, String)>>>()?;
+        let hits: Vec<toolcue_core::Hit<'_>> = places
+            .iter()
+            .map(|(server, name)| toolcue_core::Hit::named(server, name))
+            .collect();
+        let ask = Ask::new(py, allowed);
+        let found = match &ask {
+            None => self.0.suppliers(&hits, limit),
+            Some(ask) => self.0.suppliers_where(&hits, limit, |hit| ask.accepts(hit)),
+        };
+        let suppliers = found.iter().map(Supplier::from).collect();
+        ask.map_or(Ok(()), Ask::finish).map(|()| suppliers)
     }
 
     /// Why a tool fits a request: `(word, part of the tool, share of the score)`.
@@ -122,6 +188,41 @@ impl Index {
 
     fn __repr__(&self) -> String {
         format!("Index({} tools)", self.0.len())
+    }
+}
+
+/// The `allowed` function of a caller, and the first error it raised.
+struct Ask<'py> {
+    py: Python<'py>,
+    allowed: Py<PyAny>,
+    error: RefCell<Option<PyErr>>,
+}
+
+impl<'py> Ask<'py> {
+    fn new(py: Python<'py>, allowed: Option<Py<PyAny>>) -> Option<Self> {
+        Some(Ask {
+            py,
+            allowed: allowed?,
+            error: RefCell::new(None),
+        })
+    }
+
+    fn accepts(&self, hit: &toolcue_core::Hit<'_>) -> bool {
+        if self.error.borrow().is_some() {
+            return false;
+        }
+        let answer = self
+            .allowed
+            .call1(self.py, (Hit::from(hit),))
+            .and_then(|a| a.is_truthy(self.py));
+        answer.unwrap_or_else(|e| {
+            self.error.replace(Some(e));
+            false
+        })
+    }
+
+    fn finish(self) -> PyResult<()> {
+        self.error.into_inner().map_or(Ok(()), Err)
     }
 }
 
@@ -151,18 +252,10 @@ fn part(field: Field) -> &'static str {
     }
 }
 
-fn copy(hit: &toolcue_core::Hit<'_>) -> Hit {
-    Hit {
-        name: hit.name.to_string(),
-        server: hit.server.to_string(),
-        score: hit.score,
-        exact: hit.exact,
-    }
-}
-
 #[pymodule]
 fn _toolcue(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("__version__", env!("CARGO_PKG_VERSION"))?;
     module.add_class::<Hit>()?;
+    module.add_class::<Supplier>()?;
     module.add_class::<Index>()
 }

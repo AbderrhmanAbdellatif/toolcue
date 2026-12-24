@@ -1,3 +1,5 @@
+use crate::supply;
+
 /// A tool to put in an [`Index`](crate::Index).
 ///
 /// Only the name is required. Every other part makes the tool easier to find.
@@ -21,6 +23,8 @@ pub struct Tool {
     pub(crate) title: String,
     pub(crate) description: String,
     pub(crate) params: Vec<Param>,
+    /// The things whose ids or lists its result holds.
+    pub(crate) holds: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -28,6 +32,11 @@ pub(crate) struct Param {
     pub(crate) name: String,
     pub(crate) description: String,
     pub(crate) values: Vec<String>,
+    pub(crate) required: bool,
+    /// A choice between fixed values, or yes and no.
+    pub(crate) fixed: bool,
+    /// Part of another parameter.
+    pub(crate) nested: bool,
 }
 
 impl Tool {
@@ -68,8 +77,20 @@ impl Tool {
         self.params.push(Param {
             name: name.into(),
             description: description.into(),
-            values: Vec::new(),
+            ..Param::default()
         });
+        self
+    }
+
+    /// Marks the last added parameter as one that every call must give.
+    ///
+    /// [`Index::suppliers`](crate::Index::suppliers) looks for tools that supply
+    /// it. Does nothing when the tool has no parameter yet.
+    #[must_use]
+    pub fn required(mut self) -> Self {
+        if let Some(param) = self.params.last_mut() {
+            param.required = true;
+        }
         self
     }
 
@@ -84,8 +105,30 @@ impl Tool {
     {
         if let Some(param) = self.params.last_mut() {
             param.values.extend(values.into_iter().map(Into::into));
+            param.fixed = true;
         }
         self
+    }
+
+    /// Adds a field of the result, such as `channels[].id`.
+    ///
+    /// A dot leads into an object and `[]` marks a list. Results are not
+    /// searched. They tell [`Index::suppliers`](crate::Index::suppliers) which
+    /// ids a call of this tool gives.
+    #[must_use]
+    pub fn returns(mut self, field: impl AsRef<str>) -> Self {
+        let mut parts = field.as_ref().rsplit('.');
+        let name = parts.next().unwrap_or_default();
+        self.hold(supply::held(name, name.ends_with("[]"), parts));
+        self
+    }
+
+    pub(crate) fn hold(&mut self, things: Vec<String>) {
+        for thing in things {
+            if !self.holds.contains(&thing) {
+                self.holds.push(thing);
+            }
+        }
     }
 
     /// The name of the tool.

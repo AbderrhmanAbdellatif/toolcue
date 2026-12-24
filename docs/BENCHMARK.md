@@ -12,6 +12,7 @@ cargo run --release --features ratel            # adds Ratel
 
 pip install "../python[pydantic-ai,fastmcp,langchain,livekit]"
 python3 frameworks.py                           # the Python frameworks, about 25 minutes
+python3 suppliers.py                            # the suppliers, downloads 100 MB more
 
 (cd ../js && npm ci && npm run build)
 npm install --no-save ai@7.1.20 @mastra/core@1.91.0 @strands-agents/sdk@1.30.0 zod@4 \
@@ -284,14 +285,14 @@ Without filler words, Mastra is slightly ahead of `toolcue` in the AI SDK on `ot
 
 **What Pi loads**
 
-What a search finds stays in the context of Pi until the end of the session. When the model does not say how many tools it wants, Pi loads 8 and `toolcue` 5. This table counts all of them, and takes 4 characters of their definitions in JSON as one token:
+What a search finds stays in the context of Pi until the end of the session. When the model does not say how many tools it wants, Pi loads 8, and `toolcue` 5 and up to 3 [suppliers](#suppliers). This table counts all of them, and takes 4 characters of their definitions in JSON as one token:
 
 | Search | ots_mcp_1k, every needed tool, % | Tokens | livemcpbench, every needed tool, % | Tokens |
 |---|---:|---:|---:|---:|
 | Pi, `tool_search` | 24.5 | 3,623 | 18.1 | 3,470 |
-| Pi with toolcue | 59.5 | 679 | 18.1 | 1,024 |
+| Pi with toolcue | 61.0 | 741 | 20.2 | 1,161 |
 | Pi, `tool_search`, without filler words | 51.5 | 2,158 | 20.2 | 2,495 |
-| Pi with toolcue, without filler words | 59.5 | 680 | 18.1 | 971 |
+| Pi with toolcue, without filler words | 61.0 | 744 | 20.2 | 1,109 |
 
 These are the two sets with tools of MCP servers. A long definition contains more words of any request, so Pi often puts the longest ones first. `livemcpbench` has only 94 requests: two points are two requests.
 
@@ -358,39 +359,142 @@ The tool is the first result, % of the 525 tools of livemcpbench.
 
 An embedding model is clearly better at a person's own sentences. Claude writes its own query for its keyword search, while `toolcue` got the request as it is, so those rows compare whole systems and not two ranking rules. The set was made by the authors of an embedding model, from data close to its training data, as they say themselves.
 
+## Suppliers
+
+`Index::suppliers` proposes tools that give what the found tools need, such as `list_channels` for the `channel_id` of `send_message`. Does that complete more requests, and how often is a proposal right?
+
+### On requests
+
+[`suppliers.py`](../benchmark/suppliers.py) searches for 5 tools and adds up to 3 suppliers. A longer list finds more by itself, so the table also has a plain search as many tools: for a mean of 6.2 tools, it takes a fifth of the way from the first 6 to the first 7. The difference between the two comes with its 95% interval.
+
+**Every needed tool found, % of requests**
+
+| Dataset | Tools | Requests | First 5 | First 5 and suppliers | Tools shown, mean | Plain search, as many | Difference |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| WorkBench | 804 | 568 | 46.7 | 65.1 | 6.2 | 51.6 | +13.5 (+10.3 to +16.8) |
+| WorkBench, only with an id | 804 | 320 | 24.4 | 57.2 | 6.6 | 32.5 | +24.7 (+19.8 to +29.9) |
+| TMDB | 777 | 100 | 21.0 | 37.0 | 5.7 | 22.4 | +14.6 (+7.6 to +22.3) |
+| Spotify | 777 | 57 | 24.6 | 33.3 | 6.2 | 28.7 | +4.6 (-2.8 to +12.3) |
+| tau2, airline | 777 | 42 | 19.0 | 45.2 | 7.7 | 21.4 | +23.8 (+9.5 to +38.1) |
+| tau2, shop | 777 | 111 | 32.4 | 37.8 | 7.9 | 38.7 | -0.9 (-7.2 to +5.5) |
+| BFCL, turns | 777 | 731 | 56.1 | 56.4 | 6.3 | 59.0 | -2.6 (-3.8 to -1.5) |
+| LiveMCPBench | 777 | 94 | 18.1 | 20.2 | 5.7 | 18.8 | +1.4 (-1.4 to +5.3) |
+| MCPVerse | 777 | 65 | 41.5 | 47.7 | 5.9 | 45.6 | +2.1 (-5.2 to +9.6) |
+| UltraTool | 436 | 1000 | 45.8 | 55.0 | 6.3 | 52.6 | +2.4 (+0.2 to +4.7) |
+| OTS-MCP-1k | 1000 | 200 | 59.5 | 61.0 | 5.6 | 62.1 | -1.1 (-3.2 to +1.1) |
+
+The gain is clear where an agent must look something up first: in the office of WorkBench, with the airline and with TMDB. UltraTool gains a little. On the turns of BFCL, suppliers are worse than a longer list, because these requests already name the files, tickets and messages. The other five sets are too small to tell.
+
+| Dataset | Source | What is needed |
+|---|---|---|
+| WorkBench | [WorkBench](https://github.com/olly-styles/WorkBench), MIT | The calls of the reference solution. For a call with an id, we added the search tool that finds this id, since nobody knows an 8-digit number |
+| TMDB, Spotify | [RestBench](https://github.com/Yifan-Song793/RestGPT), MIT | The paths of the reference solution. Each operation of the OpenAPI file is a tool |
+| tau2, airline and shop | [tau2-bench](https://github.com/sierra-research/tau2-bench), MIT | The actions of the reference solution. The request is the customer's reason for the call |
+| BFCL, turns | gorilla, Apache-2.0 | The calls of each turn in the multi-turn part |
+| MCPVerse | [MCPVerse](https://github.com/hailsham/mcpverse), Apache-2.0 | The tools of its tasks, where LiveMCPBench has them all |
+| UltraTool | [UltraTool](https://github.com/JoeYing1019/UltraTool), Apache-2.0 | The tools of the plan. The schemas do not say what is required, so everything counts as required |
+
+All but UltraTool and OTS-MCP-1k share one catalog: the 525 tools of LiveMCPBench and those of the five APIs, and for WorkBench its own 27 as well. TMDB, Spotify, tau2, BFCL and UltraTool also describe what a tool returns, as few MCP servers do. Without that, the airline falls from 45.2% to 19.0% and the shop from 37.8% to 32.4%, and the others stay the same or lose less than a point.
+
+**The rules were written with these requests at hand**, so expect less on other ones. WorkBench is the best example: at first nothing was found there, because its tools mark no parameter as required, and then a rule for such tools was added.
+
+### On servers
+
+So we also asked how often a proposal is right for the tools of real MCP servers. For each server, the tools that give a parameter were written down before the rules ran on it for the first time. These labels are in [`suppliers.json`](../benchmark/suppliers.json). The AI agent that wrote the rules also wrote the labels, by reading the definitions, and no person checked them.
+
+There were four rounds. After each of them, the rules were repaired where they had failed:
+
+| Round | Servers | Tools | Right, % of the proposals | Found, % of what is needed |
+|---|---:|---:|---:|---:|
+| 1, among them Jira with Confluence, Google Workspace and Slack | 13 | 282 | 56 | 42 |
+| 2, among them Asana, Trello, Azure DevOps and Grafana | 9 | 382 | 79 | 68 |
+| 3, Airtable to ElastiCache below | 10 | 821 | 94 | 84 |
+| 4, Razorpay to Discord below | 8 | 539 | 89 | 68 |
+
+Rounds 3 and 4 together, 92% of the proposals were right and 78% of what the tools need was found. This is what to expect for a server that the rules have not seen. In the next table, the first run is on the left. On the right is the version in this repository, whose rules were repaired with these servers:
+
+| Server | Tools | First run: right | Wrong | Missing | Now: right | Wrong | Missing |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| [Airtable](https://github.com/domdomegg/airtable-mcp-server/tree/b18b4ef97482a0777d7b3fc626dd5f631fe07cfa) | 16 | 29 | 1 | 2 | 29 | 1 | 2 |
+| [Linear](https://github.com/tacticlaunch/mcp-linear/tree/2f1d1803e3dfb1eb891278439b776ae62ad7d6a3) | 164 | 142 | 13 | 0 | 144 | 8 | 0 |
+| [GitLab](https://github.com/zereight/gitlab-mcp/tree/06c0225b175ee6653a3dc166b5d6bd71c89a3e7f) | 282 | 339 | 5 | 73 | 405 | 6 | 6 |
+| [Terraform](https://github.com/hashicorp/terraform-mcp-server/tree/5eceab4197f1baa9c3fecfbeb28c843d298c9c8d) | 69 | 67 | 4 | 6 | 67 | 4 | 6 |
+| [Telegram](https://github.com/chigwell/telegram-mcp/tree/1f9f7e43ab73e4a2676b9ebabb1c7cbd3c773707) | 182 | 157 | 21 | 5 | 173 | 6 | 4 |
+| [WhatsApp](https://github.com/lharries/whatsapp-mcp/tree/7d6a06dcdce1f01dfb24f60e1030d5efba9f3b88) | 12 | 2 | 0 | 4 | 5 | 0 | 1 |
+| [Chroma](https://github.com/chroma-core/chroma-mcp/tree/98ff67589bdcc31b730a5415ff9529433f949077) | 13 | 13 | 1 | 0 | 13 | 0 | 0 |
+| [AWS IAM](https://github.com/awslabs/mcp/tree/5ec2f2da85e57fd1c1a59f7cdff63028bd965caa) | 29 | 29 | 4 | 1 | 29 | 4 | 1 |
+| [AWS CloudWatch](https://github.com/awslabs/mcp/tree/5ec2f2da85e57fd1c1a59f7cdff63028bd965caa) | 16 | 3 | 0 | 2 | 5 | 0 | 0 |
+| [AWS ElastiCache](https://github.com/awslabs/mcp/tree/5ec2f2da85e57fd1c1a59f7cdff63028bd965caa) | 38 | 14 | 0 | 4 | 17 | 0 | 1 |
+| [Razorpay](https://github.com/razorpay/razorpay-mcp-server/tree/fdceb9acc88765b910e2ad13c4116ec6f41ab17a) | 43 | 28 | 0 | 0 | 28 | 0 | 0 |
+| [Buildkite](https://github.com/buildkite/buildkite-mcp-server/tree/0a59c8900c9703666b9e259d44753fcd8d36885a) | 96 | 139 | 1 | 89 | 229 | 1 | 0 |
+| [PagerDuty](https://github.com/PagerDuty/pagerduty-mcp-server/tree/dcfbdb82e1a63584bf5c37b43007561498b06dc7) | 103 | 93 | 2 | 0 | 93 | 3 | 0 |
+| [Box](https://github.com/box-community/mcp-server-box/tree/9452db09218fdaba46e5ed6ca2ebf0a72419c076) | 117 | 49 | 52 | 15 | 94 | 21 | 2 |
+| [Contentful](https://github.com/ivo-toby/contentful-mcp/tree/3f9069518471efc9fb3e00ffe68911e57aaaeeb1) | 40 | 106 | 0 | 1 | 106 | 0 | 1 |
+| [Figma](https://github.com/grab/cursor-talk-to-figma-mcp/tree/ddd90f3a6d454ea0b2fc29f1b084f50fd062b880) | 44 | 1 | 0 | 31 | 1 | 0 | 31 |
+| [Shopify](https://github.com/GeLi2001/shopify-mcp/tree/c90faaf434023bd22c1beb6bd59ff735bca18fac) | 44 | 24 | 1 | 5 | 25 | 1 | 4 |
+| [Discord](https://github.com/barryyip0625/mcp-discord/tree/211b30382adb664c0ef387330ac5fc06e962c94d) | 52 | 42 | 4 | 22 | 66 | 0 | 2 |
+| All | 1,360 | 1,277 | 109 | 260 | 1,529 | 55 | 61 |
+
+A parameter is right when the tool that is proposed first for it is one of those written down, wrong when it is another one, or none was needed, and missing when nothing was proposed. "Found" is the share of the right ones among all three.
+
+One parameter of one tool counts once, so a parameter that a hundred tools share weighs a lot. If every parameter of a server counts once instead, the first runs of rounds 3 and 4 were right in 88% and found 77%.
+
+Where it fails:
+
+- **Another word for the same thing.** For Telegram, a group is a chat, so nothing is proposed for a `group_id`. Only a few such words are known: a member, a participant and an assignee are users.
+- **Ids that no name mentions.** In Figma, the ids of nodes come from `get_selection` and `get_document_info`. Neither the names nor the schemas say so.
+- **A search that does not find everything.** If nothing else fits an id, the search of the server is proposed. The one of Box finds files and folders, but no tasks.
+
+Three repairs made most of the difference: names that end in `_tool`, as all of Box do, those words for a user, and names without a verb such as `user_token_organization`, which 89 tools of Buildkite need. Such a name is now read together with the first word of its description.
+
+To check a server, save its answer to `tools/list` and run
+
+```sh
+python3 suppliers.py judge box tools.json
+```
+
+### What a proposal costs
+
+A supplier is one more definition in the context, on average 0.6 to 2.9 per search above. Finding the suppliers of 5 hits takes 3 to 16 microseconds on the tools of MCP servers. In a set of 573 tools without any server, it takes 124.
+
 ## Speed, memory and size
 
 Median time in microseconds, one thread:
 
 | Method | Tools | Build the index | Search, 3 words | Search, full question |
 |---|---:|---:|---:|---:|
-| Codex, MCP tools | 100 | 3507 | 3 | 49 |
-| toolcue | 100 | 1977 | 5 | 37 |
-| Codex, MCP tools | 1000 | 34935 | 29 | 443 |
-| toolcue | 1000 | 32680 | 41 | 121 |
-| Codex, MCP tools | 10000 | 303085 | 360 | 4582 |
-| toolcue | 10000 | 335010 | 168 | 525 |
+| Codex, MCP tools | 100 | 2668 | 2 | 39 |
+| toolcue | 100 | 2056 | 4 | 30 |
+| Codex, MCP tools | 1000 | 24289 | 21 | 307 |
+| toolcue | 1000 | 34026 | 23 | 82 |
+| Codex, MCP tools | 10000 | 228608 | 267 | 2801 |
+| toolcue | 10000 | 372582 | 142 | 405 |
 
-Measured on one core of a cloud machine (Intel Xeon, 2.8 GHz) with Rust 1.97. The short searches are five requests such as "create calendar event", the full questions 50 requests from ToolBench. The index of 1,000 tools takes 3.2 MB and that of 14,059 tools 39 MB, with names and server names but without descriptions.
+Measured on one core of a cloud machine (Intel Xeon, 2.1 GHz) with Rust 1.97. The short searches are five requests such as "create calendar event", the full questions 50 requests from ToolBench. The index of 1,000 tools takes 4.5 MB and that of 14,059 tools 56 MB, with names and server names but without descriptions.
+
+Reading what a tool gives and needs is part of adding it. It takes 10 microseconds and 1.2 KB per tool: version 0.2.4, which did not do that, builds the index of 1,000 tools in 24,000 microseconds on the same machine, and the index takes 3.2 MB. Its searches are as fast.
 
 The npm package in Node 22, on the same machine:
 
 | Tools | Build the index | Search, 3 words | Search, full question |
 |---:|---:|---:|---:|
-| 100 | 8435 | 19 | 97 |
-| 1000 | 102042 | 50 | 228 |
-| 10000 | 935123 | 187 | 525 |
+| 100 | 8642 | 20 | 91 |
+| 1000 | 81420 | 41 | 219 |
+| 10000 | 788458 | 178 | 573 |
+
+It reads what the tools of a server give and need when suppliers are asked for the first time, in about 30 microseconds per tool.
 
 A small program that already uses `serde_json` grows by this much, with everything stripped:
 
 | Added crate | Default release profile | `opt-level = "z"`, fat LTO | Crates added |
 |---|---:|---:|---:|
-| `toolcue` | 230 KB | 130 KB | 1 |
-| `bm25` 2.3.2 | 1,232 KB | 905 KB | 34 |
+| `toolcue` | 388 KB | 218 KB | 1 |
+| `toolcue` 0.2.4, without suppliers | 253 KB | 146 KB | 1 |
+| `bm25` 2.3.2 | 1,248 KB | 921 KB | 35 |
 
 ## What this does not show
 
 - The requests are sentences that people or models wrote for a benchmark. In an agent, the model writes a short query and can search again when the result is poor. We know of no public data for that. The tables without filler words come closest.
-- Whether an agent finishes its task more often. That needs runs with real models, which cost money and were not done.
+- Whether an agent finishes its task more often, with the search or with suppliers. That needs runs with real models, which cost money and were not done.
 - Languages other than English, Chinese and Arabic. Japanese and Korean are split like Chinese, but were not measured.
 - Requests in one language for tools described in another. They share no words, so no word search helps.

@@ -1,0 +1,343 @@
+use super::{Entry, Field, Hit, Index};
+use crate::supply::{self, Evidence, Need, Question, Role, Side, Strength};
+use crate::text;
+use std::collections::HashMap;
+
+/// How many steps back a chain is followed: the tool that gives an id may need one itself.
+const STEPS: u32 = 2;
+
+/// A tool that supplies what another tool needs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Supplier<'a> {
+    /// The name of the tool.
+    pub name: &'a str,
+    /// The server of the tool, or an empty string.
+    pub server: &'a str,
+    /// The parameter that it supplies.
+    pub param: &'a str,
+    /// The name of the tool that needs this parameter. It is on the same server.
+    pub needed_by: &'a str,
+}
+
+/// Which tools speak of a thing, and which prefixes the names of a server share.
+#[derive(Clone, Default)]
+pub(super) struct Supply {
+    tools: HashMap<String, Vec<u32>>,
+    prefixes: HashMap<String, HashMap<String, u32>>,
+}
+
+impl Supply {
+    pub(super) fn add(&mut self, slot: u32, server: &str, role: &Role) {
+        for thing in role.things() {
+            self.tools.entry(thing).or_default().push(slot);
+        }
+        if let Some(prefix) = role.prefix() {
+            let shared = self.prefixes.entry(server.to_string()).or_default();
+            *shared.entry(prefix.to_string()).or_default() += 1;
+        }
+    }
+
+    pub(super) fn remove(&mut self, slot: u32, server: &str, role: &Role) {
+        for thing in role.things() {
+            if let Some(slots) = self.tools.get_mut(&thing) {
+                slots.retain(|s| *s != slot);
+                if slots.is_empty() {
+                    self.tools.remove(&thing);
+                }
+            }
+        }
+        if let (Some(prefix), Some(shared)) = (role.prefix(), self.prefixes.get_mut(server)) {
+            if let Some(count) = shared.get_mut(prefix) {
+                *count -= 1;
+                if *count == 0 {
+                    shared.remove(prefix);
+                }
+            }
+            if shared.is_empty() {
+                self.prefixes.remove(server);
+            }
+        }
+    }
+}
+
+impl Index {
+    /// The tools that supply what these tools need, at most `limit` of them.
+    ///
+    /// A search for "message the team that I am late" finds `send_message`, which needs
+    /// a `channel_id`. The user never says one, and `list_channels`, which gives it,
+    /// shares no word with the request. This finds such tools, from the names and
+    /// schemas alone, on the same server and up to two steps back. Show them to the
+    /// model after the hits.
+    ///
+    /// They list, search or read, as far as names and descriptions tell. The only
+    /// others begin what is missing, such as `login` for a `session_id`. None of
+    /// them is one of `hits`. What most of the hits need comes first, and ids weigh
+    /// more than names and other values that a user often gives.
+    ///
+    /// ```
+    /// use toolcue::{Index, Tool};
+    ///
+    /// let mut index = Index::new();
+    /// index.add(
+    ///     Tool::new("send_message")
+    ///         .server("chat")
+    ///         .description("Send a message.")
+    ///         .param("channel_id", "Where to send it").required()
+    ///         .param("text", "What to say").required(),
+    /// );
+    /// index.add(Tool::new("list_channels").server("chat").description("List all channels."));
+    ///
+    /// let hits = index.search("send a message to the team", 5);
+    /// assert_eq!(hits.len(), 1);
+    ///
+    /// let suppliers = index.suppliers(&hits, 3);
+    /// assert_eq!(suppliers[0].name, "list_channels");
+    /// assert_eq!(suppliers[0].param, "channel_id");
+    /// assert_eq!(suppliers[0].needed_by, "send_message");
+    /// ```
+    #[must_use]
+    pub fn suppliers(&self, hits: &[Hit<'_>], limit: usize) -> Vec<Supplier<'_>> {
+        self.suppliers_where(hits, limit, |_| true)
+    }
+
+    /// Like [`suppliers`](Index::suppliers), among the tools that `allowed` accepts.
+    ///
+    /// The score of the tools that `allowed` is asked about is zero.
+    #[must_use]
+    pub fn suppliers_where<F>(
+        &self,
+        hits: &[Hit<'_>],
+        limit: usize,
+        allowed: F,
+    ) -> Vec<Supplier<'_>>
+    where
+        F: Fn(&Hit<'_>) -> bool,
+    {
+        let mut have: Vec<u32> = Vec::new();
+        for hit in hits {
+            let names = self.slots.get(hit.server);
+            match names.and_then(|names| names.get(hit.name)) {
+                Some(slot) if !have.contains(slot) => have.push(*slot),
+                _ => {}
+            }
+        }
+        let mut chain = Chain {
+            index: self,
+            allowed,
+            have,
+            found: Vec::new(),
+            searches: HashMap::new(),
+        };
+        let mut slots = chain.have.clone();
+        for steps in (1..=STEPS).rev() {
+            slots = chain.follow(&slots, steps);
+        }
+        let mut best: Vec<Found> = Vec::new();
+        for found in chain.found {
+            let at = best.partition_point(|other| other.votes >= found.votes);
+            best.insert(at, found);
+        }
+        best.into_iter().take(limit).map(|f| f.supplier).collect()
+    }
+
+    fn entry(&self, slot: u32) -> Option<&Entry> {
+        self.entries[slot as usize].as_ref()
+    }
+
+    /// Whether the description of a tool has this word.
+    fn mentions(&self, slot: u32, word: &str) -> bool {
+        self.vocabulary
+            .get(text::stem(word).as_ref())
+            .and_then(|id| {
+                self.terms[*id as usize]
+                    .postings
+                    .iter()
+                    .find(|p| p.slot == slot)
+            })
+            .is_some_and(|p| p.counts[Field::Description as usize] > 0)
+    }
+
+    /// Whether other tools of the server start with this word too, as `jira_get_issue` does.
+    fn is_prefix(&self, server: &str, word: &str) -> bool {
+        self.supply
+            .prefixes
+            .get(server)
+            .and_then(|shared| shared.get(word))
+            .is_some_and(|count| *count > 1)
+    }
+}
+
+struct Found<'a> {
+    slot: u32,
+    votes: u32,
+    supplier: Supplier<'a>,
+}
+
+struct Chain<'a, F> {
+    index: &'a Index,
+    allowed: F,
+    have: Vec<u32>,
+    found: Vec<Found<'a>>,
+    /// The tools of each server that search all of it.
+    searches: HashMap<&'a str, Vec<u32>>,
+}
+
+impl<'a, F> Chain<'a, F>
+where
+    F: Fn(&Hit<'_>) -> bool,
+{
+    /// Adds the suppliers of these tools, and returns them once for each need.
+    fn follow(&mut self, slots: &[u32], steps: u32) -> Vec<u32> {
+        let index = self.index;
+        let mut next = Vec::new();
+        for &slot in slots {
+            let Some(asker) = index.entry(slot) else {
+                continue;
+            };
+            for need in &asker.role.needs {
+                let Some(best) = self.supplier(slot, asker, need) else {
+                    continue;
+                };
+                let votes = steps * if need.strength == Strength::Id { 2 } else { 1 };
+                self.vote(best, votes, asker, need);
+                next.push(best);
+            }
+        }
+        next
+    }
+
+    fn vote(&mut self, slot: u32, votes: u32, asker: &'a Entry, need: &'a Need) {
+        if let Some(found) = self.found.iter_mut().find(|f| f.slot == slot) {
+            found.votes += votes;
+        } else if let Some(entry) = self.index.entry(slot) {
+            self.found.push(Found {
+                slot,
+                votes,
+                supplier: Supplier {
+                    name: &entry.name,
+                    server: &entry.server,
+                    param: &need.param,
+                    needed_by: &asker.name,
+                },
+            });
+        }
+    }
+
+    /// The best supplier of a need, or none when one of the hits supplies it already.
+    fn supplier(&mut self, slot: u32, asker: &'a Entry, need: &'a Need) -> Option<u32> {
+        let named: Vec<u32> = need
+            .named
+            .iter()
+            .filter_map(|name| self.named(slot, asker, name))
+            .collect();
+        if let Some(first) = named.first() {
+            return self.lacks(&named).then_some(*first);
+        }
+        for evidence in Evidence::ALL {
+            if evidence != Evidence::Lists && need.strength != Strength::Id {
+                break;
+            }
+            let guesses = match evidence {
+                Evidence::Searches => 1,
+                _ => need.things.len().max(1),
+            };
+            for guess in 0..guesses {
+                let question = Question {
+                    asker: self.side(asker),
+                    need,
+                    thing: need.things.get(guess).map_or("", String::as_str),
+                    evidence,
+                    flat: asker.server.is_empty(),
+                };
+                let found = self.answers(slot, asker, &question);
+                if let Some((_, _, best)) = found.iter().min() {
+                    let slots: Vec<u32> = found.iter().map(|(_, _, slot)| *slot).collect();
+                    return self.lacks(&slots).then_some(*best);
+                }
+            }
+        }
+        None
+    }
+
+    fn lacks(&self, slots: &[u32]) -> bool {
+        !slots.iter().any(|slot| self.have.contains(slot))
+    }
+
+    fn side(&self, entry: &'a Entry) -> Side<'a> {
+        let first = entry.role.first();
+        let is_prefix = self.index.is_prefix(&entry.server, first);
+        Side {
+            role: &entry.role,
+            prefix: if is_prefix { first } else { "" },
+        }
+    }
+
+    /// The tool of the same server that a description names.
+    fn named(&self, slot: u32, asker: &Entry, name: &str) -> Option<u32> {
+        let slots = self.index.names.get(name)?;
+        let fits = |other: u32| {
+            let Some(entry) = self.index.entry(other).filter(|_| other != slot) else {
+                return false;
+            };
+            entry.server == asker.server
+                && !entry.role.acts()
+                && text::compact(&entry.name) == name
+                && (self.allowed)(&entry.hit(0.0, false))
+        };
+        let entries = slots.iter().copied().filter(|other| fits(*other));
+        entries.min_by_key(|other| self.index.entry(*other).map(|e| e.name.as_str()))
+    }
+
+    /// The tools that answer a question, each with its cost and its name.
+    fn answers(
+        &mut self,
+        slot: u32,
+        asker: &'a Entry,
+        question: &Question<'a>,
+    ) -> Vec<(i32, &'a str, u32)> {
+        let index = self.index;
+        let is_list = question.evidence == Evidence::Lists;
+        let joined = question.need.joined.as_deref().filter(|_| is_list);
+        let mut slots: Vec<u32> = [Some(question.thing), joined]
+            .into_iter()
+            .flatten()
+            .filter_map(|word| index.supply.tools.get(word))
+            .flatten()
+            .copied()
+            .collect();
+        let searches = self.searches(&asker.server);
+        slots.extend(searches);
+        slots.sort_unstable();
+        slots.dedup();
+        let mut found = Vec::new();
+        for other in slots {
+            let Some(entry) = index.entry(other).filter(|_| other != slot) else {
+                continue;
+            };
+            if entry.server != asker.server || !(self.allowed)(&entry.hit(0.0, false)) {
+                continue;
+            }
+            let searches = self.searches[asker.server.as_str()].contains(&other);
+            let mentions = || index.mentions(other, question.thing);
+            if let Some(score) = question.score(self.side(entry), searches, mentions) {
+                found.push((-score, entry.name.as_str(), other));
+            }
+        }
+        found
+    }
+
+    fn searches(&mut self, server: &'a str) -> &[u32] {
+        let index = self.index;
+        self.searches.entry(server).or_insert_with(|| {
+            let own = supply::words(server);
+            let known = |word: &str| own.iter().any(|w| w == word) || index.is_prefix(server, word);
+            let tools = index.slots.get(server).filter(|_| !server.is_empty());
+            tools
+                .into_iter()
+                .flat_map(|names| names.values().copied())
+                .filter(|slot| index.entry(*slot).is_some_and(|e| e.role.searches(known)))
+                .collect()
+        })
+    }
+}

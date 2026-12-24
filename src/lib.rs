@@ -34,6 +34,8 @@
 //!   parameter descriptions and allowed values are separate, weighted fields.
 //! * **Covers every part of a request.** Tools that repeat what earlier results
 //!   already cover are held back, so a request with two steps gets a tool for each.
+//! * **Knows what the found tools need.** [`Index::suppliers`] brings
+//!   `list_channels` with `send_message`, because it gives the `channel_id`.
 //! * **Is deterministic.** The order of insertion never changes the result, which
 //!   keeps prompt caches valid.
 //!
@@ -50,10 +52,11 @@
 mod index;
 #[cfg(feature = "json")]
 mod json;
+mod supply;
 mod text;
 mod tool;
 
-pub use index::{Field, Hit, Index, Reason, Weights};
+pub use index::{Field, Hit, Index, Reason, Supplier, Weights};
 #[cfg(feature = "json")]
 pub use json::JsonError;
 pub use tool::Tool;

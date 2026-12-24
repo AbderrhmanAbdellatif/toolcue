@@ -24,13 +24,12 @@ def index_of(tools: list[dict[str, Any]]) -> Index:
     return _build(json.dumps(tools, default=str))
 
 
-def rank(queries: Sequence[str], tools: list[dict[str, Any]]) -> list[str]:
+def rank(index: Index, queries: Sequence[str]) -> list[str]:
     """The names of the tools that fit, best first.
 
     Several queries can be words for one need or different needs. Each of them and
     all of them together rank the tools, and high places in these lists add up.
     """
-    index = index_of(tools)
     places: dict[str, float] = {}
     for query in dict.fromkeys([" ".join(queries), *queries]):
         for place, hit in enumerate(index.search(query, DEPTH)):

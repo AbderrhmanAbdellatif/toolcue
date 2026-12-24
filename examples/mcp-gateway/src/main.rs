@@ -25,6 +25,8 @@ use toolcue::Index;
 
 const DEFAULT_LIMIT: usize = 5;
 const MAX_LIMIT: usize = 20;
+/// How many tools to add because they give ids or names that the found ones need.
+const SUPPLIERS: usize = 3;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -93,20 +95,25 @@ struct Gateway {
 
 #[tool_router(server_handler)]
 impl Gateway {
-    #[tool(description = "Find tools by what they do. Returns their definitions, best first.")]
+    #[tool(
+        description = "Find tools by what they do. Returns their definitions, best first, \
+                          and then tools that give ids or names which these need."
+    )]
     fn search_tools(&self, Parameters(request): Parameters<SearchRequest>) -> String {
         let limit = request.limit.unwrap_or(DEFAULT_LIMIT).min(MAX_LIMIT);
-        let found: Vec<Value> = self
-            .catalog
-            .index
-            .search(&request.query, limit)
+        let hits = self.catalog.index.search(&request.query, limit);
+        let suppliers = self.catalog.index.suppliers(&hits, SUPPLIERS);
+        let definition = |server: &str, name: &str| {
+            &self.catalog.definitions[&(server.to_string(), name.to_string())]
+        };
+        let found = hits
             .iter()
-            .map(|hit| {
-                let key = (hit.server.to_string(), hit.name.to_string());
-                json!({ "server": hit.server, "tool": self.catalog.definitions[&key] })
-            })
-            .collect();
-        json!({ "tools": found }).to_string()
+            .map(|hit| json!({ "server": hit.server, "tool": definition(hit.server, hit.name) }));
+        let needed = suppliers.iter().map(|tool| {
+            let definition = definition(tool.server, tool.name);
+            json!({ "server": tool.server, "tool": definition, "gives": tool.param })
+        });
+        json!({ "tools": found.chain(needed).collect::<Vec<Value>>() }).to_string()
     }
 
     #[tool(description = "Call a tool that search_tools returned.")]

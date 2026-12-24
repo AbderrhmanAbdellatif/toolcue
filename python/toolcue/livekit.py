@@ -28,9 +28,14 @@ def _definition(item: SearchItem) -> dict[str, Any]:
 
 
 class ToolcueSearchStrategy:
-    """Ranks tools for `ToolSearchToolset` and `ToolProxyToolset`, in place of `BM25SearchStrategy`."""
+    """Ranks tools for `ToolSearchToolset` and `ToolProxyToolset`, in place of `BM25SearchStrategy`.
 
-    def __init__(self) -> None:
+    `suppliers` is how many tools to add to those found when they give ids that these
+    need, as `list_channels` does for `send_message`.
+    """
+
+    def __init__(self, *, suppliers: int = 0) -> None:
+        self._suppliers = suppliers
         self._items: list[SearchItem] = []
 
     def build_index(self, items: list[SearchItem]) -> None:
@@ -40,10 +45,12 @@ class ToolcueSearchStrategy:
         self._index = index_of(definitions)
 
     def search(self, query: str, items: list[SearchItem], max_results: int) -> list[SearchItem]:
-        """The tools that fit the query, at most `max_results`, best first."""
+        """The tools that fit the query, at most `max_results`, best first, and then their suppliers."""
         if items is not self._items:  # The strategy serves more than one toolset.
             self.build_index(items)
-        return [self._by_name[hit.server, hit.name] for hit in self._index.search(query, max_results)]
+        hits = self._index.search(query, max_results)
+        found = [*hits, *self._index.suppliers(hits, self._suppliers)]
+        return [self._by_name[tool.server, tool.name] for tool in found]
 
     def cleanup(self) -> None:
         self.build_index([])
