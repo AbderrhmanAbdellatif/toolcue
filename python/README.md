@@ -50,6 +50,38 @@ agent = create_agent("openai:gpt-5.5", tools, middleware=[search])
 
 It takes the place of `BM25ToolRetriever` and also loads 5 tools per search, unless you pass another `k`. It needs LangChain 1.6, which still marks this middleware as beta.
 
+## Claude API
+
+Claude loads a tool with `defer_loading` when a search answers with a [reference](https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool) to it. With the tool runner of the Anthropic SDK, and `tools` made with `@beta_tool(defer_loading=True)`:
+
+```python
+from anthropic import Anthropic, beta_tool
+from toolcue import Index
+
+index = Index()
+index.add([tool.to_dict() for tool in tools])
+
+@beta_tool
+def search_tools(task: str):
+    """Finds tools for a task and loads them.
+
+    Args:
+        task: The task in a few words.
+    """
+    hits = index.search(task)
+    found = [{"type": "tool_reference", "tool_name": hit.name} for hit in hits]
+    return found or "No tool found. Try other words."
+
+message = Anthropic().beta.messages.tool_runner(
+    model="claude-opus-5-6",
+    max_tokens=16_000,
+    tools=[search_tools, *tools],
+    messages=[{"role": "user", "content": "Open a pull request for this branch."}],
+).until_done()
+```
+
+The list of tools stays the same, so the prompt cache is kept. Claude also has a keyword search of its own, which needs none of this code. The benchmark [compares them](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/BENCHMARK.md#against-models).
+
 ## How often does it find the tools?
 
 Requests for which every needed tool is in the first 5 results, in %:

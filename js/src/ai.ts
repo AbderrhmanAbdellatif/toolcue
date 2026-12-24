@@ -1,18 +1,7 @@
-import { Index } from "./index.js";
+import { indexOf } from "./kept.js";
 
+/** More than the AI SDK takes, so that its `maxResults` alone decides. */
 const DEPTH = 100;
-const KEPT = 8;
-const kept = new Map<string, Index>();
-
-function indexOf(tools: object): Index {
-  const key = JSON.stringify(tools);
-  const index = kept.get(key) ?? new Index();
-  if (index.size === 0) index.add(tools);
-  kept.delete(key);
-  kept.set(key, index);
-  if (kept.size > KEPT) kept.delete(kept.keys().next().value!);
-  return index;
-}
 
 /**
  * Ranks the deferred tools of the AI SDK, for `toolSearch({ search })`.
@@ -31,7 +20,7 @@ export function search({
   query: string;
   tools: { name: string; description?: string }[];
 }): string[] {
-  return indexOf(tools)
+  return indexOf(tools.map((tool) => ["", tool]))
     .search(query, DEPTH)
     .map((hit) => hit.name);
 }

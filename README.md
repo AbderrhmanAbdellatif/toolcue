@@ -12,16 +12,18 @@ An agent with many MCP servers cannot send every tool definition to the model on
 - **Fast and small.** About 40 microseconds for a few keywords among 1,000 tools, 120 for a full question. It adds about 130 KB to a size-optimized program, with no model, no network and no `unsafe`. `serde_json` is the only dependency, and it is optional.
 - **Made for tool names.** `mcp__github__createPullRequest` is found by "pull request", by `create_pull_request` and by its full name.
 - **Covers a request with several steps.** Near-copies of a tool already found are held back, so "check the weather and email it" gets a tool for each part.
-- **Chinese and Arabic too.** On Chinese tools, seven of the nine other searches we measured succeed for fewer than 13% of requests, and `toolcue` for 74% and 97% ([numbers](#other-languages)).
+- **Chinese and Arabic too.** On Chinese tools, eight of the ten other searches we measured succeed for fewer than 13% of requests, and `toolcue` for 74% and 97% ([numbers](#other-languages)).
 - **Always the same answer.** The order in which servers connect never changes a result. Equal runs send equal prompts, which prompt caches need.
 
 | You use | Start with |
 |---|---|
 | Rust | `cargo add toolcue`, then the example below |
 | AI SDK | `npm install toolcue`, [one argument](#ai-sdk) |
+| Strands Agents | `npm install toolcue`, [one argument](#strands-agents) |
 | Pydantic AI | `pip install "toolcue[pydantic-ai]"`, [one argument](#pydantic-ai) |
 | FastMCP | `pip install "toolcue[fastmcp]"`, [one argument](#fastmcp) |
 | LangChain | `pip install "toolcue[langchain]"`, [one argument](#langchain) |
+| Claude API | an example in [TypeScript](js/README.md#claude-api) and in [Python](python/README.md#claude-api) |
 | Other Python | `pip install toolcue`, [three calls](#python) |
 | Other JavaScript | `npm install toolcue`, [three calls](#javascript) |
 
@@ -98,7 +100,7 @@ The same measure, with both the requests and the descriptions in Chinese or Arab
 
 \* 49 new requests, but the Arabic rules of `toolcue` were written with other requests for the same 36 tools, which flatters it.
 
-The searches of five frameworks are [further down](#compared).
+The searches of six frameworks are [further down](#compared).
 
 The requests were written by models that knew the tools, so real ones will do worse everywhere. A request in one language does not find tools described in another: no word search can do that.
 
@@ -125,6 +127,21 @@ const result = await generateText({
 ```
 
 This takes the place of the SDK's own keyword search. It covers the tools with `deferLoading: true`, by their names and descriptions. The `search` option needs version 7.0.127 of `ai`.
+
+### Strands Agents
+
+```ts
+import { Agent } from "@strands-agents/sdk";
+import { Offload } from "@strands-agents/sdk/context-manager";
+import { searchStrategy } from "toolcue/strands";
+
+const defer = Offload.defer("toolSpecs", { search: "client", searchStrategy });
+const agent = new Agent({ tools, contextManager: { strategies: [defer.when({ toolCount: 20 })] } });
+```
+
+From 20 tools on, the model gets the parameters of a tool only after a search, and this search takes the place of the SDK's own. It needs version 1.30 of the TypeScript SDK, which still marks `Offload.defer` as experimental. The Python SDK has no tool search yet.
+
+With GPT-5.4 or newer, try `search: "auto"` first: OpenAI then searches itself, and on English sentences it [finds more](docs/BENCHMARK.md#against-models).
 
 ### Pydantic AI
 
@@ -173,14 +190,15 @@ The search that each framework brings along against `toolcue` in its place. Ever
 | Pydantic AI, `keywords` | 11.5 | 23.3 | 2.8 | 9.0 | 51.0 |
 | FastMCP, `BM25SearchTransform` | 29.9 | 33.6 | 1.8 | 1.4 | 53.1 |
 | LangChain, `BM25ToolRetriever` | 28.1 | 33.5 | 4.2 | 12.3 | 0.0 |
-| These three with `toolcue` | **38.2** | **37.9** | **96.8** | **74.4** | **83.7** |
+| Strands Agents, `KeywordToolSearchStrategy` | 35.5 | 35.4 | 1.8 | 0.9 | 49.0 |
+| These four with `toolcue` | **38.2** | **37.9** | **96.8** | **74.4** | **83.7** |
 | AI SDK, `toolSearch()` | 14.3 | 27.7 | 1.0 | 0.9 | 51.0 |
 | AI SDK with `toolcue` | **37.3** | **37.2** | **90.8** | **71.1** | **65.3** |
 | Mastra, `ToolSearchProcessor` | 31.0 | 34.6 | 0.6 | 0.0 | 46.9 |
 
 \* See [Other languages](#other-languages): this number flatters `toolcue`.
 
-The English columns are means of six datasets. The AI SDK does not pass the parameters of the tools on, which is why `toolcue` finds less there. Mastra has no place for another search.
+The English columns are means of six datasets, and there the search of Strands Agents is close behind. The AI SDK does not pass the parameters of the tools on, which is why `toolcue` finds less there. Mastra has no place for another search.
 
 ## Use it with a model API
 
@@ -199,6 +217,8 @@ let found: Vec<_> = index
 let answer = json!({ "type": "tool_result", "tool_use_id": "toolu_1", "content": found });
 assert_eq!(answer["content"][0]["tool_name"], "create_event");
 ```
+
+With the official SDKs, the tool runner does the rest: complete examples in [TypeScript](js/README.md#claude-api) and [Python](python/README.md#claude-api).
 
 **OpenAI.** Add `{ "type": "tool_search", "execution": "client", ... }` to `tools`. When the model emits a `tool_search_call`, return a `tool_search_output` with the definitions of the hits ([documentation](https://developers.openai.com/api/docs/guides/tools-tool-search)).
 

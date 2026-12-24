@@ -54,6 +54,11 @@ const LENGTH_EFFECTS = [0.5, 0.5, 0.75, 0.5, 0.75, 0.5];
 const SATURATION = f(1.6);
 const PAIR_WEIGHT = f(0.4);
 const PREFIX_WEIGHT = f(0.6);
+/**
+ * The longest beginning of an unknown word that is looked up. Tool names are not longer, and
+ * without an end a DNA sequence in the request would block the search.
+ */
+const LONGEST_PREFIX = 128;
 const OVERLAP_PENALTY = f(0.3);
 const EXTRA_CANDIDATES = 40;
 const COVERED_RESULTS = 50;
@@ -397,7 +402,7 @@ export class Index {
     for (let at = firstFrom(sorted, word); sorted[at]?.startsWith(word); at++) {
       near(this.#terms.get(sorted[at]!)!);
     }
-    for (let end = 4; end < letters.length; end++) {
+    for (let end = 4; end < Math.min(letters.length, LONGEST_PREFIX); end++) {
       const shorter = this.#terms.get(letters.slice(0, end).join(""));
       if (shorter) near(shorter);
     }

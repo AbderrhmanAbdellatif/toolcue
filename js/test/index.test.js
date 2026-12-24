@@ -242,6 +242,12 @@ test("a changed index equals a new one, in any order", () => {
   }
 });
 
+test("a very long word does not stop the search", () => {
+  const index = new Index();
+  index.add([{ name: "send_email" }, { name: "read_file" }]);
+  assert.deepEqual(names(index, `email ${"acgt".repeat(250_000)} to me`), ["send_email"]);
+});
+
 test("any text is safe", () => {
   const { below } = randomOf(91);
   const pool = [

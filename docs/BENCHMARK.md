@@ -1,6 +1,6 @@
 # Benchmark
 
-How often does a search return the tools that a request needs? Seventeen sets of tools and requests, the search rules of three open agents, the search of five frameworks, and `toolcue`.
+How often does a search return the tools that a request needs? Seventeen sets of tools and requests, the search rules of three open agents, the search of six frameworks, and `toolcue`.
 
 ## Repeat it
 
@@ -14,8 +14,8 @@ pip install "../python[pydantic-ai,fastmcp,langchain]"
 python3 frameworks.py                           # the Python frameworks, about 15 minutes
 
 (cd ../js && npm ci && npm run build)
-npm install --no-save ai@7.1.20 @mastra/core@1.91.0 zod@4 ../js
-node frameworks.mjs                             # the TypeScript frameworks, about 6 minutes
+npm install --no-save ai@7.1.20 @mastra/core@1.91.0 @strands-agents/sdk@1.30.0 zod@4 ../js
+node frameworks.mjs                             # the TypeScript frameworks, about 20 minutes
 ```
 
 `prepare.py` reads every dataset from its own source at a fixed revision. Only a sample of 195 Arabic requests is kept in this repository.
@@ -223,8 +223,9 @@ The numbers say nothing about the search of OpenAI or Anthropic, which `framewor
 
 - The AI SDK 7.1.20 has `toolSearch()`. A tool gets 2 points for each word of the request in its name and 1 for each in its description. Another search can take the place of this rule.
 - Mastra 1.91.0 has `ToolSearchProcessor`, which uses BM25 and has no place for another search.
+- Strands Agents 1.30.0 has `KeywordToolSearchStrategy`, which uses BM25 over name, server and description. A word of the name counts twice, and the beginning of a word is enough. Another search can take its place.
 
-[`frameworks.mjs`](../benchmark/frameworks.mjs) runs their own code. `toolcue` runs inside `toolSearch({ search })`, which gives it the names and descriptions of the tools and not their parameters. The server is a prefix of the tool's name.
+[`frameworks.mjs`](../benchmark/frameworks.mjs) runs their own code, and `toolcue` through its integrations. The AI SDK gives it the names and descriptions of the tools, and Strands Agents also their parameters. The server is a prefix of the tool's name.
 
 **Every needed tool in the first 5, % of requests**
 
@@ -232,7 +233,9 @@ The numbers say nothing about the search of OpenAI or Anthropic, which `framewor
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | AI SDK, `toolSearch()` | 17.5 | 4.3 | 2.1 | 36.6 | 12.5 | 13.0 | 46.3 | 27.8 | 12.7 | 14.3 | 19.2 |
 | Mastra, `ToolSearchProcessor` | 49.0 | 17.0 | 28.6 | 39.6 | 26.8 | 25.2 | 59.3 | 50.6 | 22.9 | 31.0 | 35.4 |
+| Strands Agents, `KeywordToolSearchStrategy` | 57.0 | 18.1 | 31.7 | 41.6 | 33.4 | 31.0 | 69.6 | 50.0 | 36.0 | 35.5 | 40.9 |
 | AI SDK with toolcue | 58.5 | 19.1 | 35.6 | 41.6 | 36.6 | 32.4 | 65.0 | 70.2 | 39.8 | 37.3 | 44.3 |
+| Strands Agents with toolcue | 59.5 | 20.2 | 38.1 | 42.6 | 36.6 | 32.4 | 78.5 | 80.7 | 39.8 | 38.2 | 47.6 |
 
 Without filler words:
 
@@ -240,7 +243,9 @@ Without filler words:
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | AI SDK, `toolSearch()` | 53.5 | 13.8 | 17.9 | 38.6 | 22.5 | 19.8 | 52.9 | 43.3 | 31.2 | 27.7 | 32.6 |
 | Mastra, `ToolSearchProcessor` | 60.5 | 20.2 | 33.5 | 41.6 | 25.6 | 26.4 | 60.8 | 56.6 | 31.8 | 34.6 | 39.7 |
+| Strands Agents, `KeywordToolSearchStrategy` | 57.5 | 17.0 | 31.8 | 41.6 | 33.8 | 30.6 | 68.3 | 50.9 | 36.4 | 35.4 | 40.9 |
 | AI SDK with toolcue | 59.5 | 18.1 | 35.1 | 41.6 | 36.6 | 32.0 | 64.2 | 69.3 | 40.0 | 37.2 | 44.1 |
+| Strands Agents with toolcue | 59.5 | 20.2 | 37.6 | 41.6 | 36.6 | 32.0 | 77.3 | 78.6 | 40.0 | 37.9 | 47.0 |
 
 **Other languages**
 
@@ -248,11 +253,13 @@ Without filler words:
 |---|---:|---:|---:|
 | AI SDK, `toolSearch()` | 1.0 | 0.9 | 51.0 |
 | Mastra, `ToolSearchProcessor` | 0.6 | 0.0 | 46.9 |
+| Strands Agents, `KeywordToolSearchStrategy` | 1.8 | 0.9 | 49.0 |
 | AI SDK with toolcue | 90.8 | 71.1 | 65.3 |
+| Strands Agents with toolcue | 96.8 | 74.4 | 83.7 |
 
-Both split text at spaces and punctuation, so a Chinese sentence is one long word. The missing parameters cost `toolcue` most on the Arabic set, where many words of a request stand only there.
+All three split text at spaces and punctuation, so a Chinese sentence is one long word. In the AI SDK, the missing parameters cost `toolcue` most on the Arabic set, where many words of a request stand only there.
 
-Without filler words, Mastra is slightly ahead of `toolcue` on `ots_mcp_1k` and `livemcpbench`, level on `toolret_apibank` and behind on the other six.
+Without filler words, Mastra is slightly ahead of `toolcue` in the AI SDK on `ots_mcp_1k` and `livemcpbench`, level on `toolret_apibank` and behind on the other six. Strands Agents comes closest on English sentences: 35.5 against 38.2 on the first six sets.
 
 ## Tuning data
 

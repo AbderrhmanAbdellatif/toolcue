@@ -1,23 +1,27 @@
-// Compares toolcue with the search that comes with the AI SDK and with Mastra.
+// Compares toolcue with the searches that come with the AI SDK, Mastra and Strands Agents.
 //
 //     (cd js && npm ci && npm run build)
 //     python3 benchmark/prepare.py
 //     cd benchmark
-//     npm install --no-save ai@7.1.20 @mastra/core@1.91.0 zod@4 ../js
-//     node frameworks.mjs [DATA_DIR]        (default: data, about 6 minutes)
+//     npm install --no-save ai@7.1.20 @mastra/core@1.91.0 @strands-agents/sdk@1.30.0 zod@4 ../js
+//     node frameworks.mjs [DATA_DIR]        (default: data, about 20 minutes)
 //
-// Both run their own code: `toolSearch()` in a `generateText` call whose model only repeats
-// the requests, and `ToolSearchProcessor`. toolcue runs in `toolSearch({ search })`, which
-// gives it the names and descriptions of the tools and not their parameters.
+// All three run their own code: `toolSearch()` in a `generateText` call whose model only
+// repeats the requests, `ToolSearchProcessor`, and `KeywordToolSearchStrategy`. toolcue takes
+// the place of the first in `toolSearch({ search })`, which gives it the names and descriptions
+// of the tools and not their parameters, and of the last as a `searchStrategy`.
 
 import { createTool } from "@mastra/core/tools";
 import { ToolSearchProcessor } from "@mastra/core/processors";
+import { tool as strandsTool } from "@strands-agents/sdk";
+import { KeywordToolSearchStrategy } from "@strands-agents/sdk/context-manager";
 import { generateText, isStepCount, jsonSchema, tool, toolSearch } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Index } from "toolcue";
 import { search } from "toolcue/ai";
+import { searchStrategy } from "toolcue/strands";
 import { z } from "zod";
 
 const here = (name) => fileURLToPath(new URL(name, import.meta.url));
@@ -50,7 +54,7 @@ function load(name) {
     return unique;
   });
   return {
-    tools: tools.map(({ description }, at) => ({ name: names[at], description })),
+    tools: tools.map(({ description, schema }, at) => ({ name: names[at], description, schema })),
     requests: queries.map(({ q, gold }) => ({
       text: q,
       needed: gold.map((same) => new Set(same.map((at) => names[at]))),
@@ -114,10 +118,31 @@ async function mastra(tools, texts) {
   return found;
 }
 
+function strands(strategy) {
+  return async (tools, texts) => {
+    const own = tools.map(({ name, description, schema }) =>
+      strandsTool({
+        name,
+        description: description || name,
+        inputSchema: { type: "object", properties: schema?.properties ?? {} },
+        callback: () => "",
+      }),
+    );
+    const found = [];
+    for (const query of texts) {
+      const hits = await strategy.search({ query, tools: own, limit: 5 });
+      found.push(hits.map(({ name }) => name));
+    }
+    return found;
+  };
+}
+
 const METHODS = {
   "AI SDK, `toolSearch()`": aiSdk(),
   "Mastra, `ToolSearchProcessor`": mastra,
+  "Strands Agents, `KeywordToolSearchStrategy`": strands(new KeywordToolSearchStrategy()),
   "AI SDK with toolcue": aiSdk({ search }),
+  "Strands Agents with toolcue": strands(searchStrategy),
 };
 
 function complete(found, needed) {

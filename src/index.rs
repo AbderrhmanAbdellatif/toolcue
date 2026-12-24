@@ -10,6 +10,9 @@ const FIELDS: usize = 6;
 const SATURATION: f32 = 1.6;
 const PAIR_WEIGHT: f32 = 0.4;
 const PREFIX_WEIGHT: f32 = 0.6;
+/// The longest beginning of an unknown word that is looked up. Tool names are not longer, and
+/// without an end a DNA sequence in the request would block the search.
+const LONGEST_PREFIX: usize = 128;
 const OVERLAP_PENALTY: f32 = 0.3;
 const EXTRA_CANDIDATES: usize = 40;
 const COVERED_RESULTS: usize = 50;
@@ -643,6 +646,7 @@ impl Index {
             .map(|(text, &id)| clue(text, id));
         let shorter = word
             .char_indices()
+            .take(LONGEST_PREFIX)
             .skip(4)
             .filter_map(|(end, _)| self.vocabulary.get_key_value(&word[..end]))
             .map(|(text, &id)| clue(text, id));

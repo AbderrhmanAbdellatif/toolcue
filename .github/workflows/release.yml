@@ -22,6 +22,11 @@ jobs:
           grep -qx "version = \"$version\"" python/pyproject.toml
           grep -qx "  \"version\": \"$version\"," js/package.json
       - run: cargo test
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci && npm test
+        working-directory: js
 
   crate:
     needs: check
@@ -108,7 +113,8 @@ jobs:
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
-      - run: npm ci
-      - run: npm test
+      # Only what the build needs runs here. The tests, with the code of the frameworks, run in `check`,
+      # which may not publish.
+      - run: npm ci --ignore-scripts
       - name: Publish, unless this version is already there
         run: npm view "toolcue@${GITHUB_REF_NAME#v}" version | grep . || npm publish

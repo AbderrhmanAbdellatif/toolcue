@@ -169,6 +169,16 @@ fn reasons_add_up_to_the_score() {
 }
 
 #[test]
+fn a_very_long_word_does_not_stop_the_search() {
+    let index: Index = ["send_email", "read_file"]
+        .into_iter()
+        .map(Tool::new)
+        .collect();
+    let request = format!("email {} to me", "acgt".repeat(250_000));
+    assert_eq!(index.search(&request, 5)[0].name, "send_email");
+}
+
+#[test]
 fn any_text_is_safe() {
     let mut random = Random(91);
     let pool: Vec<char> = "aZ9_-. :/\\\"'\n\t\0éİıßæ漢かな한글ًـأى٣۴🙂\u{301}\u{200B}\u{10FFFF}ǅﬁ"

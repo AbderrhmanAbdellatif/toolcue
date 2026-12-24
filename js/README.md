@@ -32,17 +32,72 @@ const tools = Object.fromEntries(
 
 The `search` option needs version 7.0.127 of `ai`. It exists because of [a case from production](https://github.com/vercel/ai/issues/21861): the model asks for "gmail list messages", and `linear_list_teams` takes the last of five places from `gmail_get_message`, so the model has to search again. With `toolcue`, both Gmail tools are there.
 
+## Strands Agents
+
+With `Offload.defer`, [Strands Agents](https://strandsagents.com) keeps the parameters of the tools from the model until it has searched for them. Its `searchStrategy` option takes `toolcue`:
+
+```ts
+import { Agent } from "@strands-agents/sdk";
+import { Offload } from "@strands-agents/sdk/context-manager";
+import { searchStrategy } from "toolcue/strands";
+
+const defer = Offload.defer("toolSpecs", { search: "client", searchStrategy });
+const agent = new Agent({ tools, contextManager: { strategies: [defer.when({ toolCount: 20 })] } });
+```
+
+This starts at 20 tools and works with every model. It ranks by name, description, parameters and the name of the MCP server.
+
+With GPT-5.4 or newer, try `search: "auto"` first: OpenAI then searches itself, and on English sentences it [finds more](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/BENCHMARK.md#against-models). `Offload.defer` needs version 1.30 of `@strands-agents/sdk`, which still marks it as experimental.
+
+## Claude API
+
+Claude loads a tool with `defer_loading` when a search answers with a [reference](https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool) to it. With the tool runner of the Anthropic SDK, and `tools` made with `betaZodTool`:
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { Index } from "toolcue";
+import { z } from "zod";
+
+const index = new Index();
+index.add(tools);
+
+const searchTools = betaZodTool({
+  name: "search_tools",
+  description: "Finds tools for a task and loads them.",
+  inputSchema: z.object({ task: z.string().describe("The task in a few words.") }),
+  run: ({ task }) => {
+    const hits = index.search(task);
+    if (hits.length === 0) return "No tool found. Try other words.";
+    return hits.map(({ name }) => ({ type: "tool_reference", tool_name: name }));
+  },
+});
+
+const message = await new Anthropic().beta.messages.toolRunner({
+  model: "claude-opus-5-6",
+  max_tokens: 16_000,
+  tools: [searchTools, ...tools.map((tool) => ({ ...tool, defer_loading: true }))],
+  messages: [{ role: "user", content: "Open a pull request for this branch." }],
+});
+```
+
+The list of tools stays the same, so the prompt cache is kept. Claude also has a keyword search of its own, which needs none of this code. The benchmark [compares them](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/BENCHMARK.md#against-models).
+
+## How often does it find the tools?
+
 Requests for which every needed tool is in the first 5 results, in %:
 
-| | AI SDK, `toolSearch()` | AI SDK with `toolcue` |
-|---|---:|---:|
-| English sentences, mean of six datasets | 14.3 | **37.3** |
-| The same without filler words | 27.7 | **37.2** |
-| Chinese, ACEBench | 1.0 | **90.8** |
-| Chinese, ITC | 0.9 | **71.1** |
-| Arabic \* | 51.0 | **65.3** |
+| | AI SDK, `toolSearch()` | AI SDK with `toolcue` | Strands Agents, own search | Strands Agents with `toolcue` |
+|---|---:|---:|---:|---:|
+| English sentences, mean of six datasets | 14.3 | **37.3** | 35.5 | **38.2** |
+| The same without filler words | 27.7 | **37.2** | 35.4 | **37.9** |
+| Chinese, ACEBench | 1.0 | **90.8** | 1.8 | **96.8** |
+| Chinese, ITC | 0.9 | **71.1** | 0.9 | **74.4** |
+| Arabic \* | 51.0 | **65.3** | 49.0 | **83.7** |
 
 \* 49 new requests, but the Arabic rules of `toolcue` were written with other requests for the same 36 tools, which flatters it.
+
+In English, the search of Strands Agents is close behind. The AI SDK does not pass the parameters of the tools on, which is why `toolcue` finds less there.
 
 [How this was measured](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/BENCHMARK.md#typescript-frameworks), and where another search is the better choice.
 
