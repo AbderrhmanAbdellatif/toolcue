@@ -58,7 +58,7 @@ const { responseMessages } = await generateText({
 for (const [request, name] of lessons(responseMessages, "search")) search.learn(request, name);
 ```
 
-The `search` option needs version 7.0.127 of `ai`. It exists because of [a case from production](https://github.com/vercel/ai/issues/21861): the model asks for "gmail list messages", and `linear_list_teams` takes the last of five places from `gmail_get_message`, so the model has to search again. With `toolcue`, both Gmail tools are there.
+The `search` option needs version 7.0.127 of `ai`. It exists because of [a case from production](https://github.com/vercel/ai/issues/21861): the model asks for "gmail list messages", and `linear_list_teams` takes the last of five places from `gmail_get_message`, so the model has to search again. With `toolcue` and the six tools of that report, both Gmail tools are there.
 
 ## Strands Agents
 
@@ -247,7 +247,7 @@ const searchTool = {
 index.searchAll("weather forecast, rain, temperature\nsend message, write to team, notify");
 ```
 
-With searches that Claude Opus 5.6 wrote this way, the requests that get every needed tool among the first 5 of 1,000 MCP tools go from 60% to 82%. For requests in another script than the tools, such as Hindi or Arabic for tools described in English, it is 65% instead of 19% ([more](https://github.com/AbderrhmanAbdellatif/toolcue#tell-the-model-how-to-search)). The text asks for English words. If your tools are described in another language, write one that names it.
+With searches that Claude Opus 5.6 wrote this way, the requests that get every needed tool among the first 5 of 1,000 MCP tools go from 60% to 82%, and with those of two smaller models to between 72% and 83%. For requests in another script than the tools, such as Hindi or Arabic for tools described in English, it is 65%, and 49% to 66%, instead of 19% ([more](https://github.com/AbderrhmanAbdellatif/toolcue#tell-the-model-how-to-search)). The text asks for English words. If your tools are described in another language, write one that names it.
 
 ### It learns from use
 

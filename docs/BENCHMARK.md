@@ -379,7 +379,22 @@ They are in [`searches.json`](../benchmark/searches.json), for all requests of t
 
 What the model writes counts for more than which search reads it. With good words, the better searches are close to each other. Where a task needs one or two tools (`ots_mcp_1k`), `toolcue` is level with most of them. It is ahead where a task needs several (`livemcpbench`), or where the words of a request are not those of the tools (`itc_all`). But these sets are small, and differences below 5 to 10 points can be chance.
 
-**Who wrote these searches.** Claude Opus 5.6, in one session of the work on `toolcue` and so not as an independent party, from the requests alone. It had nearly the text of `HOW_TO_SEARCH`. It did not look at the tools, but had seen a few of their names in earlier work, and it changed no search because of a result. No other model was tried, and a smaller one may write worse searches. `agent.py` finds out for the one that you use, with an API key or with a local model in Ollama:
+**Who wrote these searches.** Claude Opus 5.6, in one session of the work on `toolcue` and so not as an independent party, from the requests alone. It had nearly the text of `HOW_TO_SEARCH`. It did not look at the tools, but had seen a few of their names in earlier work, and it changed no search because of a result.
+
+**Other models.** So two models that had no part in the library wrote searches for the same 415 requests, each of them in two sessions. They were told the text of `HOW_TO_SEARCH`, and saw the requests, but neither the tools nor the searches of another model. Every needed tool in the first 5, % of requests, with `toolcue`, and in brackets with the best of zeroclaw, rig and Codex:
+
+| Who wrote the searches | ots_mcp_1k | livemcpbench | itc_all, other script |
+|---|---:|---:|---:|
+| Nobody, the request itself | 59.5 (57.0) | 18.1 (17.0) | 19.0 (14.0) |
+| Claude Opus 5.6, as in the tables above | 82.0 (81.5) | 48.9 (39.4) | 65.3 (60.3) |
+| Claude Sonnet 5.6, first session | 77.0 (75.5) | 37.2 (34.0) | 63.6 (58.7) |
+| Claude Sonnet 5.6, second session | 83.0 (79.5) | 45.7 (36.2) | 66.1 (59.5) |
+| Claude Haiku 5.5, first session | 74.0 (73.0) | 30.9 (30.9) | 54.5 (50.4) |
+| Claude Haiku 5.5, second session | 71.5 (67.5) | 30.9 (26.6) | 48.8 (48.8) |
+
+The gain is there each time, and its size depends on the model: with Claude Haiku 5.5, the smallest of them, tasks for several tools gain 13 points instead of 31. Two sessions of the same model differ by up to 8.5 points, so read these numbers as a range. The searches of the second sessions are in [`searches-claude-sonnet-5-6.json`](../benchmark/searches-claude-sonnet-5-6.json) and [`searches-claude-haiku-5-5.json`](../benchmark/searches-claude-haiku-5-5.json), those of the first ones were not kept. To measure any search with them, run `prepare.py` with `TOOLCUE_SEARCHES=benchmark/searches-claude-haiku-5-5.json`, and then the others with `agent`.
+
+`agent.py` finds out for the model that you use, with one call for each request, by an API key or with a local model in Ollama:
 
 ```sh
 ANTHROPIC_API_KEY=... python3 benchmark/agent.py claude-haiku-5-5
@@ -664,7 +679,7 @@ A small program that already uses `serde_json` grows by this much, with everythi
 
 ## What this does not show
 
-- Most requests are sentences that people or models wrote for a benchmark. In an agent, the model writes the search, and can search again when the result is poor. For that there is [one recorded agent, and the searches of one model](#searches-that-a-model-wrote).
+- Most requests are sentences that people or models wrote for a benchmark. In an agent, the model writes the search, and can search again when the result is poor. For that there is [one recorded agent, and the searches of three models](#searches-that-a-model-wrote).
 - Whether an agent finishes its task more often, with the search or with suppliers. That needs runs with real models, which cost money and were not done.
 - Languages other than English, Chinese and Arabic by themselves. `itc_all` has some requests in many of them. Japanese and Korean are split like Chinese.
 - Requests in one language for tools described in another. They share no words, so no word search helps until [a model writes the search](#searches-that-a-model-wrote) or it has [learned](#learning) from such requests.

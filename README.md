@@ -7,9 +7,18 @@
 
 Tool search for AI agents. Give it hundreds of MCP or function tools and a short request, and it returns the few that fit.
 
+```python
+from toolcue import Index
+
+index = Index()
+index.add(tools, server="github")          # a tools/list result or a list of tool dictionaries
+for hit in index.search("open a pull request", limit=5):
+    print(hit.server, hit.name)
+```
+
 An agent with many MCP servers cannot send every tool definition to the model on every turn. The usual answer is to send one search tool and load the rest on demand. `toolcue` is the search behind that tool:
 
-- **Lets the model do the understanding.** Told [how to search](#tell-the-model-how-to-search), a model writes a line for each tool that it needs, and `toolcue` takes them all at once. Among 1,000 MCP tools, that lifts the requests that get every needed tool from 60% to 82%. For requests in another script than the tools, such as Hindi or Arabic for tools described in English, it is 65% instead of 19%.
+- **Lets the model do the understanding.** Told [how to search](#tell-the-model-how-to-search), a model writes a line for each tool that it needs, and `toolcue` takes them all at once. Among 1,000 MCP tools, that lifts the requests that get every needed tool from 60% to between 72% and 83%, depending on the model. For requests in another script than the tools, such as Hindi or Arabic for tools described in English, it is 49% to 66% instead of 19%.
 - **Needs no embedding model for that.** A benchmark has recorded an agent that searched its tools with one. In 59% of the tasks, the first search brought a tool that was needed. The same searches do so in 71% with `toolcue` ([how it was measured](docs/BENCHMARK.md#searches-that-a-model-wrote)).
 - **Fast and small.** About 25 microseconds for a few keywords among 1,000 tools, 80 for a full question. It adds about 240 KB to a size-optimized program, with no model, no network and no `unsafe`. `serde_json` is the only dependency, and it is optional.
 - **Made for tool names.** `mcp__github__createPullRequest` is found by "pull request", by `create_pull_request` and by its full name.
@@ -30,7 +39,7 @@ An agent with many MCP servers cannot send every tool definition to the model on
 | LiveKit Agents | `pip install "toolcue[livekit]"`, [one argument](#livekit-agents) |
 | Pi, the coding agent | [`pi install npm:toolcue`](#pi) |
 | Claude API | an example in [TypeScript](js/README.md#claude-api) and in [Python](python/README.md#claude-api) |
-| Other Python | `pip install toolcue`, [three calls](#python) |
+| Other Python | `pip install toolcue`, the example above |
 | Other JavaScript | `npm install toolcue`, [three calls](#javascript) |
 
 ```rust
@@ -94,7 +103,7 @@ Requests for which every needed tool is in the first 5 results, in %:
 
 So the words of the model matter more than the search that reads them, and any word search gains. What `toolcue` adds are the cases where words are not enough: several tools in one search, full names, other languages, [ids that nobody said](#tools-that-other-tools-need), and requests that a model passes on as they are.
 
-The searches are from one model, Claude Opus 5.6, written during the work on this library and not by an independent party. Other models may do worse. [`agent.py`](benchmark/agent.py) measures yours, also a local one. [BENCHMARK.md](docs/BENCHMARK.md#searches-that-a-model-wrote) has all methods and what these numbers do not say.
+These searches are from Claude Opus 5.6, written during the work on this library and not by an independent party. Two models that had no part in it wrote their own, twice each: with those of Claude Sonnet 5.6 and Claude Haiku 5.5, `toolcue` finds 72% to 83%, 31% to 46% and 49% to 66%. [`agent.py`](benchmark/agent.py) measures yours, also a local one. [BENCHMARK.md](docs/BENCHMARK.md#searches-that-a-model-wrote) has all methods and what these numbers do not say.
 
 | In | Tell the model with |
 |---|---|
@@ -498,21 +507,6 @@ assert_eq!((reasons[0].word.as_str(), reasons[0].field), ("email", Field::Name))
 ```
 
 A low score is not proof that no tool fits. In our tests no threshold told the two cases apart reliably, so let the model decide.
-
-## Python
-
-```sh
-pip install toolcue
-```
-
-```python
-from toolcue import Index
-
-index = Index()
-index.add(tools, server="github")          # a tools/list result or a list of tool dictionaries
-for hit in index.search("open a pull request", limit=5):
-    print(hit.server, hit.name)
-```
 
 ## JavaScript
 
