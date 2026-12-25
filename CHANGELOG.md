@@ -2,6 +2,17 @@
 
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a change of ranking or of the minimum Rust version comes with a new minor version.
 
+## 0.5.0
+
+- **Tell the model how to search.** `HOW_TO_SEARCH` is a text for the description of a search tool. With it, the model writes a line for each tool that the task needs, with other words for the same. `search_all` takes all lines in one call, in JavaScript `searchAll`, and gives the same results in Rust, Python and JavaScript. With searches that Claude Opus 5.6 wrote, the requests that get every needed tool in the first 5 go from 59.5% to 82.0% on OTS-MCP-1k, from 18.1% to 48.9% on LiveMCPBench, and from 19.0% to 65.3% where request and tool are in different scripts. Other word searches gain too: all numbers and their limits are in [BENCHMARK.md](docs/BENCHMARK.md#searches-that-a-model-wrote).
+- FastMCP, Pi and the MCP gateway tell the model how to search by themselves. `ToolcueSearchTransform(how_to_search=...)` takes a text of your own. The README shows where to put the text in LangChain, Pydantic AI, LiveKit Agents, the AI SDK and the Claude API.
+- In all integrations, each line of a search counts as a search of its own.
+- LangChain: the scores of the hits are now shares of the best one, between 0 and 1.
+- Benchmark: the searches of an agent that LiveMCPBench recorded. Its first search for a task found a needed tool in 59.1% of the cases, with an embedding model. With `toolcue`, the same searches find one in 71.0%.
+- Benchmark: `agent.py` asks any model for its searches, also a local one, and measures them.
+
+`search` gives the results of 0.4.0, to the last digit. A size-optimized Rust program that uses everything grows by 236 KB instead of 229 KB, and the npm package stays at 13 KB compressed.
+
 ## 0.4.0
 
 - **Learning.** `index.learn(request, ...)` tells the index which tool answered a request, and later requests with some of the same words find this tool, also when its definition says none of them or is in another language. It needs no model, takes 10 to 20 microseconds, and gives the same results in Rust, Python and JavaScript. On nine datasets, learning from one half of the requests raises those of the other half that get every needed tool from 48.0% to 63.6%, or to 52.6% when it hears only of the tools that it found itself. Where it helps and where not is in [BENCHMARK.md](docs/BENCHMARK.md#learning).

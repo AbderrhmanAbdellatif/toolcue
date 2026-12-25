@@ -180,6 +180,30 @@ test("the filter runs before the limit", () => {
   assert.deepEqual(index.search("read_file", 0), []);
 });
 
+test("several searches each get their tool", () => {
+  const index = new Index();
+  index.add([
+    { name: "get_forecast", description: "Weather of the next days." },
+    { name: "send_message", description: "Write to a person." },
+    { name: "list_messages", description: "Show all messages." },
+  ]);
+  const found = (...search) => index.searchAll(...search).map(({ name }) => name);
+  const searches = ["weather forecast, temperature", "send message, write an email"];
+  assert.deepEqual(found(searches, 2).sort(), ["get_forecast", "send_message"]);
+  assert.deepEqual(index.searchAll(`1. ${searches.join("\n2. ")}\n`), index.searchAll(searches));
+  assert.deepEqual(
+    found(searches, 5, ({ name }) => name !== "send_message"),
+    ["get_forecast", "list_messages"],
+  );
+  assert.ok(index.searchAll(searches).every(({ score }) => score > 0 && score <= 1));
+  assert.deepEqual(found("send message"), ["send_message", "list_messages"]);
+  for (const limit of [0, -1, NaN]) assert.deepEqual(found(searches, limit), []);
+  assert.equal(found(searches, Infinity).length, 3);
+  assert.deepEqual(found([]), []);
+  assert.deepEqual(found(" \n "), []);
+  assert.deepEqual(new Index().searchAll(searches), []);
+});
+
 const ids = (...required) => ({
   properties: Object.fromEntries(required.map((name) => [name, { type: "string" }])),
   required,

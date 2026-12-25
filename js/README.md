@@ -31,6 +31,17 @@ const tools = Object.fromEntries(
 );
 ```
 
+**Tell the model how to search.** With another description, the model writes a line for each tool that it needs, with other words for the same. In our tests, that [helps more](#tell-the-model-how-to-search) than anything else:
+
+```ts
+import { HOW_TO_SEARCH } from "toolcue";
+
+const searchTool = {
+  ...toolSearch({ search }),
+  description: `Finds more tools and loads them for your next step. ${HOW_TO_SEARCH}`,
+};
+```
+
 To make it [learn from use](#it-learns-from-use), make your own `search` and tell it after a run which search led to which tool:
 
 ```ts
@@ -82,7 +93,7 @@ With GPT-5.4 or newer, try `search: "auto"` first: OpenAI then searches itself, 
 pi install npm:toolcue
 ```
 
-`toolcue` then takes the place of the `tool_search` of [Pi](https://pi.dev). It needs no setting of its own, no model and no key, and it finds tools described in Chinese or Arabic too.
+`toolcue` then takes the place of the `tool_search` of [Pi](https://pi.dev). It needs no setting of its own, no model and no key, and it finds tools described in Chinese or Arabic too. It also tells the model [how to search](#tell-the-model-how-to-search).
 
 Pi turns `tool_search` on for the MCP servers that have `"exposure": "deferred"` in `~/.pi/agent/mcp.json`:
 
@@ -99,14 +110,14 @@ To have it for all servers, also with [`pi-mcp-adapter`](https://www.npmjs.com/p
 }
 ```
 
-**Why another search?** What a search loads stays in the context until the end of the session. By default, Pi loads 8 tools and prefers those that contain most of the words, which are often the ones with the longest definitions. `toolcue` loads 5, and up to 3 more that give what these need: `send_message` brings `list_channels`, "gives channel_id". Measured with requests for the tools of real MCP servers, without filler words:
+**Why another search?** What a search loads stays in the context until the end of the session. By default, Pi loads 8 tools and prefers those that contain most of the words, which are often the ones with the longest definitions. `toolcue` loads 5, and up to 3 more that give what these need: `send_message` brings `list_channels`, "gives channel_id". Measured with requests for the tools of real MCP servers, and with [the searches of a model](#tell-the-model-how-to-search) for them:
 
 | | Every needed tool found, 1,000 tools | Tokens per search | Every needed tool found, 525 tools | Tokens per search |
 |---|---:|---:|---:|---:|
-| Pi's own search | 51.5% | 2,158 | 20.2% | 2,495 |
-| `toolcue` | **61.0%** | **744** | 20.2% | **1,109** |
+| Pi's own search | 83.5% | 1,247 | 44.7% | 2,385 |
+| `toolcue` | 82.5% | **715** | **51.1%** | **1,049** |
 
-The second set has only 94 requests, and a request needs several tools: there the two are level.
+The second set has only 94 requests, most of them for several tools.
 
 The search inside code mode scripts, `api({ query })`, stays Pi's own. To search by meaning instead of words, look for an extension with an embedding model.
 
@@ -119,7 +130,7 @@ Claude loads a tool with `defer_loading` when a search answers with a [reference
 ```ts
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
-import { Index } from "toolcue";
+import { HOW_TO_SEARCH, Index } from "toolcue";
 import { z } from "zod";
 
 const index = new Index();
@@ -127,10 +138,10 @@ index.add(tools);
 
 const searchTools = betaZodTool({
   name: "search_tools",
-  description: "Finds tools for a task and loads them.",
-  inputSchema: z.object({ task: z.string().describe("The task in a few words.") }),
-  run: ({ task }) => {
-    const hits = index.search(task);
+  description: "Finds tools and loads them.",
+  inputSchema: z.object({ query: z.string().describe(HOW_TO_SEARCH) }),
+  run: ({ query }) => {
+    const hits = index.searchAll(query);
     if (hits.length === 0) return "No tool found. Try other words.";
     const found = [...hits, ...index.suppliers(hits)];
     return found.map(({ name }) => ({ type: "tool_reference", tool_name: name }));
@@ -145,7 +156,7 @@ const message = await new Anthropic().beta.messages.toolRunner({
 });
 ```
 
-`suppliers` adds [what the found tools need](#tools-that-other-tools-need). To make the index [learn from use](#it-learns-from-use), keep the runner and read its messages at the end:
+[`HOW_TO_SEARCH`](#tell-the-model-how-to-search) tells Claude how to search, and `suppliers` adds [what the found tools need](#tools-that-other-tools-need). To make the index [learn from use](#it-learns-from-use), keep the runner and read its messages at the end:
 
 ```ts
 const runner = new Anthropic().beta.messages.toolRunner({ ... });
@@ -163,15 +174,16 @@ Requests for which every needed tool is in the first 5 results, in %:
 
 | Own search → `toolcue` | AI SDK | Strands Agents | Pi |
 |---|---:|---:|---:|
-| English sentences, mean of six datasets | 14.3 → **37.3** | 35.5 → **38.2** | 19.8 → **37.8** |
-| The same without filler words | 27.7 → **37.2** | 35.4 → **37.9** | 26.8 → **37.5** |
-| Chinese, ACEBench | 1.0 → **90.8** | 1.8 → **96.8** | 91.8 → **96.2** |
+| [A model's searches](#tell-the-model-how-to-search), 1,000 tools | 70.0 → **82.5** | **84.0** → 82.0 | 82.0 → 82.0 |
+| A model's searches, tasks for several tools | 31.9 → **48.9** | 40.4 → **48.9** | 44.7 → **48.9** |
+| A user's sentences in English, mean of six datasets | 14.3 → **37.3** | 35.5 → **38.4** | 19.8 → **37.9** |
+| Chinese, ACEBench | 1.0 → **90.6** | 1.8 → **96.8** | 91.8 → **96.2** |
 | Chinese, ITC | 0.9 → **71.1** | 0.9 → **74.4** | 71.6 → **73.9** |
 | Arabic \* | 51.0 → **65.3** | 49.0 → **83.7** | 51.0 → **83.7** |
 
 \* 49 new requests, but the Arabic rules of `toolcue` were written with other requests for the same 36 tools, which flatters it.
 
-In English, the search of Strands Agents is close behind. The AI SDK does not pass the parameters of the tools on, which is why `toolcue` finds less there.
+In English, the search of Strands Agents is as good where one tool is enough. The AI SDK does not pass the parameters of the tools on, which is why `toolcue` finds less there.
 
 [How this was measured](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/BENCHMARK.md#typescript-frameworks), and where another search is the better choice.
 
@@ -204,6 +216,7 @@ index.add(await client.listTools(), "github");
 |---|---|
 | `add(tools, server = "")` | Adds tools, or replaces those with the same server and name |
 | `search(request, limit = 5, allowed?)` | The best tools first. `allowed(hit)` can leave tools out before the limit applies |
+| `searchAll(searches, limit = 5, allowed?)` | The same for several searches at once: a list, or a text with one in each line ([below](#tell-the-model-how-to-search)) |
 | `learn(request, name, server = "")` | Tells the index which tool answered a request ([below](#it-learns-from-use)) |
 | `suppliers(tools, limit = 3, allowed?)` | The tools that give what these tools need ([below](#tools-that-other-tools-need)) |
 | `explain(request, name, server = "")` | Which words matched, in which part of the tool, and what each added |
@@ -212,6 +225,29 @@ index.add(await client.listTools(), "github");
 Results never depend on the order in which tools were added.
 
 The package is an ES module for Node 20 or newer, Bun, Deno, browsers and edge runtimes. It gives the same ranking as the Rust crate and the Python package of the same name, and a shared test checks that. How it ranks, and when an embedding model is the better choice, is described in the [main repository](https://github.com/AbderrhmanAbdellatif/toolcue).
+
+### Tell the model how to search
+
+`toolcue` knows words, and a model knows what they mean: that "book a table" is a calendar event, or what a question in Arabic is about. `HOW_TO_SEARCH` is a text for the parameter of your search tool. The model then writes a line for each tool that the task needs, with other words for the same, and `searchAll` takes the lines as they are:
+
+```ts
+import { HOW_TO_SEARCH } from "toolcue";
+
+const searchTool = {
+  name: "search_tools",
+  description: "Finds tools and loads them.",
+  input_schema: {
+    type: "object",
+    properties: { query: { type: "string", description: HOW_TO_SEARCH } },
+    required: ["query"],
+  },
+};
+
+// What a model can write when a user asks: "هل ستمطر غدا؟ أخبر الفريق"
+index.searchAll("weather forecast, rain, temperature\nsend message, write to team, notify");
+```
+
+With searches that Claude Opus 5.6 wrote this way, the requests that get every needed tool among the first 5 of 1,000 MCP tools go from 60% to 82%. For requests in another script than the tools, such as Hindi or Arabic for tools described in English, it is 65% instead of 19% ([more](https://github.com/AbderrhmanAbdellatif/toolcue#tell-the-model-how-to-search)). The text asks for English words. If your tools are described in another language, write one that names it.
 
 ### It learns from use
 

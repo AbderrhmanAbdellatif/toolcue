@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { Index } from "toolcue";
+import { HOW_TO_SEARCH, Index } from "toolcue";
 
 const file = new URL("../../tests/same.json", import.meta.url);
-const { servers, searches, lessons, learned, supply, suppliers } = JSON.parse(
-  readFileSync(file, "utf8"),
-);
+const same = JSON.parse(readFileSync(file, "utf8"));
+const { servers, searches, lessons, learned, several, supply, suppliers } = same;
 
 function indexOf(servers) {
   const index = new Index();
@@ -14,13 +13,13 @@ function indexOf(servers) {
   return index;
 }
 
-function compare(index, searches) {
-  for (const { request, hits } of searches) {
-    const found = index.search(request, 8);
+function compare(index, cases) {
+  for (const { request = "", searches, hits } of cases) {
+    const found = searches ? index.searchAll(searches, 8) : index.search(request, 8);
     assert.deepEqual(
       found.map(({ server, name, exact }) => [server, name, exact]),
       hits.map(([server, name, , exact]) => [server, name, exact]),
-      request,
+      `${request}${searches ?? ""}`,
     );
     found.forEach(({ name, score }, at) => {
       const difference = Math.abs(score - hits[at][2]);
@@ -39,6 +38,12 @@ test("the results after learning are those of the Rust library", () => {
   for (const [request, server, name] of lessons) index.learn(request, name, server);
   assert.ok(learned.length > 40);
   compare(index, learned);
+  assert.ok(several.length > 15);
+  compare(index, several);
+});
+
+test("the text for the model is that of the Rust library", () => {
+  assert.equal(HOW_TO_SEARCH, same.how_to_search);
 });
 
 test("the suppliers are those of the Rust library", () => {

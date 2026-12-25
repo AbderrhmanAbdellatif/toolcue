@@ -9,7 +9,9 @@ Tool search for AI agents. Give it hundreds of MCP or function tools and a short
 
 An agent with many MCP servers cannot send every tool definition to the model on every turn. The usual answer is to send one search tool and load the rest on demand. `toolcue` is the search behind that tool:
 
-- **Fast and small.** About 25 microseconds for a few keywords among 1,000 tools, 80 for a full question. It adds about 230 KB to a size-optimized program, with no model, no network and no `unsafe`. `serde_json` is the only dependency, and it is optional.
+- **Lets the model do the understanding.** Told [how to search](#tell-the-model-how-to-search), a model writes a line for each tool that it needs, and `toolcue` takes them all at once. Among 1,000 MCP tools, that lifts the requests that get every needed tool from 60% to 82%. For requests in another script than the tools, such as Hindi or Arabic for tools described in English, it is 65% instead of 19%.
+- **Needs no embedding model for that.** A benchmark has recorded an agent that searched its tools with one. In 59% of the tasks, the first search brought a tool that was needed. The same searches do so in 71% with `toolcue` ([how it was measured](docs/BENCHMARK.md#searches-that-a-model-wrote)).
+- **Fast and small.** About 25 microseconds for a few keywords among 1,000 tools, 80 for a full question. It adds about 240 KB to a size-optimized program, with no model, no network and no `unsafe`. `serde_json` is the only dependency, and it is optional.
 - **Made for tool names.** `mcp__github__createPullRequest` is found by "pull request", by `create_pull_request` and by its full name.
 - **Covers a request with several steps.** Near-copies of a tool already found are held back, so "check the weather and email it" gets a tool for each part.
 - **Knows what the found tools need.** `send_message` needs a `channel_id`. `list_channels` gives it but shares no word with the request, and `toolcue` adds it on demand, from names and schemas alone ([how well](#tools-that-other-tools-need)).
@@ -54,9 +56,62 @@ assert_eq!(hits[0].server, "github");
 
 `add_json` reads an MCP `tools/list` result and the tool formats of the OpenAI, Anthropic and Gemini APIs. Without the feature, build tools with `Tool::new("name").description("...")`.
 
+## Tell the model how to search
+
+`toolcue` knows words, and a model knows what they mean: that "book a table" is a calendar event, or what a question in Arabic is about. So let the model do this part. `HOW_TO_SEARCH` is a text for the parameter of your search tool. The model then writes a line for each tool that the task needs, with other words for the same, and `search_all` takes the lines as they are:
+
+```rust
+use serde_json::json;
+use toolcue::{Index, Tool, HOW_TO_SEARCH};
+
+let search_tools = json!({
+    "name": "search_tools",
+    "description": "Finds tools and loads them.",
+    "input_schema": {
+        "type": "object",
+        "properties": { "query": { "type": "string", "description": HOW_TO_SEARCH } },
+        "required": ["query"]
+    }
+});
+
+let mut index = Index::new();
+index.add(Tool::new("get_forecast").description("Weather of the next days."));
+index.add(Tool::new("send_message").description("Write to a person."));
+
+// What a model can write when a user asks: "هل ستمطر غدا؟ أخبر الفريق"
+let query = "weather forecast, rain, temperature\nsend message, write to team, notify";
+let hits = index.search_all(&[query], 5);
+assert_eq!(hits.len(), 2);
+```
+
+Requests for which every needed tool is in the first 5 results, in %:
+
+| | The request itself | What a model searched for | The same, best of 12 other projects |
+|---|---:|---:|---:|
+| OTS-MCP-1k, 1,000 tools | 59.5 | **82.0** | 84.0 |
+| LiveMCPBench, tasks for several tools | 18.1 | **48.9** | 44.7 |
+| ITC, where request and tool are in different scripts | 19.0 | **65.3** | 63.6 |
+
+So the words of the model matter more than the search that reads them, and any word search gains. What `toolcue` adds are the cases where words are not enough: several tools in one search, full names, other languages, [ids that nobody said](#tools-that-other-tools-need), and requests that a model passes on as they are.
+
+The searches are from one model, Claude Opus 5.6, written during the work on this library and not by an independent party. Other models may do worse. [`agent.py`](benchmark/agent.py) measures yours, also a local one. [BENCHMARK.md](docs/BENCHMARK.md#searches-that-a-model-wrote) has all methods and what these numbers do not say.
+
+| In | Tell the model with |
+|---|---|
+| Rust, Python | `HOW_TO_SEARCH` as the description of the parameter, and `search_all` |
+| JavaScript | the same, and `searchAll` |
+| AI SDK | `{ ...toolSearch({ search }), description: HOW_TO_SEARCH }` ([example](#ai-sdk)) |
+| LangChain | `ToolSearchMiddleware(..., search_tool_description=...)` ([example](#langchain)) |
+| Pydantic AI | `ToolSearch(..., parameter_description=HOW_TO_SEARCH)` |
+| LiveKit Agents | `ToolSearchToolset(..., query_description=HOW_TO_SEARCH)` |
+| FastMCP, Pi, the [MCP gateway](examples/mcp-gateway) | nothing, they do it themselves |
+| Strands Agents | not possible yet, its text is fixed. But each line counts as a search |
+
+The text asks for English words. If your tools are described in another language, write one that names it.
+
 ## How well it works
 
-Requests for which **every** needed tool is in the first 5 results, in %:
+The tables from here on use the requests as the users wrote them. Requests for which **every** needed tool is in the first 5 results, in %:
 
 | Dataset | Tools | zeroclaw | rig | Codex | toolcue |
 |---|---:|---:|---:|---:|---:|
@@ -74,12 +129,13 @@ Requests for which **every** needed tool is in the first 5 results, in %:
 
 \* New requests, but the tools were also in the data used for tuning, which flatters `toolcue`.
 
-These requests are whole sentences. zeroclaw and rig ask the model for a few keywords instead, and those suit them better. The same without filler words such as "the", "I" or "please":
+These requests are whole sentences. In all of these agents a model writes the search instead, and that suits zeroclaw and rig much better. The same measure with [searches that a model wrote](#tell-the-model-how-to-search), where the others got each line as a search of its own:
 
 | | zeroclaw | rig | Codex | toolcue |
 |---|---:|---:|---:|---:|
-| Mean of the six sets without a star | 22.9 | 26.6 | 35.4 | **37.6** |
-| Mean of all nine | 26.2 | 29.6 | 39.4 | **46.8** |
+| OTS-MCP-1k | 60.5 | 77.5 | 81.5 | **82.0** |
+| LiveMCPBench | 27.7 | 36.2 | 39.4 | **48.9** |
+| ITC, request and tool in different scripts | 39.7 | 41.3 | 60.3 | **65.3** |
 
 And when the agent already knows the name, share of the 525 LiveMCPBench tools that come first:
 
@@ -106,7 +162,7 @@ The same measure, with both the requests and the descriptions in Chinese or Arab
 
 The searches of seven frameworks and of Pi are [further down](#compared).
 
-The requests were written by models that knew the tools, so real ones will do worse everywhere. A request in one language does not find tools described in another, until the index has [learned](#it-learns-from-use) from one like it.
+The requests were written by models that knew the tools, so real ones will do worse everywhere. A request in one language does not find tools described in another, unless [a model writes the search](#tell-the-model-how-to-search) or the index has [learned](#it-learns-from-use) from one like it.
 
 ## Tools that other tools need
 
@@ -238,7 +294,7 @@ What it learned lives in memory. To keep it, save the pairs, and learn them agai
 
 ## When to use something else
 
-`toolcue` matches words. When a person's own sentence is the query and it shares no words with the right tool or an earlier request, an embedding model finds more: on OTS-MCP-1k, a 0.6B embedder reaches 83.6 nDCG@10 and `toolcue` 63.1. If you already run one, use it. `toolcue` fits when the model writes the query, when names matter, or when a search must cost nothing.
+`toolcue` matches words. When a person's own sentence is the query and it shares no words with the right tool or an earlier request, an embedding model finds more: on OTS-MCP-1k, a 0.6B embedder reaches 83.6 nDCG@10 and `toolcue` 63.1. When a model writes the query, `toolcue` reaches 84.4. So it fits in an agent, where names matter, or where a search must cost nothing. If you already run an embedding model, give it such queries too.
 
 With only a handful of tools, send them all.
 
@@ -259,6 +315,17 @@ const result = await generateText({
 ```
 
 This takes the place of the SDK's own keyword search. It covers the tools with `deferLoading: true`, by their names and descriptions. The `search` option needs version 7.0.127 of `ai`.
+
+To [tell the model how to search](#tell-the-model-how-to-search), give the tool another description:
+
+```ts
+import { HOW_TO_SEARCH } from "toolcue";
+
+const searchTool = {
+  ...toolSearch({ search }),
+  description: `Finds more tools and loads them for your next step. ${HOW_TO_SEARCH}`,
+};
+```
 
 ### Strands Agents
 
@@ -285,7 +352,7 @@ from toolcue.pydantic_ai import search
 agent = Agent("mistral:mistral-large-latest", toolsets=[...], capabilities=[ToolSearch(strategy=search, tools="all")])
 ```
 
-Pydantic AI then uses this search with every model. `search_with_suppliers` also brings [what the found tools need](#tools-that-other-tools-need). `tools="all"` needs version 2.70; before that, mark the tools with `defer_loading=True`. A second search brings tools that the first one did not.
+Pydantic AI then uses this search with every model. Add `parameter_description=HOW_TO_SEARCH` to `ToolSearch`, from `toolcue`, to [tell the model how to search](#tell-the-model-how-to-search). `search_with_suppliers` also brings [what the found tools need](#tools-that-other-tools-need). `tools="all"` needs version 2.70; before that, mark the tools with `defer_loading=True`. A second search brings tools that the first one did not.
 
 With an OpenAI model, try the default first: OpenAI then searches itself, and on English sentences it [finds more](docs/BENCHMARK.md#against-models). Where a provider has no tool search, the default counts equal words.
 
@@ -298,33 +365,41 @@ from toolcue.fastmcp import ToolcueSearchTransform
 mcp = FastMCP("Server", transforms=[ToolcueSearchTransform()])
 ```
 
-It takes the arguments of `BM25SearchTransform` and shows clients the same two tools. With `suppliers=3` it also shows [what the found tools need](#tools-that-other-tools-need).
+It takes the arguments of `BM25SearchTransform` and shows clients the same two tools, but tells the model [how to search](#tell-the-model-how-to-search). `how_to_search` takes a text of your own, for tools that are not described in English. With `suppliers=3` it also shows [what the found tools need](#tools-that-other-tools-need).
 
 ### LangChain
 
 ```python
 from langchain.agents import create_agent
 from langchain.agents.middleware import ToolSearchMiddleware
+from toolcue import HOW_TO_SEARCH
 from toolcue.langchain import ToolcueToolRetriever
 
-search = ToolSearchMiddleware(retriever=ToolcueToolRetriever(), searchable_tools=tools)
+search = ToolSearchMiddleware(
+    retriever=ToolcueToolRetriever(),
+    searchable_tools=tools,
+    search_tool_description=f"Finds more tools and loads them for your next turn. {HOW_TO_SEARCH}",
+)
 agent = create_agent("openai:gpt-5.5", tools, middleware=[search])
 ```
 
-It takes the place of `BM25ToolRetriever` and also loads 5 tools per search, unless you pass another `k`. `suppliers=3` adds [what the found tools need](#tools-that-other-tools-need). It needs LangChain 1.6, which still marks this middleware as beta.
+It takes the place of `BM25ToolRetriever` and also loads 5 tools per search, unless you pass another `k`. The description [tells the model how to search](#tell-the-model-how-to-search). `suppliers=3` adds [what the found tools need](#tools-that-other-tools-need). It needs LangChain 1.6, which still marks this middleware as beta.
 
 ### LiveKit Agents
 
 ```python
 from livekit.agents import Agent
 from livekit.agents.beta.toolsets import ToolSearchToolset
+from toolcue import HOW_TO_SEARCH
 from toolcue.livekit import ToolcueSearchStrategy
 
-search = ToolSearchToolset(id="search", tools=[...], search_strategy=ToolcueSearchStrategy())
+search = ToolSearchToolset(
+    id="search", tools=[...], search_strategy=ToolcueSearchStrategy(), query_description=HOW_TO_SEARCH
+)
 agent = Agent(instructions="You are a voice assistant.", tools=[search])
 ```
 
-It takes the place of `BM25SearchStrategy`, also in `ToolProxyToolset`. In LiveKit a new search unloads the tools of the last one. `suppliers=3` adds [what the found tools need](#tools-that-other-tools-need), so that both are there together. It needs version 1.5.3 of `livekit-agents`, which still marks these toolsets as beta.
+It takes the place of `BM25SearchStrategy`, also in `ToolProxyToolset`. `query_description` [tells the model how to search](#tell-the-model-how-to-search). In LiveKit a new search unloads the tools of the last one. `suppliers=3` adds [what the found tools need](#tools-that-other-tools-need), so that both are there together. It needs version 1.5.3 of `livekit-agents`, which still marks these toolsets as beta.
 
 ### Pi
 
@@ -332,9 +407,9 @@ It takes the place of `BM25SearchStrategy`, also in `ToolProxyToolset`. In LiveK
 pi install npm:toolcue
 ```
 
-`toolcue` then takes the place of the `tool_search` of [Pi](https://pi.dev). This tool is on for MCP servers with `"exposure": "deferred"` in `mcp.json`. `"defaultTools": ["+tool_search"]` in `settings.json` turns it on for all of them, also with `pi-mcp-adapter`. The search inside code mode scripts stays Pi's own.
+`toolcue` then takes the place of the `tool_search` of [Pi](https://pi.dev), and tells the model [how to search](#tell-the-model-how-to-search). This tool is on for MCP servers with `"exposure": "deferred"` in `mcp.json`. `"defaultTools": ["+tool_search"]` in `settings.json` turns it on for all of them, also with `pi-mcp-adapter`. The search inside code mode scripts stays Pi's own.
 
-By default, Pi loads 8 tools per search and prefers those that contain most of the words, which are often the ones with the longest definitions. `toolcue` loads 5, and up to 3 that [these need](#tools-that-other-tools-need). For requests without filler words and the 1,000 tools of OTS-MCP-1k, it finds everything needed in 61.0% instead of 51.5% of the cases, and adds 744 instead of 2,158 tokens to the context. On LiveMCPBench both find 20.2%, with 1,109 and 2,495 tokens ([more](docs/BENCHMARK.md#what-pi-loads)).
+By default, Pi loads 8 tools per search and prefers those that contain most of the words, which are often the ones with the longest definitions. `toolcue` loads 5, and up to 3 that [these need](#tools-that-other-tools-need). With [a model's searches](#tell-the-model-how-to-search) among the 1,000 tools of OTS-MCP-1k, both find everything needed for about 83% of the requests, but `toolcue` adds 715 instead of 1,247 tokens to the context. On LiveMCPBench it finds 51% instead of 45%, with 1,049 instead of 2,385 tokens ([more](docs/BENCHMARK.md#what-pi-loads)).
 
 At the start, Pi warns that its own search was not loaded. `"extensions": ["-builtin:tool-search"]` in `settings.json` ends that. It needs Pi 1.2.
 
@@ -342,24 +417,24 @@ At the start, Pi warns that its own search was not loaded. `"extensions": ["-bui
 
 The search that each of them brings along → `toolcue` in its place. Every needed tool in the first 5, in %:
 
-| | English sentences | Without filler words | Chinese, ACEBench | Chinese, ITC | Arabic \* |
-|---|---:|---:|---:|---:|---:|
-| AI SDK | 14.3 → **37.3** | 27.7 → **37.2** | 1.0 → **90.8** | 0.9 → **71.1** | 51.0 → **65.3** |
-| FastMCP | 29.9 → **38.2** | 33.6 → **37.9** | 1.8 → **96.8** | 1.4 → **74.4** | 53.1 → **83.7** |
-| LangChain | 28.1 → **38.2** | 33.5 → **37.9** | 4.2 → **96.8** | 12.3 → **74.4** | 0.0 → **83.7** |
-| LiveKit Agents | 27.9 → **38.4** | 33.1 → **37.9** | 2.0 → **92.6** | 1.4 → **74.4** | 51.0 → **83.7** |
-| Pi | 19.8 → **37.8** | 26.8 → **37.5** | 91.8 → **96.2** | 71.6 → **73.9** | 51.0 → **83.7** |
-| Pydantic AI, `keywords` | 11.5 → **38.2** | 23.3 → **37.9** | 2.8 → **96.8** | 9.0 → **74.4** | 51.0 → **83.7** |
-| Strands Agents | 35.5 → **38.2** | 35.4 → **37.9** | 1.8 → **96.8** | 0.9 → **74.4** | 49.0 → **83.7** |
-| Mastra, no place for another | 31.0 | 34.6 | 0.6 | 0.0 | 46.9 |
+| | A model's searches, 1,000 tools | A model's searches, tasks for several tools | A user's sentences | Chinese, ACEBench | Chinese, ITC | Arabic \* |
+|---|---:|---:|---:|---:|---:|---:|
+| AI SDK | 70.0 → **82.5** | 31.9 → **48.9** | 14.3 → **37.3** | 1.0 → **90.6** | 0.9 → **71.1** | 51.0 → **65.3** |
+| FastMCP | 81.0 → **82.0** | 39.4 → **48.9** | 29.9 → **38.4** | 1.8 → **96.8** | 1.4 → **74.4** | 53.1 → **83.7** |
+| LangChain | 80.5 → **82.0** | 40.4 → **48.9** | 28.1 → **38.4** | 4.2 → **96.8** | 12.3 → **74.4** | 0.0 → **83.7** |
+| LiveKit Agents | **82.5** → 82.0 | 37.2 → **47.9** | 27.9 → **38.4** | 2.0 → **92.4** | 1.4 → **74.4** | 51.0 → **83.7** |
+| Pi | 82.0 → 82.0 | 44.7 → **48.9** | 19.8 → **37.9** | 91.8 → **96.2** | 71.6 → **73.9** | 51.0 → **83.7** |
+| Pydantic AI, `keywords` | 68.5 → **82.0** | 25.5 → **48.9** | 11.5 → **38.4** | 2.8 → **96.8** | 9.0 → **74.4** | 51.0 → **83.7** |
+| Strands Agents | **84.0** → 82.0 | 40.4 → **48.9** | 35.5 → **38.4** | 1.8 → **96.8** | 0.9 → **74.4** | 49.0 → **83.7** |
+| Mastra, no place for another | 83.5 | 37.2 | 31.0 | 0.6 | 0.0 | 46.9 |
 
 \* See [Other languages](#other-languages): this number flatters `toolcue`.
 
-The English columns are means of six datasets, and there the search of Strands Agents is close behind. The AI SDK does not pass the parameters of the tools on, which is why `toolcue` finds less there.
+The first two columns are from [Tell the model how to search](#tell-the-model-how-to-search), and the third is the mean of six datasets. When a model writes the search and one or two tools are enough, half of these searches are level with `toolcue`. The AI SDK does not pass the parameters of the tools on, which is why `toolcue` finds less there.
 
 ## Use it with a model API
 
-**Anthropic.** Declare the tools with `defer_loading: true`, give the model your own search tool, and answer it with references ([documentation](https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool)):
+**Anthropic.** Declare the tools with `defer_loading: true`, give the model your own search tool, [with a text that says how to search](#tell-the-model-how-to-search), and answer it with references ([documentation](https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool)):
 
 ```rust
 use serde_json::json;
@@ -367,7 +442,7 @@ use toolcue::{Index, Tool};
 
 let index: Index = [Tool::new("create_event").description("Add an event.")].into_iter().collect();
 let found: Vec<_> = index
-    .search("add an event", 5)
+    .search_all(&["create calendar event, schedule meeting"], 5)
     .iter()
     .map(|hit| json!({ "type": "tool_reference", "tool_name": hit.name }))
     .collect();

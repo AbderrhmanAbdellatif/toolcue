@@ -59,16 +59,12 @@ async fn official_servers_behind_two_tools() {
     };
     let client = start().await;
 
-    let mut tools: Vec<String> = client
-        .0
-        .list_all_tools()
-        .await
-        .unwrap()
-        .iter()
-        .map(|t| t.name.to_string())
-        .collect();
-    tools.sort();
-    assert_eq!(tools, ["call_tool", "search_tools"]);
+    let mut tools = client.0.list_all_tools().await.unwrap();
+    tools.sort_by(|a, b| a.name.cmp(&b.name));
+    let names: Vec<&str> = tools.iter().map(|t| t.name.as_ref()).collect();
+    assert_eq!(names, ["call_tool", "search_tools"]);
+    let query = &tools[1].input_schema["properties"]["query"];
+    assert_eq!(query["description"], toolcue::HOW_TO_SEARCH);
 
     let first = |found: Vec<(String, String)>| found.into_iter().next().unwrap();
     let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
@@ -84,6 +80,11 @@ async fn official_servers_behind_two_tools() {
         first(client.search("echo").await),
         pair("everything", "echo")
     );
+    let two = client
+        .search("create directory, make folder\nread graph, knowledge graph")
+        .await;
+    assert!(two.contains(&pair("files", "create_directory")), "{two:?}");
+    assert!(two.contains(&pair("memory", "read_graph")), "{two:?}");
     assert!(client.search("quantum chromodynamics").await.is_empty());
 
     let read = json!({ "server": "files", "name": "read_text_file",

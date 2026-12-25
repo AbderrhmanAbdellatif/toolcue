@@ -1,9 +1,11 @@
 import { content, Lessons, onTop } from "./lessons.js";
+import { joined, linesOf, shares } from "./several.js";
 import { suppliersOf, Supply, type Supplier } from "./supply.js";
 import { compact, isStopWord, root, split, stem, type Word } from "./text.js";
 import { read, type Tool } from "./tool.js";
 
 export { lessons } from "./chat.js";
+export { HOW_TO_SEARCH } from "./several.js";
 export type { Supplier } from "./supply.js";
 
 /**
@@ -216,6 +218,32 @@ export class Index {
       if (!allowed || allowed(hit)) best.add(slot, hit);
     }
     return this.#cover(best, gains, limit);
+  }
+
+  /**
+   * The best tools for several searches at once, at most `limit` of them.
+   *
+   * For tasks that need more than one tool: each search says what one of them does. The lines
+   * of a search count as searches of their own, so the text that a model wrote as told in
+   * `HOW_TO_SEARCH` can be passed as it is.
+   *
+   * It counts how well a tool fits all of them together, and the one that it fits best. So a
+   * step that takes few words still brings its tool, and searches that are only other words for
+   * the same tool do no harm. Scores are shares of the best score, between 0 and 1. `allowed`
+   * works as in `search`.
+   */
+  searchAll(
+    searches: string | readonly string[],
+    limit = 5,
+    allowed?: (hit: Hit) => boolean,
+  ): Hit[] {
+    if (!(limit > 0)) return [];
+    const lines = linesOf(searches);
+    const text = lines.join("\n");
+    if (lines.length < 2) return shares(this.search(text, limit, allowed));
+    const sharesOf = (search: string) =>
+      shares(this.search(search, limit + EXTRA_CANDIDATES, allowed));
+    return joined(lines.flatMap(sharesOf), sharesOf(text)).sort(bestFirst).slice(0, limit);
   }
 
   /**

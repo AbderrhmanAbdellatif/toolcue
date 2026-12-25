@@ -6,6 +6,7 @@
 //     npm install --no-save ai@7.1.20 @mastra/core@1.91.0 @strands-agents/sdk@1.30.0 zod@4 \
 //       @earendil-works/pi-coding-agent@1.11.0 ../js
 //     node frameworks.mjs [DATA_DIR]        (default: data, about an hour)
+//     node frameworks.mjs DATA_DIR agent    (only the searches that a model wrote, a few minutes)
 //
 // All four run their own code: `toolSearch()` in a `generateText` call whose model only
 // repeats the requests, `ToolSearchProcessor`, `KeywordToolSearchStrategy`, and the extension
@@ -43,6 +44,7 @@ const SENTENCES = [
   "metatool_multi",
 ];
 const LANGUAGES = ["acebench_zh", "itc_zh", "arabic_test"];
+const WRITTEN = ["ots_mcp_1k_searches", "livemcpbench_searches", "itc_all_searches"];
 /** Two of the datasets have tools called "search". */
 const SEARCH = "find_tools_for_the_benchmark";
 const AT_ONCE = 100;
@@ -64,8 +66,10 @@ function load(name) {
       own: clean(name) || "tool",
       server: server && clean(server),
     })),
-    requests: queries.map(({ q, gold }) => ({
+    requests: queries.map(({ q, gold, first, request }) => ({
       text: q,
+      first,
+      original: request,
       needed: gold.map((same) => new Set(same.map((at) => names[at]))),
     })),
   };
@@ -194,14 +198,52 @@ function complete(found, needed, places = 5) {
 
 const mean = (values) => values.reduce((a, b) => a + b, 0) / values.length;
 
+/** Takes each line as a search of its own, and first the best result of each. The others need this. */
+async function inTurns(method, tools, texts) {
+  const lines = texts.map((text) => text.split("\n").filter(Boolean));
+  const found = await method(tools, lines.flat());
+  return lines.map((own) => {
+    const lists = found.splice(0, own.length);
+    const ranks = [...Array(Math.max(0, ...lists.map((list) => list.length))).keys()];
+    return [...new Set(ranks.flatMap((at) => lists.map((list) => list[at])))].filter(Boolean);
+  });
+}
+
+const share = (found, requests) =>
+  100 * mean(found.map((names, at) => Number(complete(names, requests[at].needed))));
+
+/** The requests themselves, and the searches that a model wrote for them. */
+async function written() {
+  const rows = Object.keys(METHODS).map((name) => [name]);
+  for (const name of WRITTEN) {
+    const { tools, requests } = load(name);
+    for (const row of rows) {
+      const method = METHODS[row[0]];
+      const lines = requests.map(({ text }) => text);
+      const before = await method(
+        tools,
+        requests.map(({ original }) => original),
+      );
+      const after = row[0].includes("toolcue")
+        ? await method(tools, lines)
+        : await inTurns(method, tools, lines);
+      row.push([before, after].map((found) => share(found, requests).toFixed(1)).join(" → "));
+    }
+  }
+  console.log(
+    "\n### The request itself → what a model searched for: every needed tool in the first 5, % of requests\n",
+  );
+  console.log(`| Search | ${WRITTEN.join(" | ")} |\n|---|${"---:|".repeat(WRITTEN.length)}`);
+  for (const row of rows) console.log(`| ${row.join(" | ")} |`);
+}
+
 async function report(title, names, rewrite = (text) => text) {
   const rows = Object.keys(METHODS).map((method) => [method]);
   for (const name of names) {
     const { tools, requests } = load(name);
     const texts = requests.map(({ text }) => rewrite(text));
     for (const row of rows) {
-      const found = await METHODS[row[0]](tools, texts);
-      row.push(100 * mean(found.map((names, at) => Number(complete(names, requests[at].needed)))));
+      row.push(share(await METHODS[row[0]](tools, texts), requests));
     }
   }
   const heads = ["Search", ...names];
@@ -216,6 +258,32 @@ async function report(title, names, rewrite = (text) => text) {
   }
 }
 
+/** The searches of an agent that LiveMCPBench recorded: do they find a tool that the task needs? */
+async function recorded() {
+  const { tools, requests } = load("livemcp_agent");
+  const starts = requests.filter(({ first }) => first).length;
+  console.log("\n### A recorded agent: searches that found a tool which the task needs, %\n");
+  console.log(
+    `| Search | First search of ${starts} tasks, first place | First 3 | ` +
+      `All ${requests.length} searches, first place | First 3 |\n|---|---:|---:|---:|---:|`,
+  );
+  for (const [name, method] of Object.entries(METHODS)) {
+    const found = await method(
+      tools,
+      requests.map(({ text }) => text),
+    );
+    const hit = (firstOnly, places) => {
+      const some = requests.map((request, at) => [request, found[at]]);
+      const hits = some
+        .filter(([{ first }]) => first || !firstOnly)
+        .map(([{ needed }, names]) => names.slice(0, places).some((name) => needed[0].has(name)));
+      return (100 * mean(hits.map(Number))).toFixed(1);
+    };
+    const cells = [hit(true, 1), hit(true, 3), hit(false, 1), hit(false, 3)];
+    console.log(`| ${name} | ${cells.join(" | ")} |`);
+  }
+}
+
 /** What the searches for Pi add to the context when the model does not say how many tools it wants. */
 async function context() {
   const names = ["ots_mcp_1k", "livemcpbench"];
@@ -224,14 +292,15 @@ async function context() {
   );
   console.log(`| Search | ${names.map((name) => `${name} | Tokens`).join(" | ")} |`);
   console.log("|---|---:|---:|---:|---:|");
-  for (const [title, rewrite] of [
-    ["", (text) => text],
-    [", without filler words", withoutFillers],
+  for (const [title, rewrite, kind] of [
+    ["", (text) => text, ""],
+    [", without filler words", withoutFillers, ""],
+    [", a model's searches", (text) => text, "_searches"],
   ]) {
     for (const method of ["Pi, `tool_search`", "Pi with toolcue"]) {
       const cells = [method + title];
       for (const name of names) {
-        const { tools, requests } = load(name);
+        const { tools, requests } = load(name + kind);
         const tokens = new Map(
           tools.map(({ name, description, schema }) => [
             name,
@@ -289,8 +358,12 @@ function speed() {
   }
 }
 
-speed();
-await context();
-await report("Other languages", LANGUAGES);
-await report("Requests as they are", SENTENCES);
-await report("Requests without filler words", SENTENCES, withoutFillers);
+await recorded();
+await written();
+if (process.argv[3] !== "agent") {
+  speed();
+  await context();
+  await report("Other languages", LANGUAGES);
+  await report("Requests as they are", SENTENCES);
+  await report("Requests without filler words", SENTENCES, withoutFillers);
+}

@@ -17,6 +17,15 @@ that are accepted for it (more than one when tools are interchangeable).
 itc_all also has "past", the requests of its own training part in the same form,
 and "other_script" says for each request whether its needed tool is described in
 another script.
+
+livemcp_agent holds the tool searches of an agent that LiveMCPBench recorded, each
+with all the tools that its task needs as one entry of "gold". "shown" are the tools
+that the agent got, and "first" marks the first search of a task.
+
+The sets that end in _searches have, in "q", what a model wrote for the requests of
+another set, one search in each line, and the requests themselves in "request". They
+come from searches.json, or from the file that TOOLCUE_SEARCHES names. agent.py asks
+any model for such a file.
 """
 
 import ast
@@ -152,6 +161,27 @@ def livemcp(cache):
     yield {"name": "livemcpbench", "role": "test", "tools": tools, "queries": queries}
 
 
+def livemcp_agent(cache):
+    """An agent with Claude Sonnet 4 searched for "server: ..., tool: ..." and got three tools from an embedding model."""
+    bench = next(livemcp(cache))
+    needed = {r["q"].strip(): sorted({i for g in r["gold"] for i in g}) for r in bench["queries"]}
+    places = {(t["server"].replace("_", " "), t["name"]): i for i, t in enumerate(bench["tools"])}
+    queries = []
+    path = os.path.join(cache, "livemcp", "baseline", "output", "claude-sonnet-4-20250514_Qwen3-Embedding-0.6B.json")
+    for run in json.load(open(path, encoding="utf-8")):
+        calls, first = {}, True
+        for message in run["messages"] if run["Question"].strip() in needed else []:
+            calls.update({c["id"]: c["function"] for c in message.get("tool_calls") or []})
+            call = calls.get(message.get("tool_call_id"), {})
+            shown = re.findall(r"server_name: (.+?)\\n\s+tool_name: (.+?)\\n", message["content"] or "")
+            if call.get("name") == "route" and shown:
+                parts = re.findall(r"(?m)^(?:server|tool): *(.+)$", json.loads(call["arguments"])["query"])
+                queries.append({"q": ". ".join(parts), "gold": [needed[run["Question"].strip()]], "first": first,
+                                "shown": [places[server.replace("_", " "), name] for server, name in shown]})
+                first = False
+    yield {**bench, "name": "livemcp_agent", "queries": queries}
+
+
 def ots(cache):
     root = os.path.join(cache, "opentoolsearch", "benchmarks")
     b = json.load(open(os.path.join(root, "ots-mcp-1k", "bench.json"), encoding="utf-8"))
@@ -275,6 +305,16 @@ def itc_all(cache):
     yield {"name": "itc_all", "role": "test", "tools": tools, "past": parts["train"], "queries": parts["test"]}
 
 
+def searches(cache):
+    path = os.environ.get("TOOLCUE_SEARCHES", os.path.join(HERE, "searches.json"))
+    written = json.load(open(path, encoding="utf-8"))["searches"]
+    for convert in (ots, livemcp, itc_all):
+        data = next(convert(cache))
+        queries = [{**data["queries"][int(at)], "request": data["queries"][int(at)]["q"], "q": "\n".join(lines)}
+                   for at, lines in written.get(data["name"], {}).items()]
+        yield {"name": data["name"] + "_searches", "role": "test", "tools": data["tools"], "queries": queries}
+
+
 def arabic(cache):
     sample = json.load(open(os.path.join(HERE, "arabic.json"), encoding="utf-8"))
     for role in ("dev", "test"):
@@ -286,14 +326,15 @@ def main():
     cache = os.environ.get("TOOLCUE_CACHE", os.path.join(out, "sources"))
     fetch(cache)
     os.makedirs(out, exist_ok=True)
-    for convert in (bfcl, sealtools, metatool, livemcp, ots, toolret, acebench, itc, itc_all, arabic):
+    for convert in (bfcl, sealtools, metatool, livemcp, livemcp_agent, ots, toolret, acebench, itc, itc_all, searches,
+                    arabic):
         for data in convert(cache):
             with open(os.path.join(out, data["name"] + ".json"), "w", encoding="utf-8") as f:
                 json.dump(data, f, ensure_ascii=False)
             n = len(data["queries"])
             need = sum(len(q["gold"]) for q in data["queries"]) / n
             words = sum(len(q["q"].split()) for q in data["queries"]) / n
-            print(f'{data["name"]:18} {data["role"]:5} {len(data["tools"]):>6} tools {n:>5} requests '
+            print(f'{data["name"]:22} {data["role"]:5} {len(data["tools"]):>6} tools {n:>5} requests '
                   f'{need:4.1f} tools per request {words:5.0f} words')
 
 

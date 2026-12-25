@@ -2,9 +2,11 @@
 
     from pydantic_ai import Agent
     from pydantic_ai.capabilities import ToolSearch
+    from toolcue import HOW_TO_SEARCH
     from toolcue.pydantic_ai import search
 
-    agent = Agent(model, toolsets=[...], capabilities=[ToolSearch(strategy=search, tools="all")])
+    tools = ToolSearch(strategy=search, tools="all", parameter_description=HOW_TO_SEARCH)
+    agent = Agent(model, toolsets=[...], capabilities=[tools])
 """
 
 from collections.abc import Sequence
@@ -13,11 +15,12 @@ from typing import Any
 from pydantic_ai import RunContext
 from pydantic_ai.tools import ToolDefinition
 
-from ._rank import Learner, rank
+from ._rank import Learner
 
 __all__ = ["ToolcueSearch", "search", "search_with_suppliers"]
 
 BEST = 5
+DEPTH = 100
 
 
 class ToolcueSearch(Learner):
@@ -50,7 +53,8 @@ class ToolcueSearch(Learner):
             ]
         )
         known = ctx.discovered_tool_names
-        names = sorted(rank(index, queries), key=known.__contains__)
+        names = [hit.name for hit in index.search_all(queries, DEPTH)]
+        names.sort(key=known.__contains__)
         first = [name for name in names[:BEST] if name not in known]
         needed = [tool.name for tool in index.suppliers(first, len(tools)) if tool.name not in known]
         return list(dict.fromkeys([*first, *needed[: self._suppliers], *names]))

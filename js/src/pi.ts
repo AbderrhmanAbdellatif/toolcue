@@ -1,4 +1,5 @@
 import { indexOf } from "./kept.js";
+import { HOW_TO_SEARCH } from "./several.js";
 
 /** What is read of a tool in Pi. The tools of an MCP server have a namespace. */
 interface Tool {
@@ -28,14 +29,13 @@ const definition = {
   label: "tool_search",
   description:
     "Finds tools that are not loaded yet, such as the tools of MCP servers, and loads the best " +
-    "matches for your next call, with the tools that give the ids they need. Say in a few words " +
-    "what the tools should do, or give their names. One search can ask for the tools of several " +
-    "steps.",
+    "matches for your next call, with the tools that give the ids they need. One call can ask " +
+    "for the tools of several steps.",
   promptSnippet: "Find tools that are not loaded yet, and load them",
   parameters: {
     type: "object",
     properties: {
-      query: { type: "string", description: "What the tools should do, or their names." },
+      query: { type: "string", description: `${HOW_TO_SEARCH} Names of tools work too.` },
       limit: {
         type: "integer",
         minimum: 1,
@@ -94,7 +94,7 @@ const searchWith =
       .filter(({ parameters }) => canLoad(parameters));
     const index = indexOf(tools.map(definitionOf));
     const isNew = (tool: Name) => !active.includes(fullName(tool));
-    const hits = index.search(query, limit, isNew);
+    const hits = index.searchAll(query, limit, isNew);
     const suppliers = index.suppliers(hits, tools.length).filter(isNew).slice(0, SUPPLIERS);
     const loaded = [...hits, ...suppliers].map(fullName);
     if (loaded.length > 0) pi.setActiveTools([...active, ...loaded]);

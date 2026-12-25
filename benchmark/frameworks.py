@@ -3,6 +3,7 @@
     pip install "./python[pydantic-ai,fastmcp,langchain,livekit]"
     python3 benchmark/prepare.py
     python3 benchmark/frameworks.py [DATA_DIR]        (default: benchmark/data, about 25 minutes)
+    python3 benchmark/frameworks.py DATA_DIR agent    (only the searches that a model wrote, 2 minutes)
 
 Every framework runs its own code: `keywords_search`, the function behind
 `ToolSearch(strategy="keywords")`, the index of `BM25SearchTransform`,
@@ -17,6 +18,7 @@ import os
 import re
 import sys
 import warnings
+from itertools import zip_longest
 from types import SimpleNamespace
 
 from fastmcp.server.transforms.search import BM25SearchTransform
@@ -35,6 +37,7 @@ FILLERS = set(open(os.path.join(HERE, "fillers.txt"), encoding="utf-8").read().s
 SENTENCES = ["ots_mcp_1k", "livemcpbench", "toolret_toolbench", "toolret_apibank", "toolret_toolink",
              "toolret_gorilla", "bfcl_live", "seal_test", "metatool_multi"]
 LANGUAGES = ["acebench_zh", "itc_zh", "arabic_test"]
+WRITTEN = ["ots_mcp_1k_searches", "livemcpbench_searches", "itc_all_searches"]
 
 
 def load(folder, name):
@@ -89,12 +92,38 @@ def complete(found, needed):
 def table(title, columns, rows):
     print(f"\n### {title}\n\n| Search | {' | '.join(columns)} |\n|---|{'---:|' * len(columns)}")
     for name, values in rows.items():
-        print(f"| {name} | {' | '.join(f'{v:.1f}' for v in values)} |", flush=True)
+        cells = (value if isinstance(value, str) else f"{value:.1f}" for value in values)
+        print(f"| {name} | {' | '.join(cells)} |", flush=True)
 
 
 def percent(hits):
     hits = list(hits)
     return 100 * sum(hits) / len(hits)
+
+
+def in_turns(find):
+    """Takes each line as a search of its own, and first the best result of each. The others need this."""
+
+    def search(text):
+        found = zip_longest(*map(find, text.split("\n")))
+        return list(dict.fromkeys(name for names in found for name in names if name))
+
+    return search
+
+
+def written(folder):
+    """The requests themselves, and the searches that a model wrote for them."""
+    rows = {}
+    for dataset in WRITTEN:
+        tools, names, requests = load(folder, dataset)
+        queries = json.load(open(os.path.join(folder, dataset + ".json"), encoding="utf-8"))["queries"]
+        for name, find in methods(tools, names).items():
+            several = find if "toolcue" in name else in_turns(find)
+            before = percent(complete(find(q["request"]), needed) for q, (_, needed) in zip(queries, requests))
+            after = percent(complete(several(lines), needed) for lines, needed in requests)
+            rows.setdefault(name, []).append(f"{before:.1f} → {after:.1f}")
+    title = "The request itself → what a model searched for: every needed tool in the first 5, % of requests"
+    table(title, WRITTEN, rows)
 
 
 def sets(folder, title, datasets, rewrite=lambda text: text):
@@ -107,6 +136,20 @@ def sets(folder, title, datasets, rewrite=lambda text: text):
     for values in rows.values():
         values += [sum(values[:n]) / n for n in means.values()]
     table(f"{title}: every needed tool in the first 5, % of requests", [*datasets, *means], rows)
+
+
+def recorded(folder):
+    """The searches of an agent that LiveMCPBench recorded: do they find a tool that the task needs?"""
+    tools, names, requests = load(folder, "livemcp_agent")
+    first = [q["first"] for q in json.load(open(os.path.join(folder, "livemcp_agent.json"), encoding="utf-8"))["queries"]]
+    rows = {}
+    for name, find in methods(tools, names).items():
+        found = [[tool in needed for tool in find(text)] for text, [needed] in requests]
+        starts = [hits for hits, is_first in zip(found, first) if is_first]
+        rows[name] = [percent(any(hits[:places]) for hits in some) for some in (starts, found) for places in (1, 3)]
+    columns = [f"{which}, {place}" for which in (f"First search of {sum(first)} tasks", f"All {len(first)} searches")
+               for place in ("first place", "first 3")]
+    table("A recorded agent: searches that found a tool which the task needs, %", columns, rows)
 
 
 def words(name):
@@ -133,6 +176,10 @@ def main():
     logging.disable(logging.WARNING)
     warnings.filterwarnings("ignore")
     folder = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "data")
+    recorded(folder)
+    written(folder)
+    if sys.argv[2:] == ["agent"]:
+        return
     lookups(folder)
     sets(folder, "Other languages", LANGUAGES)
     sets(folder, "Requests as they are", SENTENCES)

@@ -2,9 +2,14 @@
 
     from langchain.agents import create_agent
     from langchain.agents.middleware import ToolSearchMiddleware
+    from toolcue import HOW_TO_SEARCH
     from toolcue.langchain import ToolcueToolRetriever
 
-    search = ToolSearchMiddleware(retriever=ToolcueToolRetriever(), searchable_tools=tools)
+    search = ToolSearchMiddleware(
+        retriever=ToolcueToolRetriever(),
+        searchable_tools=tools,
+        search_tool_description=f"Finds more tools and loads them for your next turn. {HOW_TO_SEARCH}",
+    )
     agent = create_agent(model, tools, middleware=[search])
 """
 
@@ -57,7 +62,7 @@ class ToolcueToolRetriever(Learner):
         definitions = [_definition(tool) for tool in tools]
         by_name = {(found["server"], found["name"]): tool for found, tool in zip(definitions, tools)}
         index = self._index_of(definitions)
-        hits = index.search(query, self.k)
+        hits = index.search_all(query, self.k)
         return [SearchHit(by_name[hit.server, hit.name], hit.score) for hit in hits] + [
             SearchHit(by_name[tool.server, tool.name]) for tool in index.suppliers(hits, self.suppliers)
         ]

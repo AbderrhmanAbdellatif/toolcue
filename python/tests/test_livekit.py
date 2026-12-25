@@ -61,6 +61,11 @@ def test_ranks_the_tools_that_livekit_passes():
     assert found("send", []) == []
 
 
+def test_each_line_of_a_search_gets_a_tool():
+    lines = "create calendar event, schedule meeting\nair quality, 空气质量"
+    assert set(found(lines, max_results=2)) == {("createEvent", "createEvent"), ("office", "query_air_quality")}
+
+
 def test_suppliers_come_after_the_hits():
     items = [
         SearchItem(createEvent, "send_message", "Send a message.", {"channel_id": "", "text": ""}),

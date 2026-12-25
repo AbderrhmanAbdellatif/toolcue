@@ -18,6 +18,14 @@ agent = Agent("mistral:mistral-large-latest", toolsets=[...], capabilities=[Tool
 
 The model gets one search tool, and the definitions of the tools that it finds. `tools="all"` needs Pydantic AI 2.70; before that, mark the tools with `defer_loading=True`. A second search brings tools that the first one did not.
 
+To [tell the model how to search](#tell-the-model-how-to-search), which in our tests helps more than anything else:
+
+```python
+from toolcue import HOW_TO_SEARCH
+
+ToolSearch(strategy=search, tools="all", parameter_description=HOW_TO_SEARCH)
+```
+
 `search_with_suppliers`, in place of `search`, also brings [what the found tools need](#tools-that-other-tools-need), right after the best five.
 
 To make it [learn from use](#it-learns-from-use), make your own search and tell it after a run which search led to which tool:
@@ -47,7 +55,7 @@ from toolcue.fastmcp import ToolcueSearchTransform
 mcp = FastMCP("Server", transforms=[ToolcueSearchTransform()])
 ```
 
-It takes the arguments of FastMCP's `BM25SearchTransform` and shows clients the same two tools, `search_tools` and `call_tool`. With `ToolcueSearchTransform(suppliers=3)`, a search also shows [what the found tools need](#tools-that-other-tools-need).
+It takes the arguments of FastMCP's `BM25SearchTransform` and shows clients the same two tools, `search_tools` and `call_tool`. The first one tells the model [how to search](#tell-the-model-how-to-search), and `how_to_search` takes a text of your own. With `ToolcueSearchTransform(suppliers=3)`, a search also shows [what the found tools need](#tools-that-other-tools-need).
 
 An MCP server does not see which search a call belongs to, so it cannot [learn](#it-learns-from-use) by itself. If yours knows, `learn(request, name)` of the transform tells the search.
 
@@ -60,13 +68,18 @@ pip install "toolcue[langchain]"
 ```python
 from langchain.agents import create_agent
 from langchain.agents.middleware import ToolSearchMiddleware
+from toolcue import HOW_TO_SEARCH
 from toolcue.langchain import ToolcueToolRetriever
 
-search = ToolSearchMiddleware(retriever=ToolcueToolRetriever(), searchable_tools=tools)
+search = ToolSearchMiddleware(
+    retriever=ToolcueToolRetriever(),
+    searchable_tools=tools,
+    search_tool_description=f"Finds more tools and loads them for your next turn. {HOW_TO_SEARCH}",
+)
 agent = create_agent("openai:gpt-5.5", tools, middleware=[search])
 ```
 
-It takes the place of `BM25ToolRetriever` and also loads 5 tools per search, unless you pass another `k`. `ToolcueToolRetriever(suppliers=3)` adds [what the found tools need](#tools-that-other-tools-need). It needs LangChain 1.6, which still marks this middleware as beta.
+It takes the place of `BM25ToolRetriever` and also loads 5 tools per search, unless you pass another `k`. The description [tells the model how to search](#tell-the-model-how-to-search). `ToolcueToolRetriever(suppliers=3)` adds [what the found tools need](#tools-that-other-tools-need). It needs LangChain 1.6, which still marks this middleware as beta.
 
 Keep the retriever to make it [learn from use](#it-learns-from-use):
 
@@ -89,13 +102,16 @@ pip install "toolcue[livekit]"
 ```python
 from livekit.agents import Agent
 from livekit.agents.beta.toolsets import ToolSearchToolset
+from toolcue import HOW_TO_SEARCH
 from toolcue.livekit import ToolcueSearchStrategy
 
-search = ToolSearchToolset(id="search", tools=[...], search_strategy=ToolcueSearchStrategy())
+search = ToolSearchToolset(
+    id="search", tools=[...], search_strategy=ToolcueSearchStrategy(), query_description=HOW_TO_SEARCH
+)
 agent = Agent(instructions="You are a voice assistant.", tools=[search])
 ```
 
-It takes the place of `BM25SearchStrategy`, also in `ToolProxyToolset`. In LiveKit a new search unloads the tools of the last one. `ToolcueSearchStrategy(suppliers=3)` adds [what the found tools need](#tools-that-other-tools-need), so that both are there together. It needs version 1.5.3 of `livekit-agents`, which still marks these toolsets as beta.
+It takes the place of `BM25SearchStrategy`, also in `ToolProxyToolset`. `query_description` [tells the model how to search](#tell-the-model-how-to-search). In LiveKit a new search unloads the tools of the last one. `ToolcueSearchStrategy(suppliers=3)` adds [what the found tools need](#tools-that-other-tools-need), so that both are there together. It needs version 1.5.3 of `livekit-agents`, which still marks these toolsets as beta.
 
 ## Claude API
 
@@ -103,19 +119,14 @@ Claude loads a tool with `defer_loading` when a search answers with a [reference
 
 ```python
 from anthropic import Anthropic, beta_tool
-from toolcue import Index
+from toolcue import HOW_TO_SEARCH, Index
 
 index = Index()
 index.add([tool.to_dict() for tool in tools])
 
-@beta_tool
-def search_tools(task: str):
-    """Finds tools for a task and loads them.
-
-    Args:
-        task: The task in a few words.
-    """
-    hits = index.search(task)
+@beta_tool(description=f"Finds tools and loads them. {HOW_TO_SEARCH}")
+def search_tools(query: str):
+    hits = index.search_all(query)
     found = [*hits, *index.suppliers(hits)]
     references = [{"type": "tool_reference", "tool_name": tool.name} for tool in found]
     return references or "No tool found. Try other words."
@@ -128,7 +139,7 @@ message = Anthropic().beta.messages.tool_runner(
 ).until_done()
 ```
 
-`suppliers` adds [what the found tools need](#tools-that-other-tools-need). To make the index [learn from use](#it-learns-from-use), keep the runner and collect the chat instead of `until_done()`:
+[`HOW_TO_SEARCH`](#tell-the-model-how-to-search) tells Claude how to search, and `suppliers` adds [what the found tools need](#tools-that-other-tools-need). To make the index [learn from use](#it-learns-from-use), keep the runner and collect the chat instead of `until_done()`:
 
 ```python
 chat = []
@@ -146,9 +157,10 @@ Requests for which every needed tool is in the first 5 results, in %:
 
 | Own search → `toolcue` | Pydantic AI, `keywords` | FastMCP | LangChain | LiveKit Agents |
 |---|---:|---:|---:|---:|
-| English sentences, mean of six datasets | 11.5 → **38.2** | 29.9 → **38.2** | 28.1 → **38.2** | 27.9 → **38.4** |
-| The same without filler words | 23.3 → **37.9** | 33.6 → **37.9** | 33.5 → **37.9** | 33.1 → **37.9** |
-| Chinese, ACEBench | 2.8 → **96.8** | 1.8 → **96.8** | 4.2 → **96.8** | 2.0 → **92.6** |
+| [A model's searches](#tell-the-model-how-to-search), 1,000 tools | 68.5 → **82.0** | 81.0 → **82.0** | 80.5 → **82.0** | **82.5** → 82.0 |
+| A model's searches, tasks for several tools | 25.5 → **48.9** | 39.4 → **48.9** | 40.4 → **48.9** | 37.2 → **47.9** |
+| A user's sentences in English, mean of six datasets | 11.5 → **38.4** | 29.9 → **38.4** | 28.1 → **38.4** | 27.9 → **38.4** |
+| Chinese, ACEBench | 2.8 → **96.8** | 1.8 → **96.8** | 4.2 → **96.8** | 2.0 → **92.4** |
 | Chinese, ITC | 9.0 → **74.4** | 1.4 → **74.4** | 12.3 → **74.4** | 1.4 → **74.4** |
 | Arabic \* | 51.0 → **83.7** | 53.1 → **83.7** | 0.0 → **83.7** | 51.0 → **83.7** |
 
@@ -188,6 +200,7 @@ index.add(await session.list_tools(), server="github")
 |---|---|
 | `add(tools, server="")` | Adds tools, or replaces those with the same server and name |
 | `search(request, limit=5, allowed=None)` | The best tools first. `allowed(hit)` can leave tools out before the limit applies |
+| `search_all(searches, limit=5, allowed=None)` | The same for several searches at once: a list, or a text with one in each line ([below](#tell-the-model-how-to-search)) |
 | `learn(request, name, server="")` | Tells the index which tool answered a request ([below](#it-learns-from-use)) |
 | `suppliers(tools, limit=3, allowed=None)` | The tools that give what these tools need ([below](#tools-that-other-tools-need)) |
 | `explain(request, name, server="")` | Which words matched, in which part of the tool, and what each added |
@@ -196,6 +209,29 @@ index.add(await session.list_tools(), server="github")
 Results never depend on the order in which tools were added.
 
 The package is a thin layer over the Rust crate of the same name. How it ranks tools and when an embedding model is the better choice are described in the [main repository](https://github.com/AbderrhmanAbdellatif/toolcue).
+
+### Tell the model how to search
+
+`toolcue` knows words, and a model knows what they mean: that "book a table" is a calendar event, or what a question in Arabic is about. `HOW_TO_SEARCH` is a text for the parameter of your search tool. The model then writes a line for each tool that the task needs, with other words for the same, and `search_all` takes the lines as they are:
+
+```python
+from toolcue import HOW_TO_SEARCH
+
+search_tool = {
+    "name": "search_tools",
+    "description": "Finds tools and loads them.",
+    "input_schema": {
+        "type": "object",
+        "properties": {"query": {"type": "string", "description": HOW_TO_SEARCH}},
+        "required": ["query"],
+    },
+}
+
+# What a model can write when a user asks: "هل ستمطر غدا؟ أخبر الفريق"
+index.search_all("weather forecast, rain, temperature\nsend message, write to team, notify")
+```
+
+With searches that Claude Opus 5.6 wrote this way, the requests that get every needed tool among the first 5 of 1,000 MCP tools go from 60% to 82%. For requests in another script than the tools, such as Hindi or Arabic for tools described in English, it is 65% instead of 19% ([more](https://github.com/AbderrhmanAbdellatif/toolcue#tell-the-model-how-to-search)). The text asks for English words. If your tools are described in another language, write one that names it.
 
 ### It learns from use
 

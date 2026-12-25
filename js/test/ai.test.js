@@ -16,6 +16,11 @@ test("ranks the tools that the AI SDK passes", () => {
   assert.deepEqual(search({ query: "ping", tools: [] }), []);
 });
 
+test("each line of a search gets a tool", () => {
+  const query = "weather, 天气预报\ncalendar event, schedule meeting\nping";
+  assert.equal(search({ query, tools }).length, 3);
+});
+
 test("finds both tools in the case of github.com/vercel/ai/issues/21861", () => {
   const tools = [
     ["gmail_list_messages", "List recent Gmail messages with sender, subject, and received time."],

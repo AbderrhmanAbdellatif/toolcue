@@ -1,6 +1,6 @@
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::PyDict;
+use pyo3::types::{PyDict, PyString};
 use serde_json::Value;
 use std::cell::RefCell;
 use toolcue_core::Field;
@@ -125,6 +125,38 @@ impl Index {
         let found = match &ask {
             None => self.0.search(request, limit),
             Some(ask) => self.0.search_where(request, limit, |hit| ask.accepts(hit)),
+        };
+        let hits = found.iter().map(Hit::from).collect();
+        ask.map_or(Ok(()), Ask::finish).map(|()| hits)
+    }
+
+    /// The best tools for several searches at once, best first.
+    ///
+    /// For tasks that need more than one tool: each search says what one of them does.
+    /// `searches` is a list, or one text with a search on each line, such as a model writes
+    /// that was told `HOW_TO_SEARCH`.
+    ///
+    /// It counts how well a tool fits all of them together, and the one that it fits best.
+    /// So a step that takes few words still brings its tool, and searches that are only
+    /// other words for the same tool do no harm. Scores are shares of the best score,
+    /// between 0 and 1. `allowed` works as in `search`.
+    #[pyo3(signature = (searches, limit = 5, allowed = None))]
+    fn search_all(
+        &self,
+        py: Python<'_>,
+        searches: &Bound<'_, PyAny>,
+        limit: usize,
+        allowed: Option<Py<PyAny>>,
+    ) -> PyResult<Vec<Hit>> {
+        let searches: Vec<String> = if searches.is_instance_of::<PyString>() {
+            vec![searches.extract()?]
+        } else {
+            searches.extract()?
+        };
+        let ask = Ask::new(py, allowed);
+        let found = match &ask {
+            None => self.0.search_all(&searches, limit),
+            Some(ask) => self.0.search_all_where(&searches, limit, |hit| ask.accepts(hit)),
         };
         let hits = found.iter().map(Hit::from).collect();
         ask.map_or(Ok(()), Ask::finish).map(|()| hits)
@@ -276,6 +308,7 @@ fn part(field: Field) -> &'static str {
 #[pymodule]
 fn _toolcue(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("__version__", env!("CARGO_PKG_VERSION"))?;
+    module.add("HOW_TO_SEARCH", toolcue_core::HOW_TO_SEARCH)?;
     module.add_class::<Hit>()?;
     module.add_class::<Supplier>()?;
     module.add_class::<Index>()

@@ -2,7 +2,7 @@
 import type { Agent } from "@strands-agents/sdk";
 import { Offload } from "@strands-agents/sdk/context-manager";
 import { toolSearch, type generateText } from "ai";
-import { lessons } from "toolcue";
+import { HOW_TO_SEARCH, lessons } from "toolcue";
 import { createSearch, search } from "toolcue/ai";
 import { createSearchStrategy, searchStrategy } from "toolcue/strands";
 
@@ -13,6 +13,10 @@ const own = createSearch();
 const strategy = createSearchStrategy();
 toolSearch({ search: own });
 Offload.defer("toolSpecs", { search: "client", searchStrategy: strategy });
+
+export const told: Parameters<typeof generateText>[0]["tools"] = {
+  search: { ...toolSearch({ search }), description: `Finds more tools. ${HOW_TO_SEARCH}` },
+};
 
 type Result = Awaited<ReturnType<typeof generateText>>;
 

@@ -8,9 +8,11 @@ const DEPTH = 100;
  *
  * ```ts
  * import { toolSearch } from "ai";
+ * import { HOW_TO_SEARCH } from "toolcue";
  * import { search } from "toolcue/ai";
  *
- * const tools = { search: toolSearch({ search }), ...deferredTools };
+ * const description = `Finds more tools and loads them for your next step. ${HOW_TO_SEARCH}`;
+ * const tools = { search: { ...toolSearch({ search }), description }, ...deferredTools };
  * ```
  */
 export const search: Search = searchWith(new Learner());
@@ -48,6 +50,6 @@ export function createSearch(): Search & Pick<Learner, "learn"> {
 function searchWith(learner: Learner): Search {
   return ({ query, tools }) => {
     const index = learner.indexOf(tools.map((tool) => ["", tool]));
-    return index.search(query, DEPTH).map((hit) => hit.name);
+    return index.searchAll(query, DEPTH).map((hit) => hit.name);
   };
 }

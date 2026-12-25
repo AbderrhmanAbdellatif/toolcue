@@ -58,6 +58,29 @@ Results are chosen one at a time. A word that an earlier result already covers c
 
 This is the reason that `Hit::score` depends on the results before it.
 
+## Several searches at once
+
+`search_all` is for the lines that a model writes when it is told [how to search](../README.md#tell-the-model-how-to-search). It runs one search with all lines together and one with each line. The scores of each search are divided by its best one, and then joined:
+
+```text
+score = (2 × share in the search with all lines + best share in the search of one line) / 3
+```
+
+The first part holds back tools that repeat what others cover. The second keeps the tool of a step that takes few words. Exact names come first. A line that is there twice counts once, the numbers of a list are left out, and 20 lines are read.
+
+The rule was chosen on 285 requests of the four tuning sets, for which a model had written the searches. Some models may give each phrase a line of its own, so the table has that too:
+
+| Version | A line for each tool: nDCG@10 | All in 5 | A line for each phrase: nDCG@10 | All in 5 |
+|---|---:|---:|---:|---:|
+| **As shipped** | 82.7 | 80.6 | 81.5 | 80.3 |
+| All lines as one search | 81.9 | 79.1 | 81.9 | 79.1 |
+| Only the best share in a line | 82.6 | 80.2 | 78.2 | 74.3 |
+| Each line alone, and the results take turns | 81.9 | 76.9 | 78.0 | 73.7 |
+| Reciprocal ranks, as for Pydantic AI until 0.4 | 81.7 | 79.0 | 80.1 | 77.9 |
+| The best tool of each line first, then as shipped | 83.0 | 80.6 | 80.8 | 79.3 |
+
+These requests were made for their tools and share words with them, so they gain little from a model: as they are, they reach 80.3 and 76.5. What real ones gain is in [BENCHMARK.md](BENCHMARK.md#searches-that-a-model-wrote).
+
 ## What a tool needs, and what gives it
 
 `suppliers` looks at the tools that were found, finds out what a call of them needs, and proposes tools of the same server that give it. It reads names and schemas only, once, when a tool is added.
@@ -204,6 +227,14 @@ None of these raised the tuning data by more than 0.2 points. The test data woul
 Adding the requests to the descriptions needs no code at all, and finds as much. It costs new tools more than twice as much, and an agent that has just connected a new server needs these. Where nearly every request needs a tool that was used before, it is the better way: on the test part of ITC it finds 76.3%, and `learn` 73.5%. The lead for tools with few requests looks best in the first two columns. But then teaching a tool makes it worse for all requests that it already answered well, which nobody would expect.
 
 **A small embedding model.** WordLlama (256 dimensions, 16 MB) was joined with the word ranking by reciprocal rank, equal weights, 100 results from each. On the test datasets the mean nDCG@10 went from 57.1 to 56.7 and "all in 5" from 47.4% to 44.5%. It helped on five of the nine sets, most where descriptions are short and vague (MetaTool), and hurt most where requests need several tools (Seal-Tools, ToolBench). That is not enough to ask every user for a 16 MB file.
+
+**Word vectors.** 400,000 English words with 100 numbers each (GloVe) were trained further on 109,000 pairs of a request and its tool, and joined with the word ranking. On tuning tools that the training had not seen, nDCG@10 rose by 0.7 points, on the test datasets from 57.1 to 58.0 at best, and on OTS-MCP-1k not at all. The model that writes the search does this better.
+
+**Uses of a tool, written by a model.** For the ToolRet sets there are texts by GPT-4o mini that say what each tool can be used for. Added to the descriptions, they raise nDCG@10 on each of the five sets, by 1.0 on API-Bank to 5.6 points on Gorilla. This needs nothing from `toolcue`: whoever writes such a line into a description has the gain.
+
+**The request of the user as one more search.** On the tuning sets, this adds 3 points of nDCG@10, because their requests were made for the tools. On the two sets with real MCP tools, it takes some away: from 84.4 to 81.4 on OTS-MCP-1k, and from 64.8 to 63.9 on LiveMCPBench.
+
+**Learning only the line that fits.** When a search has several lines, `learn` could keep only the one that is closest to the tool. On the 94 tasks of LiveMCPBench, learning from one half gave the other half the same with and without that.
 
 **A confidence value.** We looked for a score below which no tool fits, by removing the needed tools from the index. The score told the two cases apart better than chance on every set, but no threshold held across sets, so there is no such value.
 

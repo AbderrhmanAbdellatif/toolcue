@@ -2,9 +2,12 @@
 
     from livekit.agents import Agent
     from livekit.agents.beta.toolsets import ToolSearchToolset
+    from toolcue import HOW_TO_SEARCH
     from toolcue.livekit import ToolcueSearchStrategy
 
-    search = ToolSearchToolset(id="search", tools=[...], search_strategy=ToolcueSearchStrategy())
+    search = ToolSearchToolset(
+        id="search", tools=[...], search_strategy=ToolcueSearchStrategy(), query_description=HOW_TO_SEARCH
+    )
     agent = Agent(instructions="...", tools=[search])
 """
 
@@ -48,7 +51,7 @@ class ToolcueSearchStrategy:
         """The tools that fit the query, at most `max_results`, best first, and then their suppliers."""
         if items is not self._items:  # The strategy serves more than one toolset.
             self.build_index(items)
-        hits = self._index.search(query, max_results)
+        hits = self._index.search_all(query, max_results)
         found = [*hits, *self._index.suppliers(hits, self._suppliers)]
         return [self._by_name[tool.server, tool.name] for tool in found]
 

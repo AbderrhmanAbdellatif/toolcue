@@ -63,7 +63,7 @@ function strategyWith(learner: Learner): SearchStrategy {
         ]),
       );
       const byName = new Map(tools.map((tool) => [tool.name, tool]));
-      return index.search(query, limit).map((hit) => byName.get(hit.name)!);
+      return index.searchAll(query, limit).map((hit) => byName.get(hit.name)!);
     },
   };
 }

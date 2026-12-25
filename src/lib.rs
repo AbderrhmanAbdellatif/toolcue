@@ -34,6 +34,8 @@
 //!   parameter descriptions and allowed values are separate, weighted fields.
 //! * **Covers every part of a request.** Tools that repeat what earlier results
 //!   already cover are held back, so a request with two steps gets a tool for each.
+//! * **Lets the model do the understanding.** Told [how to search](HOW_TO_SEARCH), it
+//!   writes a line for each tool, and [`Index::search_all`] finds them together.
 //! * **Knows what the found tools need.** [`Index::suppliers`] brings
 //!   `list_channels` with `send_message`, because it gives the `channel_id`.
 //! * **Learns from use.** After [`Index::learn`], later requests with some of the
@@ -58,7 +60,7 @@ mod supply;
 mod text;
 mod tool;
 
-pub use index::{Field, Hit, Index, Reason, Supplier, Weights};
+pub use index::{Field, Hit, Index, Reason, Supplier, Weights, HOW_TO_SEARCH};
 #[cfg(feature = "json")]
 pub use json::JsonError;
 pub use tool::Tool;

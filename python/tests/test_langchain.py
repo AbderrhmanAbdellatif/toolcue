@@ -86,6 +86,11 @@ def test_names_and_languages():
     assert found("xylophone") == []
 
 
+def test_each_line_of_a_search_gets_a_tool():
+    lines = "create calendar event, schedule meeting\nsend email, write message"
+    assert set(found(lines, k=2)) == {"createEvent", "send_email"}
+
+
 def test_the_server_counts():
     tools = [described("list_items", "Lists items.", "jira"), described("read_items", "Reads items.", "github")]
     assert found("items on github", tools)[0] == "read_items"

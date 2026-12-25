@@ -14,6 +14,11 @@ pub struct Request {
     pub needed: Vec<Vec<usize>>,
     /// Whether the request and the needed tool are written in different scripts.
     pub other_script: bool,
+    /// The request of the user, when a model wrote the text.
+    pub original: String,
+    /// The tools that a recorded agent got for this search, and whether it was its first one.
+    pub shown: Vec<usize>,
+    pub first: bool,
 }
 
 pub struct Dataset {
@@ -31,21 +36,20 @@ impl Dataset {
         let value: Value = serde_json::from_str(&text).expect("valid JSON");
         let string = |v: &Value| v.as_str().unwrap_or_default().to_string();
         let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
+        let places = |v: &Value| -> Vec<usize> {
+            let numbers = list(v).into_iter().filter_map(|i| i.as_u64());
+            numbers.map(|i| i as usize).collect()
+        };
         let requests = |v: &Value| -> Vec<Request> {
             list(v)
                 .iter()
                 .map(|q| Request {
                     text: string(&q["q"]),
-                    needed: list(&q["gold"])
-                        .iter()
-                        .map(|g| {
-                            list(g)
-                                .iter()
-                                .filter_map(|i| i.as_u64().map(|i| i as usize))
-                                .collect()
-                        })
-                        .collect(),
+                    needed: list(&q["gold"]).iter().map(places).collect(),
                     other_script: q["other_script"] == true,
+                    original: string(&q["request"]),
+                    shown: places(&q["shown"]),
+                    first: q["first"] == true,
                 })
                 .collect()
         };

@@ -2,7 +2,7 @@
 //! The npm package repeats the ranking in TypeScript. Both must give the results in `same.json`.
 
 use serde_json::{json, Map, Value};
-use toolcue::{Hit, Index};
+use toolcue::{Hit, Index, HOW_TO_SEARCH};
 
 const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/same.json");
 
@@ -15,14 +15,19 @@ fn index(servers: &Value) -> Index {
     index
 }
 
-fn hits(index: &Index, request: &str) -> Vec<(String, String, f64, bool)> {
-    index
-        .search(request, 8)
-        .iter()
-        .map(|hit| {
-            let score = hit.score.to_string().parse().unwrap();
-            (hit.server.into(), hit.name.into(), score, hit.exact)
-        })
+/// The results of a request, or of several searches at once.
+fn hits(index: &Index, search: &Value) -> Vec<(String, String, f64, bool)> {
+    let hits = match search["request"].as_str() {
+        Some(request) => index.search(request, 8),
+        None => {
+            let searches = search["searches"].as_array().unwrap().iter();
+            let searches: Vec<&str> = searches.map(|s| s.as_str().unwrap()).collect();
+            index.search_all(&searches, 8)
+        }
+    };
+    let score = |hit: &Hit| hit.score.to_string().parse().unwrap();
+    hits.iter()
+        .map(|hit| (hit.server.into(), hit.name.into(), score(hit), hit.exact))
         .collect()
 }
 
@@ -53,12 +58,16 @@ fn the_results_are_those_in_the_file() {
     }
     let supply = self::index(&file["supply"]);
     if std::env::var_os("UPDATE_SAME").is_some() {
-        for search in file["searches"].as_array_mut().unwrap() {
-            search["hits"] = json!(hits(&index, search["request"].as_str().unwrap()));
+        for (list, index) in [
+            ("searches", &index),
+            ("learned", &taught),
+            ("several", &taught),
+        ] {
+            for search in file[list].as_array_mut().unwrap() {
+                search["hits"] = json!(hits(index, search));
+            }
         }
-        for search in file["learned"].as_array_mut().unwrap() {
-            search["hits"] = json!(hits(&taught, search["request"].as_str().unwrap()));
-        }
+        file.insert("how_to_search".into(), json!(HOW_TO_SEARCH));
         for case in file["suppliers"].as_array_mut().unwrap() {
             case["found"] = suppliers(&supply, &case["for"]);
         }
@@ -67,12 +76,14 @@ fn the_results_are_those_in_the_file() {
     for case in file["suppliers"].as_array().unwrap() {
         assert_eq!(suppliers(&supply, &case["for"]), case["found"], "{case}");
     }
+    assert_eq!(file["how_to_search"], HOW_TO_SEARCH);
     let of = |list: &str| file[list].as_array().unwrap().iter();
     let plain = of("searches").map(|search| (&index, search));
-    for (index, search) in plain.chain(of("learned").map(|search| (&taught, search))) {
-        let request = search["request"].as_str().unwrap();
+    let after_learning = of("learned").chain(of("several"));
+    for (index, search) in plain.chain(after_learning.map(|search| (&taught, search))) {
+        let request = format!("{}{}", search["request"], search["searches"]);
         let expected = search["hits"].as_array().unwrap();
-        let found = hits(index, request);
+        let found = hits(index, search);
         assert_eq!(found.len(), expected.len(), "{request}");
         for ((server, name, score, exact), hit) in found.iter().zip(expected) {
             assert_eq!(
@@ -100,12 +111,14 @@ fn lines(file: &Map<String, Value>) -> String {
         parts.collect::<Vec<_>>().join(",\n")
     };
     format!(
-        "{{\n\"about\": {},\n\"servers\": [\n{}],\n\"searches\": [\n{}],\n\"lessons\": [\n{}],\n\"learned\": [\n{}],\n\"supply\": [\n{}],\n\"suppliers\": [\n{}]\n}}\n",
+        "{{\n\"about\": {},\n\"how_to_search\": {},\n\"servers\": [\n{}],\n\"searches\": [\n{}],\n\"lessons\": [\n{}],\n\"learned\": [\n{}],\n\"several\": [\n{}],\n\"supply\": [\n{}],\n\"suppliers\": [\n{}]\n}}\n",
         file["about"],
+        file["how_to_search"],
         servers(&file["servers"]),
         joined(&file["searches"]),
         joined(&file["lessons"]),
         joined(&file["learned"]),
+        joined(&file["several"]),
         servers(&file["supply"]),
         joined(&file["suppliers"]),
     )

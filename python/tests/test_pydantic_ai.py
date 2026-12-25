@@ -63,6 +63,11 @@ def test_every_query_gets_a_tool():
     assert set(found(["weather in the city", "add to my calendar"], max_results=2)[0]) == {"get_weather", "create_event"}
 
 
+def test_every_line_of_a_query_gets_a_tool():
+    lines = "weather forecast, temperature\nadd calendar event, schedule meeting"
+    assert set(found([lines], max_results=2)[0]) == {"get_weather", "create_event"}
+
+
 def test_languages_without_spaces():
     assert found(["空气质量"]) == [["query_air_quality"]]
 

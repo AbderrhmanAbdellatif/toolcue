@@ -29,6 +29,11 @@ test("ranks the tools that Strands passes", async () => {
   assert.equal((await names("ping, create_event, list_issues", tools, 2)).length, 2);
 });
 
+test("each line of a search gets a tool", async () => {
+  const query = "add event, schedule meeting\n天气 预报\nlist open issues";
+  assert.equal((await names(query, tools, 3)).length, 3);
+});
+
 test("returns the very tools that it was given", async () => {
   const again = tools.map((tool) => ({ ...tool }));
   for (const from of [tools, again, tools]) {

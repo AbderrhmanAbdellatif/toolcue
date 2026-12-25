@@ -5,6 +5,7 @@ import pytest
 pytest.importorskip("fastmcp")
 
 from fastmcp import Client, FastMCP
+from toolcue import HOW_TO_SEARCH
 from toolcue.fastmcp import ToolcueSearchTransform
 
 
@@ -53,6 +54,24 @@ def test_the_model_sees_two_tools_and_reaches_the_rest():
     assert answers[0][0]["name"] == "createEvent"
     assert answers[0][0]["inputSchema"]["required"] == ["title"]
     assert answers[1] == "created lunch"
+
+
+def test_the_model_is_told_how_to_search():
+    async def described(**options):
+        async with Client(server(**options)) as client:
+            return next(tool for tool in await client.list_tools() if tool.name == "search_tools")
+
+    search = asyncio.run(described())
+    assert search.inputSchema["properties"] == {"query": {"type": "string", "description": HOW_TO_SEARCH}}
+    assert search.inputSchema["required"] == ["query"]
+    assert search.description.startswith("Finds tools by what they do")
+    own = asyncio.run(described(how_to_search="用中文搜索。"))
+    assert own.inputSchema["properties"]["query"]["description"] == "用中文搜索。"
+
+
+def test_each_line_of_a_search_gets_a_tool():
+    lines = "create calendar event, schedule meeting\nsend email, write message"
+    assert set(found(server(max_results=2), lines)) == {"createEvent", "send_email"}
 
 
 def test_names_and_languages():

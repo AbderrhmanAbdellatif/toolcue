@@ -16,6 +16,8 @@ python3 benchmark/prepare.py
 cd benchmark && cargo run --release
 ```
 
+What a model searches for matters more than any rule here. So the searches of another model are welcome too: `python3 benchmark/agent.py MODEL` writes them to a file and measures them.
+
 The same holds for learning, with `cargo run --release -- data learn`, and for the suppliers. There the numbers come from `pip install ./python && python3 benchmark/suppliers.py`. An MCP server where a proposal is wrong or missing is welcome as an issue, best with its answer to `tools/list`.
 
 The ranking exists twice, in `src` and in `js/src`, and a change goes into both. `UPDATE_SAME=1 cargo test --test same` writes the new results of the crate to `tests/same.json`, and `npm test` then says whether the npm package gives the same. `lessons` exists in Python and in TypeScript, and both must read the chats in `tests/chats.json` alike.

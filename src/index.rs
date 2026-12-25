@@ -8,9 +8,11 @@ use std::ops::Bound;
 use std::sync::Arc;
 
 mod lessons;
+mod several;
 mod suppliers;
 
 use lessons::Lessons;
+pub use several::HOW_TO_SEARCH;
 pub use suppliers::Supplier;
 use suppliers::Supply;
 

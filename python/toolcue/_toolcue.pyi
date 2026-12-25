@@ -2,6 +2,7 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 __version__: str
+HOW_TO_SEARCH: str
 
 class Hit:
     @property
@@ -30,6 +31,9 @@ class Index:
     def remove_server(self, server: str) -> int: ...
     def search(
         self, request: str, limit: int = 5, allowed: Callable[[Hit], bool] | None = None
+    ) -> list[Hit]: ...
+    def search_all(
+        self, searches: str | Sequence[str], limit: int = 5, allowed: Callable[[Hit], bool] | None = None
     ) -> list[Hit]: ...
     def learn(self, request: str, name: str, server: str = "") -> bool: ...
     def suppliers(

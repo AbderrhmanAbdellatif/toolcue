@@ -28,7 +28,7 @@ use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::sync::{Arc, Mutex, PoisonError};
 use tokio::process::Command;
-use toolcue::Index;
+use toolcue::{Index, HOW_TO_SEARCH};
 
 const DEFAULT_LIMIT: usize = 5;
 const MAX_LIMIT: usize = 20;
@@ -160,7 +160,7 @@ impl Catalog {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 struct SearchRequest {
-    /// What the tool should do, in a few words, or its exact name.
+    #[schemars(description = HOW_TO_SEARCH)]
     query: String,
     /// How many tools to return. 5 by default.
     limit: Option<usize>,
@@ -192,7 +192,7 @@ impl Gateway {
     fn search_tools(&self, Parameters(request): Parameters<SearchRequest>) -> String {
         let limit = request.limit.unwrap_or(DEFAULT_LIMIT).min(MAX_LIMIT);
         let mut memory = self.memory.lock().unwrap_or_else(PoisonError::into_inner);
-        let hits = memory.index.search(&request.query, limit);
+        let hits = memory.index.search_all(&[&request.query], limit);
         let suppliers = memory.index.suppliers(&hits, SUPPLIERS);
         let place = |server: &str, name: &str| (server.to_string(), name.to_string());
         let found = hits.iter().map(|hit| {

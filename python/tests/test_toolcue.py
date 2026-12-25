@@ -2,11 +2,12 @@ import ast
 import inspect
 import threading
 from importlib.metadata import version
+from itertools import product
 from pathlib import Path
 
 import pytest
 import toolcue
-from toolcue import Index
+from toolcue import HOW_TO_SEARCH, Index
 
 TOOLS = [
     {
@@ -167,9 +168,10 @@ def test_threads(index):
 
 def test_the_type_hints_are_complete():
     """Editors and type checkers know only what the hints say, and nothing else compares them."""
-    hints = Path(toolcue.__file__).with_name("_toolcue.pyi").read_text()
-    classes = {part.name: part for part in ast.parse(hints).body if isinstance(part, ast.ClassDef)}
-    assert set(classes) == {name for name in vars(toolcue._toolcue) if name[0] != "_"}
+    hints = ast.parse(Path(toolcue.__file__).with_name("_toolcue.pyi").read_text()).body
+    classes = {part.name: part for part in hints if isinstance(part, ast.ClassDef)}
+    constants = {part.target.id for part in hints if isinstance(part, ast.AnnAssign)}
+    assert {*classes, *constants} - {"__version__"} == {name for name in vars(toolcue._toolcue) if name[0] != "_"}
     for name, hinted in classes.items():
         members = vars(getattr(toolcue, name))
         arguments = {part.name: [a.arg for a in part.args.args] for part in hinted.body}
@@ -181,3 +183,37 @@ def test_the_type_hints_are_complete():
 
 def test_version():
     assert toolcue.__version__ == version("toolcue")
+
+
+def test_several_searches_each_get_their_tool():
+    index = Index()
+    index.add(
+        [
+            {"name": "get_forecast", "description": "Weather of the next days."},
+            {"name": "send_message", "description": "Write to a person."},
+            {"name": "list_messages", "description": "Show all messages."},
+        ]
+    )
+    listed = index.search_all(["weather forecast", "send message"], limit=2)
+    assert {hit.name for hit in listed} == {"get_forecast", "send_message"}
+    assert all(0 < hit.score <= 1 for hit in listed)
+    in_lines = index.search_all("1. weather forecast\n2. send message\n", limit=2)
+    assert [(hit.name, hit.score) for hit in in_lines] == [(hit.name, hit.score) for hit in listed]
+    others = index.search_all("message", allowed=lambda hit: hit.name != "send_message")
+    assert [hit.name for hit in others] == ["list_messages"]
+    assert index.search_all([]) == index.search_all("") == []
+    with pytest.raises(TypeError):
+        index.search_all([1])
+
+
+def test_searches_of_one_word_work_together():
+    parts = [("get", "set", "list"), ("user", "group", "role"), ("name", "photo", "email")]
+    names = ["_".join(words) for words in product(*parts)]
+    index = Index()
+    index.add([{"name": name} for name in names])
+    for name in names:
+        assert index.search_all(name.split("_"))[0].name == name
+
+
+def test_the_text_for_the_model():
+    assert "each on its own line" in HOW_TO_SEARCH and len(HOW_TO_SEARCH) < 300

@@ -1,3 +1,4 @@
+mod agent;
 mod compare;
 mod data;
 mod learn;
@@ -31,6 +32,12 @@ const TEST: &[&str] = &[
     "metatool_multi",
 ];
 const NEW_TOOLS: usize = 6;
+/// Requests as searches that a model wrote for them.
+const WRITTEN: &[&str] = &[
+    "ots_mcp_1k_searches",
+    "livemcpbench_searches",
+    "itc_all_searches",
+];
 /// Requests and descriptions in Chinese and in Arabic.
 const LANGUAGES: &[&str] = &["acebench_zh", "itc_zh", "arabic_test"];
 
@@ -50,9 +57,14 @@ fn main() {
         let path = |name: &&str| PathBuf::from(&folder).join(format!("{name}.json"));
         names.iter().map(|n| Dataset::read(&path(n))).collect()
     };
-    if std::env::args().nth(2).as_deref() == Some("learn") {
-        learn::report(&read(TEST), &read(LANGUAGES), &read(&["itc_all"])[0]);
-        return;
+    match std::env::args().nth(2).as_deref() {
+        Some("learn") => {
+            return learn::report(&read(TEST), &read(LANGUAGES), &read(&["itc_all"])[0])
+        }
+        Some("agent") => {
+            return agent::report(&read(&["livemcp_agent"])[0], &read(WRITTEN), &VIEWS[..2])
+        }
+        _ => {}
     }
     for (title, names) in [
         ("Tuning data", TUNING),

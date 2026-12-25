@@ -54,6 +54,13 @@ test("finds the tools that Pi does not show to the model", async () => {
   assert.deepEqual(await found("event", []), []);
 });
 
+test("each line of a search gets a tool", async () => {
+  const { search, tool } = session(tools);
+  assert.match(tool.parameters.properties.query.description, /each on its own line/);
+  const { loaded } = await search("add calendar event, schedule meeting\n天气 预报\nadd note", 3);
+  assert.deepEqual(loaded.sort(), ["create_event", "get_forecast", "mcp__github__addNote"]);
+});
+
 test("knows the server of a tool, its own name and its full name", async () => {
   const names = ["mcp__github__addNote", "mcp__github__list"];
   assert.deepEqual((await found("code of the team")).sort(), names);

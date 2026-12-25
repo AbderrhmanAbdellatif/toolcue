@@ -54,12 +54,12 @@ fn each(set: &Dataset, (_, build): Method) -> Vec<Score> {
         .collect()
 }
 
-fn mean(values: &[f64]) -> f64 {
+pub fn mean(values: &[f64]) -> f64 {
     values.iter().sum::<f64>() / values.len() as f64
 }
 
 /// Paired bootstrap over the requests.
-fn interval(gaps: &[f64]) -> (f64, f64) {
+pub fn interval(gaps: &[f64]) -> (f64, f64) {
     let mut state = 0x9E37_79B9_7F4A_7C15_u64;
     let mut pick = || {
         state ^= state << 13;

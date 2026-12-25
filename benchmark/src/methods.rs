@@ -21,6 +21,18 @@ pub fn all() -> Vec<Method> {
 }
 
 pub fn toolcue(tools: &[Definition]) -> Search {
+    with_toolcue(tools, |index, request| index.search(request, LIMIT))
+}
+
+/// With one search in each line.
+pub fn toolcue_several(tools: &[Definition]) -> Search {
+    with_toolcue(tools, |index, lines| index.search_all(&[lines], LIMIT))
+}
+
+fn with_toolcue(
+    tools: &[Definition],
+    search: for<'a> fn(&'a toolcue::Index, &str) -> Vec<toolcue::Hit<'a>>,
+) -> Search {
     let servers = servers(tools);
     let index = build(tools);
     let places: HashMap<(String, String), usize> = servers
@@ -30,8 +42,7 @@ pub fn toolcue(tools: &[Definition]) -> Search {
         .map(|(i, (server, tool))| ((server, tool.name.clone()), i))
         .collect();
     Box::new(move |request| {
-        index
-            .search(request, LIMIT)
+        search(&index, request)
             .iter()
             .map(|hit| places[&(hit.server.to_string(), hit.name.to_string())])
             .collect()

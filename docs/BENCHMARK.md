@@ -1,6 +1,8 @@
 # Benchmark
 
-How often does a search return the tools that a request needs? Eighteen sets of tools and requests, the search rules of three open agents, the searches of seven frameworks and of the coding agent Pi, and `toolcue`.
+How often does a search return the tools that a request needs? Nineteen sets of tools and requests, the search rules of three open agents, the searches of seven frameworks and of the coding agent Pi, and `toolcue`.
+
+Most tables here give a search the request of a user as it is. In an agent, a model writes the search, and then all numbers are higher: see [Searches that a model wrote](#searches-that-a-model-wrote).
 
 ## Repeat it
 
@@ -8,11 +10,13 @@ How often does a search return the tools that a request needs? Eighteen sets of 
 python3 benchmark/prepare.py                    # downloads the data, about 130 MB
 cd benchmark
 cargo run --release                             # about 5 minutes on two cores
+cargo run --release -- data agent               # searches that a model wrote, 10 seconds
 cargo run --release -- data learn               # what learning adds, about 2 minutes
 cargo run --release --features ratel            # adds Ratel
 
 pip install "../python[pydantic-ai,fastmcp,langchain,livekit]"
 python3 frameworks.py                           # the Python frameworks, about 25 minutes
+python3 agent.py claude-haiku-5-5               # asks a model of your choice for its searches
 python3 suppliers.py                            # the suppliers, downloads 100 MB more
 
 (cd ../js && npm ci && npm run build)
@@ -45,6 +49,7 @@ These are search rules and not products. The first four are rebuilt in [`methods
 | `toolret_apigen`: APIGen in ToolRet | tuning | 3,605 | 1,000 | 1.3 | [MFTR](https://github.com/LittleDinoC/MFTR) |
 | `ots_mcp_1k`: OTS-MCP-1k | test | 1,000 | 200 | 1.5 | [OpenToolSearch](https://github.com/ai3inc/opentoolsearch), Apache-2.0 |
 | `livemcpbench`: LiveMCPBench | test | 525 | 94 | 2.7 | [LiveMCPBench](https://github.com/icip-cas/LiveMCPBench), Apache-2.0 |
+| `livemcp_agent`: [searches of its agent](#searches-that-a-model-wrote) | test | 525 | 277 | one of 3.3 | LiveMCPBench |
 | `toolret_toolbench`: ToolBench in ToolRet | test | 14,059 | 1,099 | 2.4 | MFTR |
 | `toolret_apibank`: API-Bank in ToolRet | test | 101 | 101 | 1.7 | MFTR |
 | `toolret_toolink`: Toolink in ToolRet | test | 1,804 | 497 | 2.1 | MFTR |
@@ -190,8 +195,8 @@ Four frameworks can hide tools behind a search:
 | FastMCP, `BM25SearchTransform` | 44.5 | 14.9 | 23.5 | 38.6 | 34.0 | 23.8 | 70.2 | 45.9 | 6.6 | 29.9 | 33.6 |
 | LangChain, `BM25ToolRetriever` | 38.5 | 13.8 | 25.9 | 40.6 | 25.4 | 24.2 | 68.5 | 50.2 | 12.1 | 28.1 | 33.2 |
 | LiveKit Agents, `BM25SearchStrategy` | 40.5 | 12.8 | 20.8 | 38.6 | 32.8 | 21.6 | 71.9 | 45.3 | 5.4 | 27.9 | 32.2 |
-| LiveKit Agents with toolcue | 59.5 | 21.3 | 38.1 | 42.6 | 36.6 | 32.4 | 73.4 | 80.7 | 39.8 | 38.4 | 47.2 |
-| The others with toolcue | 59.5 | 20.2 | 38.1 | 42.6 | 36.6 | 32.4 | 78.5 | 80.7 | 39.8 | 38.2 | 47.6 |
+| LiveKit Agents with toolcue | 59.5 | 21.3 | 38.1 | 42.6 | 36.4 | 32.4 | 73.4 | 80.7 | 39.8 | 38.4 | 47.1 |
+| The others with toolcue | 59.5 | 21.3 | 38.1 | 42.6 | 36.4 | 32.4 | 78.4 | 80.7 | 39.8 | 38.4 | 47.7 |
 
 These searches are made for a few words chosen by a model, and here they get whole sentences. So the same again without filler words such as "the", "I" or "please":
 
@@ -212,7 +217,7 @@ These searches are made for a few words chosen by a model, and here they get who
 | FastMCP, `BM25SearchTransform` | 1.8 | 1.4 | 53.1 |
 | LangChain, `BM25ToolRetriever` | 4.2 | 12.3 | 0.0 |
 | LiveKit Agents, `BM25SearchStrategy` | 2.0 | 1.4 | 51.0 |
-| LiveKit Agents with toolcue | 92.6 | 74.4 | 83.7 |
+| LiveKit Agents with toolcue | 92.4 | 74.4 | 83.7 |
 | The others with toolcue | 96.8 | 74.4 | 83.7 |
 
 Pydantic AI, FastMCP and LiveKit Agents split text at spaces and punctuation, so a Chinese sentence is one long word. LangChain reads only the letters A to Z and digits: nothing is left of an Arabic request, and of a Chinese one only the Latin words and numbers in it.
@@ -251,9 +256,9 @@ Three frameworks and Pi, a coding agent:
 | Mastra, `ToolSearchProcessor` | 49.0 | 17.0 | 28.6 | 39.6 | 26.8 | 25.2 | 59.3 | 50.6 | 22.9 | 31.0 | 35.4 |
 | Strands Agents, `KeywordToolSearchStrategy` | 57.0 | 18.1 | 31.7 | 41.6 | 33.4 | 31.0 | 69.6 | 50.0 | 36.0 | 35.5 | 40.9 |
 | Pi, `tool_search` | 18.0 | 11.7 | 2.3 | 40.6 | 21.7 | 24.6 | 73.1 | 38.7 | 16.5 | 19.8 | 27.5 |
-| AI SDK with toolcue | 58.5 | 19.1 | 35.6 | 41.6 | 36.6 | 32.4 | 65.0 | 70.2 | 39.8 | 37.3 | 44.3 |
-| Strands Agents with toolcue | 59.5 | 20.2 | 38.1 | 42.6 | 36.6 | 32.4 | 78.5 | 80.7 | 39.8 | 38.2 | 47.6 |
-| Pi with toolcue | 59.5 | 18.1 | 37.5 | 42.6 | 36.6 | 32.4 | 78.5 | 80.7 | 39.8 | 37.8 | 47.3 |
+| AI SDK with toolcue | 58.5 | 19.1 | 35.6 | 41.6 | 36.4 | 32.4 | 65.0 | 70.2 | 39.8 | 37.3 | 44.3 |
+| Strands Agents with toolcue | 59.5 | 21.3 | 38.1 | 42.6 | 36.4 | 32.4 | 78.4 | 80.7 | 39.8 | 38.4 | 47.7 |
+| Pi with toolcue | 59.5 | 19.1 | 37.5 | 42.6 | 36.4 | 32.4 | 78.3 | 80.7 | 39.8 | 37.9 | 47.4 |
 
 Without filler words:
 
@@ -275,13 +280,13 @@ Without filler words:
 | Mastra, `ToolSearchProcessor` | 0.6 | 0.0 | 46.9 |
 | Strands Agents, `KeywordToolSearchStrategy` | 1.8 | 0.9 | 49.0 |
 | Pi, `tool_search` | 91.8 | 71.6 | 51.0 |
-| AI SDK with toolcue | 90.8 | 71.1 | 65.3 |
+| AI SDK with toolcue | 90.6 | 71.1 | 65.3 |
 | Strands Agents with toolcue | 96.8 | 74.4 | 83.7 |
 | Pi with toolcue | 96.2 | 73.9 | 83.7 |
 
 The three frameworks split text at spaces and punctuation, so a Chinese sentence is one long word. Pi finds the words with `Intl.Segmenter`. In the AI SDK, the missing parameters cost `toolcue` most on the Arabic set, where many words of a request stand only there.
 
-Without filler words, Mastra is slightly ahead of `toolcue` in the AI SDK on `ots_mcp_1k` and `livemcpbench`, level on `toolret_apibank` and behind on the other six. Strands Agents comes closest on English sentences: 35.5 against 38.2 on the first six sets. Pi is made for a few words, and finds much less with whole sentences.
+Without filler words, Mastra is slightly ahead of `toolcue` in the AI SDK on `ots_mcp_1k` and `livemcpbench`, level on `toolret_apibank` and behind on the other six. Strands Agents comes closest on English sentences: 35.5 against 38.4 on the first six sets. Pi is made for a few words, and finds much less with whole sentences.
 
 <a id="what-pi-loads"></a>
 
@@ -292,11 +297,96 @@ What a search finds stays in the context of Pi until the end of the session. Whe
 | Search | ots_mcp_1k, every needed tool, % | Tokens | livemcpbench, every needed tool, % | Tokens |
 |---|---:|---:|---:|---:|
 | Pi, `tool_search` | 24.5 | 3,623 | 18.1 | 3,470 |
-| Pi with toolcue | 61.0 | 741 | 20.2 | 1,161 |
+| Pi with toolcue | 61.0 | 743 | 21.3 | 1,147 |
 | Pi, `tool_search`, without filler words | 51.5 | 2,158 | 20.2 | 2,495 |
 | Pi with toolcue, without filler words | 61.0 | 744 | 20.2 | 1,109 |
+| Pi, `tool_search`, [a model's searches](#searches-that-a-model-wrote) | 83.5 | 1,247 | 44.7 | 2,385 |
+| Pi with toolcue, a model's searches | 82.5 | 715 | 51.1 | 1,049 |
 
-These are the two sets with tools of MCP servers. A long definition contains more words of any request, so Pi often puts the longest ones first. `livemcpbench` has only 94 requests: two points are two requests.
+These are the two sets with tools of MCP servers. A long definition contains more words of any request, so Pi often puts the longest ones first. With a model's searches, both find about as much, and `toolcue` adds half as many tokens. `livemcpbench` has only 94 requests: two points are two requests.
+
+<a id="searches-that-a-model-wrote"></a>
+
+## Searches that a model wrote
+
+In an agent, the model reads the request of the user and writes the search. Two tests of that.
+
+### A recorded agent
+
+[LiveMCPBench](https://github.com/icip-cas/LiveMCPBench) has published every step of an agent with Claude Sonnet 4. For its 525 tools, the agent had a search with an embedding model: Qwen3-Embedding-0.6B finds the closest servers, then their closest tools, and three of them go to the agent. The agent was asked to write "server: ..., tool: ...", for example "location or mapping service, find meeting point between multiple addresses". `prepare.py` takes the 277 searches out of this run, and here every search gets the same words.
+
+**Searches that found a tool which the task needs, %**
+
+| Search | First search of 93 tasks: in the first place | In the first 3 | All 277 searches: in the first place | In the first 3 |
+|---|---:|---:|---:|---:|
+| **Its own, with an embedding model** | 41.9 | 59.1 | 34.7 | 46.6 |
+| zeroclaw | 26.9 | 44.1 | 18.4 | 31.8 |
+| rig | 35.5 | 53.8 | 29.6 | 45.1 |
+| Codex, MCP tools | 44.1 | 62.4 | 33.9 | 54.2 |
+| Codex, function tools | 45.2 | 66.7 | 36.1 | 54.5 |
+| Ratel (BM25) | 38.7 | 59.1 | 29.2 | 50.5 |
+| Pydantic AI, `keywords` | 20.4 | 34.4 | 13.7 | 23.5 |
+| FastMCP | 48.4 | 68.8 | 36.8 | 54.2 |
+| LangChain | 44.1 | 68.8 | 33.2 | 56.3 |
+| LiveKit Agents | 47.3 | 67.7 | 36.1 | 52.7 |
+| AI SDK | 37.6 | 53.8 | 33.2 | 48.7 |
+| Mastra | 46.2 | 62.4 | 35.4 | 58.1 |
+| Strands Agents | 49.5 | 64.5 | 38.3 | 56.7 |
+| Pi | 36.6 | 58.1 | 30.0 | 48.4 |
+| **toolcue** | 43.0 | 71.0 | 37.9 | 59.6 |
+
+The first search of a task is the fair comparison. What comes later depends on what the agent's own search had shown: it searched again where that had failed. Among the three tools of the first search, `toolcue` is ahead of the embedding model by 11.8 points (95% interval +1.1 to +21.5), and in the first place the two are level.
+
+Seven of the thirteen other word searches are ahead of the embedding model as well. So this says something about agents more than about `toolcue`: the model already writes the words that tools use, and then matching words is enough. Two limits: the needed tools come from the annotators of LiveMCPBench, and others may do as well. And this embedding model had to find the server first, which can go wrong where a search over all tools would not.
+
+### The same requests, in the words of a user and of a model
+
+Claude Opus 5.6 was told [`HOW_TO_SEARCH`](../README.md#tell-the-model-how-to-search) and wrote its searches for 415 requests, a line for each tool. When a user wants to know "what the weather will be like in London tomorrow" and then "some nearby restaurants around our meeting location", the lines are "weather forecast for a city tomorrow" and "find restaurants nearby, places around an address, nearby search".
+
+They are in [`searches.json`](../benchmark/searches.json), for all requests of two sets with MCP tools, and for all 121 of `itc_all` that are in another script than the tool they need: most of them in Hindi, Chinese, Arabic or Japanese, for tools described in English.
+
+**Every needed tool in the first 5, % of requests: the request itself → what the model searched for**
+
+| Search | ots_mcp_1k | livemcpbench | itc_all, other script |
+|---|---:|---:|---:|
+| zeroclaw | 6.5 → 60.5 | 4.3 → 27.7 | 4.1 → 39.7 |
+| rig | 17.5 → 77.5 | 6.4 → 36.2 | 5.8 → 41.3 |
+| Codex, MCP tools | 55.0 → 73.0 | 17.0 → 37.2 | 14.0 → 55.4 |
+| Codex, function tools | 57.0 → 81.5 | 17.0 → 39.4 | 13.2 → 60.3 |
+| Ratel (BM25) | 47.0 → 80.0 | 18.1 → 40.4 | 14.0 → 62.0 |
+| Pydantic AI, `keywords` | 8.0 → 68.5 | 1.1 → 25.5 | 10.7 → 44.6 |
+| FastMCP | 44.5 → 81.0 | 14.9 → 39.4 | 6.6 → 60.3 |
+| LangChain | 38.5 → 80.5 | 13.8 → 40.4 | 10.7 → 62.0 |
+| LiveKit Agents | 40.5 → 82.5 | 12.8 → 37.2 | 5.8 → 59.5 |
+| AI SDK | 17.5 → 70.0 | 4.3 → 31.9 | 7.4 → 40.5 |
+| Mastra | 49.0 → 83.5 | 17.0 → 37.2 | 7.4 → 47.9 |
+| Strands Agents | 57.0 → 84.0 | 18.1 → 40.4 | 5.0 → 62.0 |
+| Pi | 18.0 → 82.0 | 11.7 → 44.7 | 15.7 → 63.6 |
+| **toolcue** | 59.5 → 82.0 | 18.1 → 48.9 | 19.0 → 65.3 |
+
+**nDCG@10**
+
+| Search | ots_mcp_1k | livemcpbench | itc_all, other script |
+|---|---:|---:|---:|
+| zeroclaw | 9.4 → 62.7 | 8.8 → 43.8 | 3.7 → 37.5 |
+| rig | 23.1 → 78.1 | 17.9 → 58.4 | 4.5 → 32.6 |
+| Codex, MCP tools | 54.9 → 74.3 | 35.0 → 57.0 | 14.0 → 49.4 |
+| Codex, function tools | 58.5 → 83.2 | 32.6 → 56.0 | 14.5 → 53.6 |
+| Ratel (BM25) | 51.1 → 83.6 | 35.4 → 56.4 | 15.0 → 55.3 |
+| **toolcue** | 63.1 → 84.4 | 38.2 → 64.8 | 19.1 → 59.9 |
+
+`toolcue` gets all lines in one call. For the others, each line is a search of its own and the results take turns, because that is better for most of them.
+
+What the model writes counts for more than which search reads it. With good words, the better searches are close to each other. Where a task needs one or two tools (`ots_mcp_1k`), `toolcue` is level with most of them. It is ahead where a task needs several (`livemcpbench`), or where the words of a request are not those of the tools (`itc_all`). But these sets are small, and differences below 5 to 10 points can be chance.
+
+**Who wrote these searches.** Claude Opus 5.6, in one session of the work on `toolcue` and so not as an independent party, from the requests alone. It had nearly the text of `HOW_TO_SEARCH`. It did not look at the tools, but had seen a few of their names in earlier work, and it changed no search because of a result. No other model was tried, and a smaller one may write worse searches. `agent.py` finds out for the one that you use, with an API key or with a local model in Ollama:
+
+```sh
+ANTHROPIC_API_KEY=... python3 benchmark/agent.py claude-haiku-5-5
+python3 benchmark/agent.py qwen3:8b --url http://localhost:11434/v1
+```
+
+The model is asked as in an agent: it gets the request and one tool. `--plain` leaves out the text, to see what that is worth.
 
 ## Tuning data
 
@@ -355,11 +445,12 @@ The tool is the first result, % of the 525 tools of livemcpbench.
 | Gemini tool search, gemini-4-hydrogen | 88.3 | 91.0 | 82.5 |
 | OpenAI tool search, gpt-6-luna | 88.2 | 84.0 | 88.0 |
 | Qwen3-Embedding-0.6B | 83.6 | 76.0 | 80.5 |
-| **toolcue** | 63.1 | 59.5 | 54.0 |
+| **toolcue**, with [searches that a model wrote](#searches-that-a-model-wrote) | 84.4 | 82.0 | 75.0 |
+| **toolcue**, with the requests as they are | 63.1 | 59.5 | 54.0 |
 | Claude tool search (BM25), Opus 5.5 at maximum effort | 61.8 | 53.0 | 60.5 |
 | Claude tool search (BM25), Haiku 5.5 | 57.1 | 51.0 | 54.0 |
 
-An embedding model is clearly better at a person's own sentences. Claude writes its own query for its keyword search, while `toolcue` got the request as it is, so those rows compare whole systems and not two ranking rules. The set was made by the authors of an embedding model, from data close to its training data, as they say themselves.
+An embedding model is clearly better at a person's own sentences, and the embedding model here got these. With searches that a model wrote, it would gain as well, which we have not measured. Behind the tool searches of Gemini, OpenAI and Claude stands a model that writes the query, so those rows compare whole systems and not ranking rules. The set was made by the authors of an embedding model, from data close to its training data, as they say themselves.
 
 ## Suppliers
 
@@ -540,6 +631,8 @@ Measured on one core of a cloud machine (Intel Xeon, 2.1 GHz) with Rust 1.97. Th
 
 Reading what a tool gives and needs is part of adding it. It takes 10 microseconds and 1.2 KB per tool: version 0.2.4, which did not do that, builds the index of 1,000 tools in 24,000 microseconds on the same machine, and the index takes 3.2 MB. Its searches are as fast.
 
+`search_all` runs a search for each line and one for all of them. For the searches that a model wrote for `ots_mcp_1k`, 1.6 lines on average, that takes 133 microseconds. The requests themselves take 120, because they are longer.
+
 A search takes longer the more the index has [learned](#learning). Among the 3,757 tools of `itc_all`, in microseconds:
 
 | Learned requests | Rust, search | Rust, learn one | npm, search | npm, learn one |
@@ -548,7 +641,7 @@ A search takes longer the more the index has [learned](#learning). Among the 3,7
 | 1000 | 93 | 7 | 216 | 18 |
 | 14623 | 232 | 10 | 897 | 17 |
 
-1,000 learned requests take 1.2 MB and 14,623 take 8 MB. Without any, nothing changes: 12,231 searches give the results of version 0.3.1 in the same time.
+1,000 learned requests take 1.2 MB and 14,623 take 8 MB. Without any, nothing changes: 12,923 searches give the results of version 0.4.0 in the same time, and that one gave those of 0.3.1.
 
 The npm package in Node 22, on the same machine:
 
@@ -564,15 +657,15 @@ A small program that already uses `serde_json` grows by this much, with everythi
 
 | Added crate | Default release profile | `opt-level = "z"`, fat LTO | Crates added |
 |---|---:|---:|---:|
-| `toolcue` | 415 KB | 229 KB | 1 |
+| `toolcue` | 431 KB | 236 KB | 1 |
 | `toolcue` 0.3.1, without learning | 373 KB | 205 KB | 1 |
 | `toolcue` 0.2.4, without suppliers | 229 KB | 128 KB | 1 |
 | `bm25` 2.3.2 | 1,243 KB | 917 KB | 35 |
 
 ## What this does not show
 
-- The requests are sentences that people or models wrote for a benchmark. In an agent, the model writes a short query and can search again when the result is poor. We know of no public data for that. The tables without filler words come closest.
+- Most requests are sentences that people or models wrote for a benchmark. In an agent, the model writes the search, and can search again when the result is poor. For that there is [one recorded agent, and the searches of one model](#searches-that-a-model-wrote).
 - Whether an agent finishes its task more often, with the search or with suppliers. That needs runs with real models, which cost money and were not done.
 - Languages other than English, Chinese and Arabic by themselves. `itc_all` has some requests in many of them. Japanese and Korean are split like Chinese.
-- Requests in one language for tools described in another. They share no words, so no word search helps before it has [learned](#learning) from such requests.
+- Requests in one language for tools described in another. They share no words, so no word search helps until [a model writes the search](#searches-that-a-model-wrote) or it has [learned](#learning) from such requests.
 - How much an agent learns by itself in real use. Here the requests come once each and in any order. Real ones repeat, and an agent finds some tools only with its second search. Both should help `learn`, but no public data shows how much.
