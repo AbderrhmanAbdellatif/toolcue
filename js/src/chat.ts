@@ -1,0 +1,154 @@
+/** A search in a chat, or a message of the user, and what it showed. */
+interface Search {
+  readonly request: string;
+  /** The answer to the search. A message of the user has none, and fits any tool. */
+  readonly answer: string | undefined;
+}
+
+type Fields = Record<string, unknown>;
+
+const CALLS = new Set(["tool_use", "function_call", "function", "tool-call", "toolUseBlock"]);
+const RESULTS = new Set([
+  "tool_result",
+  "function_call_output",
+  "tool",
+  "tool-result",
+  "toolResultBlock",
+]);
+
+/**
+ * The requests in a chat and the tools that answered them, to give to `Index.learn`.
+ *
+ * `search` is the name of the tool that the model searches with. The requests are then its
+ * searches. The latest search that showed a tool gets the credit when a call of this tool did
+ * not fail, also when the call went through a tool that takes the name of another one.
+ * Searches right before it that led to no call count as first tries of the same request, so
+ * that their words find the tool next time.
+ *
+ * Without `search`, the requests are the messages of the user, each with the tools that were
+ * called before the next one.
+ *
+ * When a chat goes on, give only its new messages: what is read again counts again.
+ *
+ * The messages can be those of the Anthropic, OpenAI and Bedrock Converse APIs, of the AI SDK
+ * and of Strands Agents.
+ */
+export function lessons(
+  messages: readonly object[],
+  search?: string,
+): [request: string, name: string][] {
+  const steps = [...stepsOf(messages, search)];
+  const uses: [place: number, name: string][] = [];
+  steps.forEach((step, at) => {
+    if (isSearch(step)) return;
+    for (const name of step) {
+      const place = steps.slice(0, at).findLastIndex((s) => isSearch(s) && shows(s, name));
+      if (place >= 0) uses.push([place, name]);
+    }
+  });
+  const used = new Set(uses.map(([place]) => place));
+  const found = new Map<string, [string, string]>();
+  const credit = (place: number, name: string) => {
+    const { request } = steps[place] as Search;
+    if (request) found.set(JSON.stringify([request, name]), [request, name]);
+  };
+  for (const [place, name] of uses) {
+    credit(place, name);
+    const isTry = (at: number) => at >= 0 && isSearch(steps[at]!) && !used.has(at);
+    for (let at = place - 1; search && isTry(at); at--) credit(at, name);
+  }
+  return [...found.values()];
+}
+
+const isSearch = (step: Search | string[]): step is Search => !Array.isArray(step);
+
+/** The searches of a chat, and the names in the calls that did not fail. */
+function* stepsOf(messages: readonly object[], search?: string): Generator<Search | string[]> {
+  const calls = new Map<unknown, { readonly name: unknown; readonly input: unknown }>();
+  for (const message of messages as readonly Fields[]) {
+    const { content, role } = message;
+    const request = textOf(content);
+    if (search === undefined && role === "user" && request) yield { request, answer: undefined };
+
+    // Some formats have a message for each call and result, others put them into the content.
+    const parts = [message, ...listOf(content).map(unwrapped), ...listOf(message["tool_calls"])];
+    for (const part of parts) {
+      const kind = String(part["type"] ?? part["role"]);
+      if (CALLS.has(kind)) {
+        const call = (part["function"] ?? part) as Fields;
+        const name = call["name"] ?? call["toolName"];
+        const input = call["input"] ?? call["arguments"];
+        const id = part["call_id"] ?? part["toolCallId"] ?? part["toolUseId"] ?? part["id"];
+        calls.set(id, { name, input });
+      } else if (RESULTS.has(kind)) {
+        const id =
+          part["tool_use_id"] ??
+          part["call_id"] ??
+          part["tool_call_id"] ??
+          part["toolCallId"] ??
+          part["toolUseId"];
+        const call = calls.get(id);
+        if (!call) continue;
+        calls.delete(id);
+        const answer = part["content"] ?? part["output"];
+        const input = parsed(call.input);
+        if (call.name === search) {
+          yield { request: stringsIn(input).join(" "), answer: JSON.stringify(answer) ?? "" };
+        } else if (!failed(part)) {
+          const inner = search && (input as Fields | null | undefined)?.["name"];
+          yield [call.name, inner].filter((name) => typeof name === "string");
+        }
+      }
+    }
+  }
+}
+
+/** Whether the answer to a search names the tool. */
+function shows({ answer }: Search, name: string): boolean {
+  if (answer === undefined) return true;
+  const own = name.replace(/[^\w-]/g, "\\$&");
+  return new RegExp(`(?<![\\w-])${own}(?![\\w-])`).test(answer);
+}
+
+const listOf = (value: unknown): Fields[] =>
+  Array.isArray(value) ? value.filter((part) => typeof part === "object" && part !== null) : [];
+
+/** The text of a message, without the results of tools. */
+function textOf(content: unknown): string {
+  if (typeof content === "string") return content.trim();
+  const texts = listOf(content).map((part) => part["text"]);
+  return texts
+    .filter((text) => typeof text === "string")
+    .join(" ")
+    .trim();
+}
+
+/** The Bedrock Converse API wraps a call and a result into a field of their own. */
+function unwrapped(part: Fields): Fields {
+  if (part["toolUse"]) return { ...(part["toolUse"] as Fields), type: "tool_use" };
+  if (part["toolResult"]) return { ...(part["toolResult"] as Fields), type: "tool_result" };
+  return part;
+}
+
+/** The AI SDK marks an error in the type of the output, such as `error-text`. */
+function failed(result: Fields): boolean {
+  const type = (result["output"] as Fields | undefined)?.["type"];
+  const isError = typeof type === "string" && /^(error|execution-denied)/.test(type);
+  return isError || Boolean(result["is_error"]) || result["status"] === "error";
+}
+
+/** The input of a call, which some formats keep as JSON. */
+function parsed(input: unknown): unknown {
+  if (typeof input !== "string") return input;
+  try {
+    return JSON.parse(input);
+  } catch {
+    return input;
+  }
+}
+
+function stringsIn(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (typeof value !== "object" || value === null) return [];
+  return Object.values(value).flatMap(stringsIn);
+}

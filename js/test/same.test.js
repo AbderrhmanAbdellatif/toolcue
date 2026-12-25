@@ -4,7 +4,9 @@ import { test } from "node:test";
 import { Index } from "toolcue";
 
 const file = new URL("../../tests/same.json", import.meta.url);
-const { servers, searches, supply, suppliers } = JSON.parse(readFileSync(file, "utf8"));
+const { servers, searches, lessons, learned, supply, suppliers } = JSON.parse(
+  readFileSync(file, "utf8"),
+);
 
 function indexOf(servers) {
   const index = new Index();
@@ -12,9 +14,7 @@ function indexOf(servers) {
   return index;
 }
 
-test("the results are those of the Rust library", () => {
-  const index = indexOf(servers);
-  assert.ok(searches.length > 100);
+function compare(index, searches) {
   for (const { request, hits } of searches) {
     const found = index.search(request, 8);
     assert.deepEqual(
@@ -27,6 +27,18 @@ test("the results are those of the Rust library", () => {
       assert.ok(difference <= 1e-5 * score, `${request}: ${name} has ${score}`);
     });
   }
+}
+
+test("the results are those of the Rust library", () => {
+  assert.ok(searches.length > 100);
+  compare(indexOf(servers), searches);
+});
+
+test("the results after learning are those of the Rust library", () => {
+  const index = indexOf(servers);
+  for (const [request, server, name] of lessons) index.learn(request, name, server);
+  assert.ok(learned.length > 40);
+  compare(index, learned);
 });
 
 test("the suppliers are those of the Rust library", () => {

@@ -16,8 +16,8 @@ python3 benchmark/prepare.py
 cd benchmark && cargo run --release
 ```
 
-The same holds for the suppliers. There the numbers come from `pip install ./python && python3 benchmark/suppliers.py`. An MCP server where a proposal is wrong or missing is welcome as an issue, best with its answer to `tools/list`.
+The same holds for learning, with `cargo run --release -- data learn`, and for the suppliers. There the numbers come from `pip install ./python && python3 benchmark/suppliers.py`. An MCP server where a proposal is wrong or missing is welcome as an issue, best with its answer to `tools/list`.
 
-The ranking exists twice, in `src` and in `js/src`, and a change goes into both. `UPDATE_SAME=1 cargo test --test same` writes the new results of the crate to `tests/same.json`, and `npm test` then says whether the npm package gives the same.
+The ranking exists twice, in `src` and in `js/src`, and a change goes into both. `UPDATE_SAME=1 cargo test --test same` writes the new results of the crate to `tests/same.json`, and `npm test` then says whether the npm package gives the same. `lessons` exists in Python and in TypeScript, and both must read the chats in `tests/chats.json` alike.
 
 The crate stays small: no `unsafe`, no dependency besides `serde_json`, and Rust 1.74 must keep working.

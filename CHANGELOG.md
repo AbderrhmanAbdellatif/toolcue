@@ -2,6 +2,17 @@
 
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a change of ranking or of the minimum Rust version comes with a new minor version.
 
+## 0.4.0
+
+- **Learning.** `index.learn(request, ...)` tells the index which tool answered a request, and later requests with some of the same words find this tool, also when its definition says none of them or is in another language. It needs no model, takes 10 to 20 microseconds, and gives the same results in Rust, Python and JavaScript. On nine datasets, learning from one half of the requests raises those of the other half that get every needed tool from 48.0% to 63.6%, or to 52.6% when it hears only of the tools that it found itself. Where it helps and where not is in [BENCHMARK.md](docs/BENCHMARK.md#learning).
+- Python and JavaScript: `lessons` reads a finished chat and finds what there is to learn. It knows the messages of the Anthropic, OpenAI and Bedrock Converse APIs, of LangChain, Pydantic AI, the AI SDK and Strands Agents.
+- Searches that can learn: `ToolcueToolRetriever` for LangChain, the new `ToolcueSearch` for Pydantic AI, `createSearch` for the AI SDK, `createSearchStrategy` for Strands Agents, and `ToolcueSearchTransform` for FastMCP.
+- The MCP gateway learns by itself and can keep it in a file: `mcp-gateway servers.json lessons.jsonl`.
+- Rust: `Field::Request`, the reason that `explain` gives for a tool that was found by an earlier request.
+- Benchmark: `cargo run --release -- data learn`, with all languages of International Tool Calling.
+
+An index that learned nothing gives the results of 0.3.1, to the last digit, and is as fast. A size-optimized Rust program grows by 229 KB instead of 205 KB, and the npm package is 13 KB compressed instead of 11 KB.
+
 ## 0.3.1
 
 - Python: the type hints now have `Index.suppliers` and `Supplier`. In 0.3.0 the method worked, but type checkers and editors called it an error.

@@ -12,12 +12,16 @@ pub struct Definition {
 pub struct Request {
     pub text: String,
     pub needed: Vec<Vec<usize>>,
+    /// Whether the request and the needed tool are written in different scripts.
+    pub other_script: bool,
 }
 
 pub struct Dataset {
     pub name: String,
     pub tuning: bool,
     pub tools: Vec<Definition>,
+    /// Earlier requests, in the one set that has them apart.
+    pub past: Vec<Request>,
     pub requests: Vec<Request>,
 }
 
@@ -27,19 +31,8 @@ impl Dataset {
         let value: Value = serde_json::from_str(&text).expect("valid JSON");
         let string = |v: &Value| v.as_str().unwrap_or_default().to_string();
         let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
-        Dataset {
-            name: string(&value["name"]),
-            tuning: value["role"] == "dev",
-            tools: list(&value["tools"])
-                .iter()
-                .map(|t| Definition {
-                    name: string(&t["name"]),
-                    server: string(&t["server"]),
-                    description: string(&t["description"]),
-                    schema: t["schema"].clone(),
-                })
-                .collect(),
-            requests: list(&value["queries"])
+        let requests = |v: &Value| -> Vec<Request> {
+            list(v)
                 .iter()
                 .map(|q| Request {
                     text: string(&q["q"]),
@@ -52,8 +45,24 @@ impl Dataset {
                                 .collect()
                         })
                         .collect(),
+                    other_script: q["other_script"] == true,
+                })
+                .collect()
+        };
+        Dataset {
+            name: string(&value["name"]),
+            tuning: value["role"] == "dev",
+            tools: list(&value["tools"])
+                .iter()
+                .map(|t| Definition {
+                    name: string(&t["name"]),
+                    server: string(&t["server"]),
+                    description: string(&t["description"]),
+                    schema: t["schema"].clone(),
                 })
                 .collect(),
+            past: requests(&value["past"]),
+            requests: requests(&value["queries"]),
         }
     }
 

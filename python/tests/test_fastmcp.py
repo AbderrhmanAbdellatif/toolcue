@@ -8,7 +8,7 @@ from fastmcp import Client, FastMCP
 from toolcue.fastmcp import ToolcueSearchTransform
 
 
-def server(**options):
+def server(transform=None, **options):
     mcp = FastMCP("office")
 
     @mcp.tool
@@ -25,7 +25,7 @@ def server(**options):
     def query_air_quality(city: str) -> str:
         return "good"
 
-    mcp.add_transform(ToolcueSearchTransform(**options))
+    mcp.add_transform(transform or ToolcueSearchTransform(**options))
     return mcp
 
 
@@ -90,6 +90,15 @@ def test_suppliers_come_after_the_hits():
     assert found(chat(), "message") == ["send_message"]
     assert found(chat(suppliers=3), "message") == ["send_message", "list_channels"]
     assert found(chat(suppliers=3), "rooms") == ["list_channels"]
+
+
+def test_learns_what_the_server_tells():
+    transform = ToolcueSearchTransform()
+    mcp = server(transform)
+    assert found(mcp, "book a table") == []
+    transform.learn("book a table for two", "createEvent")
+    assert found(mcp, "book a table") == ["createEvent"]
+    assert found(server(), "book a table") == []
 
 
 def test_changes_to_the_server_are_seen():

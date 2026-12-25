@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { lessons } from "toolcue";
 import { search } from "toolcue/ai";
 
 const forecast = { name: "get_forecast", description: "查询指定城市的天气预报" };
@@ -80,6 +81,7 @@ test("an agent of the AI SDK finds a tool and calls it", { skip: old }, async ()
     prompt: "上海明天的天气怎么样？",
   });
   assert.equal(result.text, "晴");
+  assert.deepEqual(lessons(result.responseMessages, "search"), [["查询天气", "get_forecast"]]);
   assert.deepEqual(cities, ["上海"]);
   assert.deepEqual(
     model.doGenerateCalls.map((options) => options.tools.map(({ name }) => name)),

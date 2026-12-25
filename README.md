@@ -9,12 +9,13 @@ Tool search for AI agents. Give it hundreds of MCP or function tools and a short
 
 An agent with many MCP servers cannot send every tool definition to the model on every turn. The usual answer is to send one search tool and load the rest on demand. `toolcue` is the search behind that tool:
 
-- **Fast and small.** About 25 microseconds for a few keywords among 1,000 tools, 80 for a full question. It adds about 220 KB to a size-optimized program, with no model, no network and no `unsafe`. `serde_json` is the only dependency, and it is optional.
+- **Fast and small.** About 25 microseconds for a few keywords among 1,000 tools, 80 for a full question. It adds about 230 KB to a size-optimized program, with no model, no network and no `unsafe`. `serde_json` is the only dependency, and it is optional.
 - **Made for tool names.** `mcp__github__createPullRequest` is found by "pull request", by `create_pull_request` and by its full name.
 - **Covers a request with several steps.** Near-copies of a tool already found are held back, so "check the weather and email it" gets a tool for each part.
 - **Knows what the found tools need.** `send_message` needs a `channel_id`. `list_channels` gives it but shares no word with the request, and `toolcue` adds it on demand, from names and schemas alone ([how well](#tools-that-other-tools-need)).
+- **Learns from use.** Tell it which tool answered a request, and later requests like it find that tool, whatever its description says and whatever language they are in. On nine datasets, that lifts the requests that get every needed tool from 48% to 64%, or to 53% when it hears only of the tools that it found itself ([how](#it-learns-from-use)).
 - **Chinese and Arabic too.** On Chinese tools, nine of the twelve other searches we measured succeed for fewer than 13% of requests, and `toolcue` for 74% and 97% ([numbers](#other-languages)).
-- **Always the same answer.** The order in which servers connect never changes a result. Equal runs send equal prompts, which prompt caches need.
+- **Always the same answer.** The order in which servers connect, or in which it learned, never changes a result. Equal runs send equal prompts, which prompt caches need.
 
 | You use | Start with |
 |---|---|
@@ -105,7 +106,7 @@ The same measure, with both the requests and the descriptions in Chinese or Arab
 
 The searches of seven frameworks and of Pi are [further down](#compared).
 
-The requests were written by models that knew the tools, so real ones will do worse everywhere. A request in one language does not find tools described in another: no word search can do that.
+The requests were written by models that knew the tools, so real ones will do worse everywhere. A request in one language does not find tools described in another, until the index has [learned](#it-learns-from-use) from one like it.
 
 ## Tools that other tools need
 
@@ -169,9 +170,75 @@ How often is a proposal right? On 18 public MCP servers with 1,360 tools, 92% of
 
 The AI SDK and Strands Agents cut the list themselves, so there suppliers would take the place of hits.
 
+## It learns from use
+
+"Book a table for two" shares no word with `create_event`, "Add an event to the calendar", so no word search finds it. When the model gets there in the end, tell the index:
+
+```rust
+use toolcue::{Index, Tool};
+
+let mut index = Index::new();
+index.add(Tool::new("create_event").server("calendar").description("Add an event to the calendar."));
+assert!(index.search("book a table for two", 5).is_empty());
+
+index.learn("book a table for Friday", "calendar", "create_event");
+
+let hits = index.search("book a table for two", 5);
+assert_eq!(hits[0].name, "create_event");
+```
+
+This needs no model and no training, and takes about 10 microseconds. A new request counts as far as it has the same words as an earlier one, and rare words count more. So one request in Arabic is enough for the next one to find a tool that is described in English.
+
+Requests for which every needed tool is in the first 5, in %. One half of the requests of each dataset, drawn by lot, was learned, and the other half is new:
+
+| Dataset | Before | After |
+|---|---:|---:|
+| OTS-MCP-1k | 58.4 | **64.2** |
+| LiveMCPBench | 19.6 | **23.2** |
+| ToolBench | 38.0 | **44.9** |
+| API-Bank | 45.7 | **71.2** |
+| Toolink | 37.6 | **81.2** |
+| Gorilla | 31.8 | 32.5 |
+| BFCL live | 79.1 | **91.7** |
+| Seal-Tools | 80.8 | 81.3 |
+| MetaTool | 40.8 | **82.0** |
+| Mean | 48.0 | **63.6** |
+| ITC, all languages, 3,757 tools \* | 64.5 | **73.5** |
+| ITC, only where request and tool are in different scripts \* | 20.6 | **46.0** |
+
+\* With the 14,623 requests of its training part learned, and the 1,632 of its test part new.
+
+It helps as far as the same tools are needed again. Here the index heard of every needed tool. An agent knows only of the tools that it found, and with these alone the mean rises to 52.6. Requests that need only tools which nobody has used yet lose about one point: 62.6 to 61.3 ([more](docs/BENCHMARK.md#learning)).
+
+**From a chat.** `lessons` reads a finished chat, in Python and JavaScript, and says what there is to learn:
+
+```python
+from toolcue import Index, lessons
+
+for request, name in lessons(messages, search="search_tools"):
+    index.learn(request, name)
+```
+
+It pairs each call that worked with the search that had shown the tool. Searches right before that one which led nowhere count as first tries: when the model looked for "book a table", then for "calendar event", and then called `create_event`, both find it the next time. It knows the messages of the Anthropic, OpenAI and Bedrock Converse APIs and of the frameworks below. Without `search`, it pairs the messages of the user with the tools that were called next. When a chat goes on, give it only the new messages, because what it reads again counts again.
+
+| In | Learns with |
+|---|---|
+| Rust | `index.learn(request, server, name)` |
+| Python, JavaScript | `index.learn(request, name, server)` |
+| LangChain | `ToolcueToolRetriever().learn(request, name)` |
+| Pydantic AI | `ToolcueSearch().learn(request, name)` |
+| AI SDK | `createSearch().learn(request, name)` |
+| Strands Agents | `createSearchStrategy().learn(request, name)` |
+| FastMCP | `ToolcueSearchTransform().learn(request, name)`, if your server knows which search a call belongs to |
+| [MCP gateway](examples/mcp-gateway) | nothing, it learns by itself |
+
+The searches for LiveKit Agents and Pi do not learn yet.
+
+What it learned lives in memory. To keep it, save the pairs, and learn them again at the next start. For each tool the last 50 different requests count. Everyone who searches an index gets the results of what it learned: use one index for each user, or for a team that trusts each other.
+
 ## When to use something else
 
-`toolcue` matches words. When a person's own sentence is the query and it shares no words with the right tool, an embedding model finds more: on OTS-MCP-1k, a 0.6B embedder reaches 83.6 nDCG@10 and `toolcue` 63.1. If you already run one, use it. `toolcue` fits when the model writes the query, when names matter, or when a search must cost nothing.
+`toolcue` matches words. When a person's own sentence is the query and it shares no words with the right tool or an earlier request, an embedding model finds more: on OTS-MCP-1k, a 0.6B embedder reaches 83.6 nDCG@10 and `toolcue` 63.1. If you already run one, use it. `toolcue` fits when the model writes the query, when names matter, or when a search must cost nothing.
 
 With only a handful of tools, send them all.
 
@@ -312,7 +379,7 @@ With the official SDKs, the tool runner does the rest: complete examples in [Typ
 
 **OpenAI.** Add `{ "type": "tool_search", "execution": "client", ... }` to `tools`. When the model emits a `tool_search_call`, return a `tool_search_output` with the definitions of the hits ([documentation](https://developers.openai.com/api/docs/guides/tools-tool-search)).
 
-**MCP.** [examples/mcp-gateway](examples/mcp-gateway) is a complete MCP server in one file. It connects to any number of MCP servers and shows the model two tools, `search_tools` and `call_tool`. A search also returns [what the found tools need](#tools-that-other-tools-need).
+**MCP.** [examples/mcp-gateway](examples/mcp-gateway) is a complete MCP server in one file. It connects to any number of MCP servers and shows the model two tools, `search_tools` and `call_tool`. A search also returns [what the found tools need](#tools-that-other-tools-need), and every call that works [teaches it](#it-learns-from-use) something for the next search.
 
 **rig.** [examples/rig-agent](examples/rig-agent) lets `AgentBuilder::retrieved_tools` pick tools by keyword, without an embedding model.
 
@@ -388,7 +455,7 @@ for (const hit of index.search("open a pull request")) {
 }
 ```
 
-The package is the same ranking in TypeScript, without dependencies: 11 KB compressed, for Node 20 or newer, Bun, Deno, browsers and Cloudflare Workers.
+The package is the same ranking in TypeScript, without dependencies: 13 KB compressed, for Node 20 or newer, Bun, Deno, browsers and Cloudflare Workers.
 
 ## Good to know
 

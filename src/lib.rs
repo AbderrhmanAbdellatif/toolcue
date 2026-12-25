@@ -36,6 +36,8 @@
 //!   already cover are held back, so a request with two steps gets a tool for each.
 //! * **Knows what the found tools need.** [`Index::suppliers`] brings
 //!   `list_channels` with `send_message`, because it gives the `channel_id`.
+//! * **Learns from use.** After [`Index::learn`], later requests with some of the
+//!   same words find the tool that answered this one, in any language.
 //! * **Is deterministic.** The order of insertion never changes the result, which
 //!   keeps prompt caches valid.
 //!

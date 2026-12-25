@@ -13,11 +13,51 @@ from typing import Any
 from pydantic_ai import RunContext
 from pydantic_ai.tools import ToolDefinition
 
-from ._rank import index_of, rank
+from ._rank import Learner, rank
 
-__all__ = ["search", "search_with_suppliers"]
+__all__ = ["ToolcueSearch", "search", "search_with_suppliers"]
 
 BEST = 5
+
+
+class ToolcueSearch(Learner):
+    """A `strategy` for `ToolSearch` that can learn.
+
+    Give `learn` what `toolcue.lessons` finds in the messages of a run, and later searches
+    get better:
+
+        search = ToolcueSearch()
+        agent = Agent(model, toolsets=[...], capabilities=[ToolSearch(strategy=search, tools="all")])
+
+        result = agent.run_sync("Lunch with Anna at noon")
+        for request, name in lessons(result.new_messages(), search="search_tools"):
+            search.learn(request, name)
+
+    `suppliers` is how many tools that give ids or names come after the best five, as
+    `list_channels` does for `send_message`. Tools that the run has already found come last,
+    so that searching again brings new ones.
+    """
+
+    def __init__(self, *, suppliers: int = 0) -> None:
+        super().__init__()
+        self._suppliers = suppliers
+
+    def __call__(self, ctx: RunContext[Any], queries: Sequence[str], tools: Sequence[ToolDefinition]) -> list[str]:
+        index = self._index_of(
+            [
+                {"name": tool.name, "description": tool.description, "inputSchema": tool.parameters_json_schema}
+                for tool in tools
+            ]
+        )
+        known = ctx.discovered_tool_names
+        names = sorted(rank(index, queries), key=known.__contains__)
+        first = [name for name in names[:BEST] if name not in known]
+        needed = [tool.name for tool in index.suppliers(first, len(tools)) if tool.name not in known]
+        return list(dict.fromkeys([*first, *needed[: self._suppliers], *names]))
+
+
+_plain = ToolcueSearch()
+_with_suppliers = ToolcueSearch(suppliers=3)
 
 
 def search(ctx: RunContext[Any], queries: Sequence[str], tools: Sequence[ToolDefinition]) -> list[str]:
@@ -25,7 +65,7 @@ def search(ctx: RunContext[Any], queries: Sequence[str], tools: Sequence[ToolDef
 
     Tools that the run has already found come last, so that searching again brings new ones.
     """
-    return _search(ctx, queries, tools, suppliers=0)
+    return _plain(ctx, queries, tools)
 
 
 def search_with_suppliers(
@@ -36,20 +76,4 @@ def search_with_suppliers(
     A search for "message the team" finds `send_message`, and `list_channels` comes along
     because it gives the `channel_id`.
     """
-    return _search(ctx, queries, tools, suppliers=3)
-
-
-def _search(
-    ctx: RunContext[Any], queries: Sequence[str], tools: Sequence[ToolDefinition], suppliers: int
-) -> list[str]:
-    index = index_of(
-        [
-            {"name": tool.name, "description": tool.description, "inputSchema": tool.parameters_json_schema}
-            for tool in tools
-        ]
-    )
-    known = ctx.discovered_tool_names
-    names = sorted(rank(index, queries), key=known.__contains__)
-    first = [name for name in names[:BEST] if name not in known]
-    needed = [tool.name for tool in index.suppliers(first, len(tools)) if tool.name not in known]
-    return list(dict.fromkeys([*first, *needed[:suppliers], *names]))
+    return _with_suppliers(ctx, queries, tools)

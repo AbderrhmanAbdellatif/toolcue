@@ -13,6 +13,10 @@ Output, one JSON file per dataset:
 
 Each entry of "gold" is one tool the request needs, given as the list of tools
 that are accepted for it (more than one when tools are interchangeable).
+
+itc_all also has "past", the requests of its own training part in the same form,
+and "other_script" says for each request whether its needed tool is described in
+another script.
 """
 
 import ast
@@ -23,6 +27,7 @@ import random
 import re
 import subprocess
 import sys
+import unicodedata
 import zipfile
 from glob import glob
 
@@ -235,6 +240,41 @@ def itc(cache):
     yield {"name": "itc_zh", "role": "test", "tools": tools, "queries": queries}
 
 
+def script(text):
+    names = [unicodedata.name(c, "").split(" ")[0] for c in text if c.isalpha()]
+    return max(set(names), key=names.count, default="")
+
+
+def itc_all(cache):
+    """All languages, with the training part as earlier requests. Tools with the same name and text are one."""
+    tools, order, parts = [], {}, {"train": [], "test": []}
+    for part, queries in parts.items():
+        path = os.path.join(cache, "itc", "dataset", part, f"tool_call_{part}.json")
+        for task in json.load(open(path, encoding="utf-8")):
+            listed = task["system"].split("JSON format)", 1)[1].split("Please strictly follow", 1)[0]
+            local = []
+            for t in ast.literal_eval(listed.strip()):
+                name = str(t.get("api_name") or t.get("name") or "")
+                text = str(t.get("api_description") or t.get("description") or "")
+                if (name, text) not in order:
+                    params = t.get("parameters") if isinstance(t.get("parameters"), dict) else {}
+                    for p in (t.get("required_parameters") or []) + (t.get("optional_parameters") or []):
+                        if isinstance(p, dict):
+                            params[str(p.get("name"))] = {"description": str(p.get("description") or "")}
+                    order[name, text] = len(tools)
+                    tools.append({"name": name, "server": None, "description": text,
+                                  "schema": params if "properties" in params else obj(params)})
+                local.append(order[name, text])
+            request, answer = task["conversations"][0]["content"], task["conversations"][-1]["content"]
+            action = re.search(r'"Action"\s*:\s*"\[(.*)\]"', answer, re.S)
+            called = [i for i in local if action and
+                      re.search(r"(?:^|[,\s])" + re.escape(tools[i]["name"]) + r"\s*\(", action.group(1))]
+            if called:
+                other = script(request) != script(tools[called[0]]["description"])
+                queries.append({"q": request, "gold": [[i] for i in dict.fromkeys(called)], "other_script": other})
+    yield {"name": "itc_all", "role": "test", "tools": tools, "past": parts["train"], "queries": parts["test"]}
+
+
 def arabic(cache):
     sample = json.load(open(os.path.join(HERE, "arabic.json"), encoding="utf-8"))
     for role in ("dev", "test"):
@@ -246,7 +286,7 @@ def main():
     cache = os.environ.get("TOOLCUE_CACHE", os.path.join(out, "sources"))
     fetch(cache)
     os.makedirs(out, exist_ok=True)
-    for convert in (bfcl, sealtools, metatool, livemcp, ots, toolret, acebench, itc, arabic):
+    for convert in (bfcl, sealtools, metatool, livemcp, ots, toolret, acebench, itc, itc_all, arabic):
         for data in convert(cache):
             with open(os.path.join(out, data["name"] + ".json"), "w", encoding="utf-8") as f:
                 json.dump(data, f, ensure_ascii=False)

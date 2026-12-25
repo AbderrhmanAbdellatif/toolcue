@@ -129,12 +129,64 @@ fn the_order_of_insertion_changes_nothing() {
 }
 
 #[test]
+fn the_order_of_learning_changes_nothing() {
+    let mut random = Random(37);
+    let mut changed = 0;
+    for _ in 0..20 {
+        let mut tools: Vec<Tool> = (0..60).map(|_| random.tool()).collect();
+        let plain: Index = tools.iter().cloned().collect();
+        let mut lessons: Vec<(String, usize)> = (0..120)
+            .map(|_| (random.words(6, " "), random.next(tools.len())))
+            .collect();
+        let requests: Vec<String> = (0..30).map(|_| random.words(8, " ")).collect();
+        let mut taught = |tools: &[Tool], lessons: &[(String, usize)], first: usize| -> Index {
+            let mut index = Index::new();
+            let mut left = tools.to_vec();
+            random.shuffle(&mut left);
+            for (at, (request, tool)) in lessons.iter().enumerate() {
+                if at == first {
+                    index.extend(left.drain(..));
+                }
+                index.learn(request, tools[*tool].server_name(), tools[*tool].name());
+            }
+            index.extend(left);
+            index
+        };
+        // Equal tools must be the same one, whatever order they are added in.
+        let mut known = std::collections::HashSet::new();
+        tools.retain(|t| known.insert((t.server_name().to_string(), t.name().to_string())));
+        lessons
+            .iter_mut()
+            .for_each(|(_, tool)| *tool %= tools.len());
+        let first = taught(&tools, &lessons, 0);
+        changed += usize::from(results(&first, &requests) != results(&plain, &requests));
+        for at in [30, 120] {
+            let mut order: Vec<usize> = (0..lessons.len()).collect();
+            Random(at as u64 + 5).shuffle(&mut order);
+            let mixed: Vec<_> = order.iter().map(|at| lessons[*at].clone()).collect();
+            let other = taught(&tools, &mixed, at);
+            assert_eq!(results(&first, &requests), results(&other, &requests));
+        }
+    }
+    assert_eq!(changed, 20);
+}
+
+#[test]
 fn a_changed_index_equals_a_new_one() {
     let mut random = Random(23);
+    let mut changed = 0;
     for _ in 0..20 {
         let mut index = Index::new();
         let mut tools: Vec<Tool> = Vec::new();
+        let mut lessons: Vec<(String, Tool)> = Vec::new();
         for _ in 0..200 {
+            if random.next(3) == 0 {
+                let some = random.tool();
+                let tool = tools.get(random.next(80)).unwrap_or(&some).clone();
+                let request = random.words(6, " ");
+                index.learn(&request, tool.server_name(), tool.name());
+                lessons.push((request, tool));
+            }
             if random.next(3) == 0 && !tools.is_empty() {
                 let gone = tools.swap_remove(random.next(tools.len()));
                 assert!(index.remove(gone.server_name(), gone.name()));
@@ -152,10 +204,77 @@ fn a_changed_index_equals_a_new_one() {
             assert_eq!(index.len(), tools.len());
         }
         let requests: Vec<String> = (0..40).map(|_| random.words(8, " ")).collect();
-        let fresh: Index = tools.into_iter().collect();
+        let mut fresh: Index = tools.into_iter().collect();
+        changed += usize::from(results(&index, &requests) != results(&fresh, &requests));
+        for (request, tool) in &lessons {
+            fresh.learn(request, tool.server_name(), tool.name());
+        }
         assert_eq!(results(&index, &requests), results(&fresh, &requests));
         assert_eq!(suppliers(&index, &requests), suppliers(&fresh, &requests));
     }
+    assert!(changed > 10, "{changed}");
+}
+
+/// A tool keeps its last 50 requests. The others must not count in any way.
+#[test]
+fn what_is_forgotten_leaves_no_trace() {
+    const TOOLS: [&str; 3] = ["one", "two", "three"];
+    let mut random = Random(53);
+    let syllables: Vec<String> = ["b", "d", "g", "k", "l", "m"]
+        .iter()
+        .flat_map(|a| {
+            ["ak", "em", "ol", "ub"]
+                .iter()
+                .map(move |b| format!("{a}{b}"))
+        })
+        .collect();
+    let mut request = |most: usize| -> Vec<&str> {
+        let count = 1 + random.next(most);
+        let words = (0..count).map(|_| syllables[random.next(syllables.len())].as_str());
+        let mut words: Vec<&str> = words.collect();
+        words.sort_unstable();
+        words.dedup();
+        words
+    };
+    let tools = || -> Index {
+        let other = Tool::new("other").description("bak dem gol");
+        TOOLS
+            .iter()
+            .map(|name| Tool::new(*name))
+            .chain([other])
+            .collect()
+    };
+    let mut index = tools();
+    let mut kept: [Vec<(Vec<&str>, usize)>; 3] = Default::default();
+    for round in 0..3_000 {
+        let which = round * round % 7 % 3;
+        let words = request(2);
+        index.learn(&words.join(" "), "", TOOLS[which]);
+        let own = &mut kept[which];
+        let known = own.iter().position(|(known, _)| *known == words);
+        let times = known.map_or(0, |at| own.remove(at).1);
+        own.push((words, times + 1));
+        if own.len() > 50 {
+            own.remove(0);
+        }
+        if round % 100 == 99 {
+            let mut fresh = tools();
+            for (name, own) in TOOLS.iter().zip(&kept) {
+                for (words, times) in own {
+                    for _ in 0..*times {
+                        fresh.learn(&words.join(" "), "", name);
+                    }
+                }
+            }
+            let requests: Vec<String> = (0..20).map(|_| request(4).join(" ")).collect();
+            assert_eq!(
+                results(&index, &requests),
+                results(&fresh, &requests),
+                "{round}"
+            );
+        }
+    }
+    assert!(kept.iter().all(|own| own.len() == 50));
 }
 
 #[test]
@@ -172,10 +291,19 @@ fn an_emptied_index_is_like_a_new_one() {
 #[test]
 fn reasons_add_up_to_the_score() {
     let mut random = Random(37);
-    let index: Index = (0..80).map(|_| random.tool()).collect();
+    let mut index: Index = (0..80).map(|_| random.tool()).collect();
     let mut checked = 0;
-    for _ in 0..200 {
+    for round in 0..400 {
         let request = random.words(6, " ");
+        if round >= 200 {
+            let hits = index.search(&request, 9);
+            let last = hits
+                .last()
+                .map(|hit| (hit.server.to_string(), hit.name.to_string()));
+            if let Some((server, name)) = last {
+                index.learn(&random.words(6, " "), &server, &name);
+            }
+        }
         if let Some(hit) = index.search(&request, 1).first() {
             let sum: f32 = index
                 .explain(&request, hit.server, hit.name)
@@ -189,7 +317,7 @@ fn reasons_add_up_to_the_score() {
             checked += 1;
         }
     }
-    assert!(checked > 100);
+    assert!(checked > 300);
 }
 
 #[test]
@@ -233,8 +361,18 @@ fn any_text_is_safe() {
                 .returns(text(12)),
         );
     }
-    for _ in 0..2000 {
+    for round in 0..2000 {
         let request = text(40);
+        if round % 2 == 0 {
+            index.learn(&text(30), &text(6), &text(20));
+            let hits = index.search(&request, 1);
+            let hit = hits
+                .first()
+                .map(|hit| (hit.server.to_string(), hit.name.to_string()));
+            if let Some((server, name)) = hit {
+                index.learn(&text(30), &server, &name);
+            }
+        }
         let hits = index.search(&request, 5);
         assert!(hits.len() <= 5);
         assert!(index.suppliers(&hits, 3).len() <= 3);

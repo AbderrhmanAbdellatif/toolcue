@@ -31,6 +31,7 @@ class Index:
     def search(
         self, request: str, limit: int = 5, allowed: Callable[[Hit], bool] | None = None
     ) -> list[Hit]: ...
+    def learn(self, request: str, name: str, server: str = "") -> bool: ...
     def suppliers(
         self,
         tools: Sequence[Hit | Supplier | str],

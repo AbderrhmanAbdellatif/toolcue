@@ -12,6 +12,7 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.tools import StructuredTool, Tool
 
+from toolcue import lessons
 from toolcue.langchain import ToolcueToolRetriever
 
 
@@ -114,6 +115,33 @@ def test_suppliers_come_after_the_hits():
         hits = ToolcueToolRetriever(k=1, suppliers=3).retrieve(query, tools, None)
         assert [hit.tool.name for hit in hits][1:] == ["list_channels"]
         assert hits[0].score > 0 and hits[1].score is None
+
+
+def test_learns_from_the_messages_of_a_run():
+    it, _ = agent(("tool_search", {"query": "arrange lunch"}), *CALLS, ("send_email", {"nobody": 1}))
+    messages = it.invoke(START)["messages"]
+    assert messages[-2].status == "error"
+    pairs = lessons(messages, search="tool_search")
+    assert pairs == [("create a calendar event", "createEvent"), ("arrange lunch", "createEvent")]
+
+    retriever = ToolcueToolRetriever()
+    names = lambda query, tools=TOOLS: [hit.tool.name for hit in retriever.retrieve(query, tools, None)]
+    assert names("arrange a lunch") == []
+    for request, name in pairs:
+        retriever.learn(request, name)
+    assert names("arrange a lunch") == ["createEvent"]
+    assert names("arrange a lunch", TOOLS[1:]) == []
+    assert names("arrange a lunch", TOOLS[:1]) == ["createEvent"]
+    assert found("arrange a lunch") == []
+
+
+def test_learns_about_the_tools_of_a_server():
+    tools = [described("open", "Opens it.", "door"), described("open", "Opens it.", "file"), described("shut", "", "door")]
+    retriever = ToolcueToolRetriever()
+    assert retriever.retrieve("let Anna in", tools, None) == []
+    retriever.learn("let Anna in", "open")
+    assert [hit.tool for hit in retriever.retrieve("let Bob in", tools, None)] == []
+    assert [hit.tool for hit in retriever.retrieve("let Anna in", tools, None)] == tools[:2]
 
 
 def test_an_odd_tool_does_not_stop_the_search():

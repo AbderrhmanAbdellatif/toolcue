@@ -111,9 +111,37 @@ These are the servers and requests that the rules were written with, about 70 se
 
 Tried and left out, because it changed nothing or made it worse: ranking the suppliers by the request, proposing tools whose description mentions the thing, a penalty for suppliers that need an id themselves, proposing the same supplier again for another need, skipping parameters that take an object, and finer weights for the closest name.
 
+## What it learns
+
+`learn` keeps the words of a request for the tool that answered it: those that count in a search, without their endings, and without numbers, which belong to one request alone. A new request is compared with each of the earlier ones. Every word has a weight, the rarer the more,
+
+```text
+w = ln(1 + (N + 0.5) / (n + 0.5))
+```
+
+where `N` is the number of tools and `n` the number of tools that answered a request with this word. The likeness of two requests is the cosine of these weights, squared, so that a request with half of the words counts for a quarter:
+
+```text
+likeness = (Σ w² of the shared words)² / (Σ w² of the one × Σ w² of the other)
+```
+
+A tool adds up the likeness of its requests, `S`, and gets this score for them:
+
+```text
+learned = S / (S + 2) × the score of a definition that says every word of the request
+```
+
+One equal request gives a third of the highest score that a definition can have, two give a half, and it never gets above it. Hearing the same request again counts only when the new one has the same words too. So a tool that was right many times comes before one that was called by mistake, but a routine job does not pull everything that is a little like it.
+
+The tool then has two scores, from its definition and from its requests. It gets the higher one, and a tenth of the lower one. A definition that fits well thus needs no lessons, and learning about one tool does not push others far down. The tenth decides between tools that answered the same requests.
+
+What a tool gains is divided among the shared words by weight, and covered words count less here too. Requests stay when their tool is removed, because a server that connects again brings it back, but they count only while it is there. For each tool, the 50 different requests that were learned last are kept, and 20,000 in all.
+
 ## Same tools, same answer
 
 Results depend on the set of tools and never on the order in which they were added, replaced or removed. Equal scores are ordered by name, then by server. This matters because tool definitions are part of the prompt, and a prompt that changes loses its cache.
+
+The same holds for what was learned. Likenesses are added up as whole numbers, because sums of fractions depend on their order in the last digit. The order only decides which requests are the last 50 of a tool.
 
 ## What each part adds
 
@@ -158,6 +186,22 @@ The Arabic rules, on 195 Arabic requests for 36 tools ([arabic.json](../benchmar
 | Words that the request repeats count more | 80.0 | 79.8 | 57.2 | 47.7 |
 
 None of these raised the tuning data by more than 0.2 points. The test data would have been kinder to Porter2 and to the whole-name score. Choosing them for that reason would turn the test data into tuning data.
+
+**Other ways to learn.** What the first half of the requests adds for the second half, in points of "all in 5", as means of the five tuning sets and of 1,500 requests from the training part of ITC. "New tools" are the requests that need only tools which no earlier request needed:
+
+| Version | The whole half: all | New tools | A fifth of it: all | New tools |
+|---|---:|---:|---:|---:|
+| **As shipped** | +6.2 | -2.8 | +2.3 | -0.3 |
+| The requests are added to the descriptions | +6.1 | -6.9 | +2.5 | -1.8 |
+| Both scores are added up | +6.3 | -5.2 | +2.4 | -1.8 |
+| Only the higher score | +5.8 | -1.8 | +2.1 | -0.2 |
+| Three tenths of the lower score instead of one | +6.4 | -3.5 | +2.5 | -0.7 |
+| `S / (S + 1)` instead of `S / (S + 2)` | +5.9 | -5.9 | +2.4 | -1.2 |
+| `S / (S + 4)` | +5.3 | -1.0 | +1.5 | -0.1 |
+| Only the request most alike counts | +5.1 | -1.1 | +2.0 | -0.2 |
+| Tools with few requests get a lead | +6.1 | -0.8 | +1.8 | +0.1 |
+
+Adding the requests to the descriptions needs no code at all, and finds as much. It costs new tools more than twice as much, and an agent that has just connected a new server needs these. Where nearly every request needs a tool that was used before, it is the better way: on the test part of ITC it finds 76.3%, and `learn` 73.5%. The lead for tools with few requests looks best in the first two columns. But then teaching a tool makes it worse for all requests that it already answered well, which nobody would expect.
 
 **A small embedding model.** WordLlama (256 dimensions, 16 MB) was joined with the word ranking by reciprocal rank, equal weights, 100 results from each. On the test datasets the mean nDCG@10 went from 57.1 to 56.7 and "all in 5" from 47.4% to 44.5%. It helped on five of the nine sets, most where descriptions are short and vague (MetaTool), and hurt most where requests need several tools (Seal-Tools, ToolBench). That is not enough to ask every user for a 16 MB file.
 

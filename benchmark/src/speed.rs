@@ -11,7 +11,8 @@ const SHORT: &[&str] = &[
     "list open issues",
 ];
 
-fn median(runs: usize, mut work: impl FnMut()) -> f64 {
+/// The time of the work in microseconds.
+pub fn median(runs: usize, mut work: impl FnMut()) -> f64 {
     let mut times: Vec<f64> = (0..runs)
         .map(|_| {
             let start = Instant::now();

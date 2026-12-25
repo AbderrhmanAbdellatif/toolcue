@@ -1,6 +1,6 @@
 # Benchmark
 
-How often does a search return the tools that a request needs? Seventeen sets of tools and requests, the search rules of three open agents, the searches of seven frameworks and of the coding agent Pi, and `toolcue`.
+How often does a search return the tools that a request needs? Eighteen sets of tools and requests, the search rules of three open agents, the searches of seven frameworks and of the coding agent Pi, and `toolcue`.
 
 ## Repeat it
 
@@ -8,6 +8,7 @@ How often does a search return the tools that a request needs? Seventeen sets of
 python3 benchmark/prepare.py                    # downloads the data, about 130 MB
 cd benchmark
 cargo run --release                             # about 5 minutes on two cores
+cargo run --release -- data learn               # what learning adds, about 2 minutes
 cargo run --release --features ratel            # adds Ratel
 
 pip install "../python[pydantic-ai,fastmcp,langchain,livekit]"
@@ -53,10 +54,11 @@ These are search rules and not products. The first four are rebuilt in [`methods
 | `metatool_multi`: MetaTool, two tools | test | 199 | 497 | 2.0 | MetaTool |
 | `acebench_zh`: ACEBench, Chinese | test | 1,316 | 500 | 1.1 | [ACEBench](https://github.com/ACEBench/ACEBench), MIT |
 | `itc_zh`: International Tool Calling, Chinese | test | 2,782 | 211 | 1.0 | [ITC](https://github.com/QingChengLineOne/International-Tool-Calling-ITC-dataset), no license stated |
+| `itc_all`: the same, all languages, for [learning](#learning) | test | 3,757 | 1,632 | 1.0 | ITC |
 | `arabic_dev`: Arabic Function Calling, 146 rows | tuning | 36 | 146 | 1.0 | [Arabic Function Calling](https://huggingface.co/datasets/HeshamHaroon/Arabic_Function_Calling), Apache-2.0 |
 | `arabic_test`: the same, 49 other rows | test | 36 | 49 | 1.0 | the same |
 
-**Tuning and test.** Every setting of `toolcue` was chosen on the four English tuning sets, and the Arabic rules were written with `arabic_dev`. The test sets were run when the settings were final, and nothing was changed because of them. Two things to know:
+**Tuning and test.** Every setting of `toolcue` was chosen on the four English tuning sets, and the Arabic rules were written with `arabic_dev`. The test sets were run when the settings were final, and nothing was changed because of them. How the settings of learning were chosen is [further down](#learning). Two things to know:
 
 - `bfcl_live`, `seal_test` and `metatool_multi` have their own requests, but share their tools with a tuning set. They flatter `toolcue` more than the other six, so the tables also give the mean of those six alone.
 - An early prototype had been tried on `bfcl_live` before the tuning started.
@@ -457,6 +459,70 @@ python3 suppliers.py judge box tools.json
 
 A supplier is one more definition in the context, on average 0.6 to 2.9 per search above. Finding the suppliers of 5 hits takes 3 to 16 microseconds on the tools of MCP servers. In a set of 573 tools without any server, it takes 124.
 
+## Learning
+
+`Index::learn` tells an index which tool answered a request. What does that add for new requests?
+
+One half of the requests of each set, drawn by lot, was answered before, and the other half is new. The index learned a tenth, a half or all of the first half, and for each request every tool that it needs. The numbers are means of ten draws. The two blocks on the right split the new requests: those that need at least one tool which an earlier request needed too, before and after learning, and those that need only tools which nobody has used yet.
+
+**Every needed tool in the first 5, % of requests**
+
+| Dataset | Earlier requests | Nothing learned | A tenth | A half | All | Used tools, before | After | New tools, before | After |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| ots_mcp_1k | 100 | 58.4 | 59.0 | 61.2 | 64.2 | 53.7 | 63.3 | 67.8 | 66.0 |
+| livemcpbench | 47 | 19.6 | 19.6 | 20.4 | 23.2 | 6.8 | 12.3 | 44.4 | 44.4 |
+| toolret_toolbench | 549 | 38.0 | 39.1 | 42.8 | 44.9 | 33.9 | 47.3 | 42.7 | 42.2 |
+| toolret_apibank | 50 | 45.7 | 49.8 | 64.1 | 71.2 | 39.3 | 68.9 | 93.3 | 88.3 |
+| toolret_toolink | 248 | 37.6 | 71.3 | 78.2 | 81.2 | 35.7 | 91.2 | 44.4 | 43.3 |
+| toolret_gorilla | 250 | 31.8 | 31.8 | 32.2 | 32.5 | 31.2 | 34.5 | 31.9 | 31.9 |
+| bfcl_live | 675 | 79.1 | 83.1 | 89.2 | 91.7 | 78.6 | 93.5 | 81.8 | 80.9 |
+| seal_test | 327 | 80.8 | 81.3 | 82.3 | 81.3 | 80.2 | 80.8 | 94.2 | 93.5 |
+| metatool_multi | 248 | 40.8 | 48.0 | 70.9 | 82.0 | 40.8 | 82.0 | – | – |
+| acebench_zh | 250 | 96.6 | 96.6 | 96.6 | 96.6 | 94.7 | 94.7 | 96.8 | 96.8 |
+| itc_zh | 105 | 73.0 | 73.1 | 73.9 | 73.9 | 71.7 | 75.3 | 73.4 | 73.4 |
+| arabic_test | 24 | 80.8 | 81.6 | 82.8 | 83.6 | 86.9 | 91.7 | 72.4 | 72.4 |
+| Mean of the first 9 | | 48.0 | 53.7 | 60.1 | 63.6 | 44.5 | 63.7 | 62.6 | 61.3 |
+
+It helps as far as the same tools are needed again. The 497 requests of `metatool_multi` need 15 different tools, and those of `toolret_toolink` 214. On `toolret_gorilla`, four of five new requests need a tool that nobody has asked for, and `seal_test` and `acebench_zh` had little to gain.
+
+Requests that need only new tools lose about a point, because tools with earlier requests can come before theirs.
+
+### What the index hears
+
+Every needed tool is more than an agent knows. It sees only the tools that a search showed it, and may call the wrong one:
+
+| Learned | All | With a tool that was used before | Only new tools |
+|---|---:|---:|---:|
+| Nothing learned | 48.0 | 44.5 | 62.6 |
+| Every needed tool | 63.6 | 63.7 | 61.3 |
+| The same, one lesson in five wrong | 61.6 | 61.2 | 61.5 |
+| Needed tools that the search itself found | 52.6 | 49.9 | 62.1 |
+| The same, or else its first result | 52.6 | 49.8 | 62.1 |
+| Every needed tool, added to its description | 63.9 | 67.2 | 57.9 |
+
+The third to last row is what an agent can learn all by itself: it knows only of the needed tools that its own search had in the first five. In the row after it, the agent also calls the first result when no needed tool was there, and that is learned too. On these sets, such mistakes cost nothing. What is not measured here are first tries: when a model finds a tool with its second search, `lessons` also teaches the words of the first one, and these are the words that found nothing. No public data has such pairs.
+
+The last row needs no `learn`: it adds the earlier requests to the descriptions of the tools. For tools in use this is as good, for new ones it costs more. [DESIGN.md](DESIGN.md#what-was-tried-and-left-out) has more ways that were tried.
+
+### Many languages
+
+`itc_all` is International Tool Calling as its authors divided it. The training part is what was learned, the test part is new. In 121 of the 1,632 new requests, the needed tool is described in another script than the request, such as a question in Hindi for a tool with an English description. A word search finds only the few of them that also hold a word of the tool, such as a name, unless a request like them came before:
+
+| Learned | All | Tool in the same script | Tool in another script | With a tool that was used before | Only new tools |
+|---|---:|---:|---:|---:|---:|
+| Nothing learned | 64.5 | 68.1 | 20.6 | 64.5 | 61.7 |
+| Every needed tool | 73.5 | 75.8 | 46.0 | 74.1 | 51.1 |
+| The same, one lesson in five wrong | 71.1 | 73.5 | 42.9 | 71.7 | 53.2 |
+| Needed tools that the search itself found | 66.1 | 69.8 | 21.4 | 66.4 | 55.3 |
+| The same, or else its first result | 64.0 | 67.5 | 23.0 | 64.2 | 57.4 |
+| Every needed tool, added to its description | 76.3 | 78.7 | 47.6 | 77.3 | 42.6 |
+
+Here 97% of the new requests need a tool that was used before, and adding the requests to the descriptions finds more. 47 requests need only new tools: one of them is two points.
+
+This is also where a careless agent does harm. If it calls the first result whenever no needed tool is among the first five, and learns that, it ends at 64.0%, a little below the 64.5% without learning. So teach only what did the job. `lessons` leaves out calls that failed, but it cannot see that a call worked and was still the wrong one.
+
+The settings of `learn` were chosen on the five tuning sets and on the training part of ITC. The test sets were scored several times while the way of learning was still being changed, but only one number was changed after such a look: how many requests are kept in all, from 10,000 to 20,000, because the training part of ITC is larger than the first.
+
 ## Speed, memory and size
 
 Median time in microseconds, one thread:
@@ -474,6 +540,16 @@ Measured on one core of a cloud machine (Intel Xeon, 2.1 GHz) with Rust 1.97. Th
 
 Reading what a tool gives and needs is part of adding it. It takes 10 microseconds and 1.2 KB per tool: version 0.2.4, which did not do that, builds the index of 1,000 tools in 24,000 microseconds on the same machine, and the index takes 3.2 MB. Its searches are as fast.
 
+A search takes longer the more the index has [learned](#learning). Among the 3,757 tools of `itc_all`, in microseconds:
+
+| Learned requests | Rust, search | Rust, learn one | npm, search | npm, learn one |
+|---:|---:|---:|---:|---:|
+| 0 | 66 | | 130 | |
+| 1000 | 93 | 7 | 216 | 18 |
+| 14623 | 232 | 10 | 897 | 17 |
+
+1,000 learned requests take 1.2 MB and 14,623 take 8 MB. Without any, nothing changes: 12,231 searches give the results of version 0.3.1 in the same time.
+
 The npm package in Node 22, on the same machine:
 
 | Tools | Build the index | Search, 3 words | Search, full question |
@@ -488,13 +564,15 @@ A small program that already uses `serde_json` grows by this much, with everythi
 
 | Added crate | Default release profile | `opt-level = "z"`, fat LTO | Crates added |
 |---|---:|---:|---:|
-| `toolcue` | 396 KB | 222 KB | 1 |
-| `toolcue` 0.2.4, without suppliers | 253 KB | 146 KB | 1 |
-| `bm25` 2.3.2 | 1,248 KB | 921 KB | 35 |
+| `toolcue` | 415 KB | 229 KB | 1 |
+| `toolcue` 0.3.1, without learning | 373 KB | 205 KB | 1 |
+| `toolcue` 0.2.4, without suppliers | 229 KB | 128 KB | 1 |
+| `bm25` 2.3.2 | 1,243 KB | 917 KB | 35 |
 
 ## What this does not show
 
 - The requests are sentences that people or models wrote for a benchmark. In an agent, the model writes a short query and can search again when the result is poor. We know of no public data for that. The tables without filler words come closest.
 - Whether an agent finishes its task more often, with the search or with suppliers. That needs runs with real models, which cost money and were not done.
-- Languages other than English, Chinese and Arabic. Japanese and Korean are split like Chinese, but were not measured.
-- Requests in one language for tools described in another. They share no words, so no word search helps.
+- Languages other than English, Chinese and Arabic by themselves. `itc_all` has some requests in many of them. Japanese and Korean are split like Chinese.
+- Requests in one language for tools described in another. They share no words, so no word search helps before it has [learned](#learning) from such requests.
+- How much an agent learns by itself in real use. Here the requests come once each and in any order. Real ones repeat, and an agent finds some tools only with its second search. Both should help `learn`, but no public data shows how much.

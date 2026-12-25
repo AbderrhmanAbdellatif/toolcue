@@ -130,6 +130,26 @@ impl Index {
         ask.map_or(Ok(()), Ask::finish).map(|()| hits)
     }
 
+    /// Learns that this tool answered a request, for the requests to come.
+    ///
+    /// Later searches with some of the same words find the tool, also when its
+    /// definition says none of them. Call this when a tool that the model chose did
+    /// its work, and keep the pairs yourself if they are to outlast the program: what
+    /// is learned lives in memory only.
+    ///
+    /// A tool gets the score of its definition or the score of its earlier requests,
+    /// whichever is higher, and a tenth of the other. The last 50 different requests of
+    /// a tool are kept, also while it is not in the index.
+    ///
+    /// Everyone who searches this index gets the results of what it learned. Keep one
+    /// index for each user, or team, whose requests may not shape the results of others.
+    ///
+    /// Returns whether the request has a word to learn from.
+    #[pyo3(signature = (request, name, server = ""))]
+    fn learn(&mut self, request: &str, name: &str, server: &str) -> bool {
+        self.0.learn(request, server, name)
+    }
+
     /// The tools that supply what these tools need, at most `limit` of them.
     ///
     /// `send_message` needs a `channel_id`, which the user never says. `list_channels`
@@ -248,6 +268,7 @@ fn part(field: Field) -> &'static str {
         Field::ParamName => "param_name",
         Field::ParamDescription => "param_description",
         Field::ParamValue => "param_value",
+        Field::Request => "request",
         _ => "other",
     }
 }

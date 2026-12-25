@@ -122,6 +122,19 @@ def test_supplies_what_named_tools_need():
         index.suppliers("send_message")
 
 
+def test_learns_which_tool_answered(index):
+    assert index.search("book a table for Friday") == []
+    assert index.learn("book a table for two", "create_event", server="office")
+    assert index.search("book a table for Friday")[0].name == "create_event"
+    assert ("tabl", "request") in [reason[:2] for reason in index.explain("a table", "create_event", "office")]
+    assert not index.learn("do it", "create_event", server="office")
+
+    index.learn("tweet the news", "post")
+    assert index.search("tweet this") == []
+    index.add({"name": "post"})
+    assert [hit.name for hit in index.search("tweet this")] == ["post"]
+
+
 def test_explains(index):
     word, part, share = index.explain("email", "sendEmail", server="office")[0]
     assert (word, part) == ("email", "name") and share > 0
@@ -156,7 +169,7 @@ def test_the_type_hints_are_complete():
     """Editors and type checkers know only what the hints say, and nothing else compares them."""
     hints = Path(toolcue.__file__).with_name("_toolcue.pyi").read_text()
     classes = {part.name: part for part in ast.parse(hints).body if isinstance(part, ast.ClassDef)}
-    assert {*classes, "__version__"} == set(toolcue.__all__)
+    assert set(classes) == {name for name in vars(toolcue._toolcue) if name[0] != "_"}
     for name, hinted in classes.items():
         members = vars(getattr(toolcue, name))
         arguments = {part.name: [a.arg for a in part.args.args] for part in hinted.body}

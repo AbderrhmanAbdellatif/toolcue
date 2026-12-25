@@ -7,8 +7,10 @@ use std::fmt;
 use std::ops::Bound;
 use std::sync::Arc;
 
+mod lessons;
 mod suppliers;
 
+use lessons::Lessons;
 pub use suppliers::Supplier;
 use suppliers::Supply;
 
@@ -39,6 +41,8 @@ pub enum Field {
     ParamDescription,
     /// A value that a parameter accepts.
     ParamValue,
+    /// An earlier request that the tool answered, see [`Index::learn`].
+    Request,
 }
 
 impl Field {
@@ -251,7 +255,8 @@ impl Ranker {
 /// An in-memory index of tools.
 ///
 /// Tools can be added, replaced and removed at any time. The result of a search
-/// depends only on the tools in the index, not on the order they arrived in.
+/// depends only on the tools in the index and on what it learned about them, not on
+/// the order they arrived in.
 #[derive(Clone, Default)]
 pub struct Index {
     weights: Weights,
@@ -267,6 +272,7 @@ pub struct Index {
     totals: [u64; FIELDS],
     count: usize,
     supply: Supply,
+    lessons: Lessons,
 }
 
 impl Index {
@@ -305,6 +311,7 @@ impl Index {
             .entry(entry.server.clone())
             .or_default()
             .insert(entry.name.clone(), slot);
+        self.lessons.moved(&entry.server, &entry.name, Some(slot));
         self.entries[slot as usize] = Some(entry);
         self.count += 1;
         new
@@ -324,6 +331,7 @@ impl Index {
         if let Some(entry) = self.entries[slot as usize].take() {
             self.forget(slot, &entry);
         }
+        self.lessons.moved(server, name, None);
         self.free_slots.push(slot);
         self.count -= 1;
         true
@@ -395,20 +403,27 @@ impl Index {
             return Vec::new();
         }
         let ranker = self.ranker();
-        let gains: Vec<Vec<(u32, f32)>> = self
+        let mut gains: Vec<Vec<(u32, f32)>> = self
             .clues(request)
             .iter()
             .map(|clues| self.gains(&ranker, clues))
             .collect();
         let mut scores = vec![0.0_f32; self.entries.len()];
         let mut found: Vec<u32> = Vec::new();
-        for &(slot, gain) in gains.iter().flatten() {
-            let score = &mut scores[slot as usize];
-            if *score == 0.0 {
-                found.push(slot);
+        let mut count = |scores: &mut [f32], gains: &[Vec<(u32, f32)>]| {
+            for &(slot, gain) in gains.iter().flatten() {
+                let score = &mut scores[slot as usize];
+                if *score == 0.0 {
+                    found.push(slot);
+                }
+                *score += gain;
             }
-            *score += gain;
-        }
+        };
+        count(&mut scores, &gains);
+        let learned = self.learned(&ranker, request, &scores);
+        let learned: Vec<_> = learned.into_iter().map(|(_, tools)| tools).collect();
+        count(&mut scores, &learned);
+        gains.extend(learned);
         let exact = self.named_in(request);
         found.extend(exact.iter().filter(|s| scores[**s as usize] == 0.0));
 
@@ -456,6 +471,7 @@ impl Index {
         };
         let ranker = self.ranker();
         let mut reasons = Vec::new();
+        let mut scores = vec![0.0; self.entries.len()];
         for clues in self.clues(request) {
             let best = clues
                 .iter()
@@ -466,6 +482,7 @@ impl Index {
                 })
                 .max_by(|a, b| a.0.total_cmp(&b.0));
             if let Some((gain, parts, clue)) = best {
+                scores[slot as usize] += gain;
                 let sum: f32 = parts.iter().sum();
                 for (field, part) in Field::ALL.into_iter().zip(parts) {
                     if part > 0.0 {
@@ -477,6 +494,14 @@ impl Index {
                     }
                 }
             }
+        }
+        for (word, tools) in self.learned(&ranker, request, &scores) {
+            let gain = tools.iter().find(|(tool, _)| *tool == slot);
+            reasons.extend(gain.map(|(_, score)| Reason {
+                word,
+                field: Field::Request,
+                score: *score,
+            }));
         }
         reasons.sort_by(|a, b| {
             b.score
@@ -638,6 +663,12 @@ impl Index {
             }
         }
         clues
+    }
+
+    /// The tools that hold a word in the form used for matching.
+    fn postings(&self, word: &str) -> &[Posting] {
+        let id = self.vocabulary.get(word);
+        id.map_or(&[], |id| &self.terms[*id as usize].postings)
     }
 
     fn clue(&self, id: u32, weight: f32) -> Clue<'_> {

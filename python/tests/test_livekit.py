@@ -10,6 +10,7 @@ from livekit.agents.beta.toolsets import ToolProxyToolset, ToolSearchToolset
 from livekit.agents.beta.toolsets.tool_search import SearchItem
 from livekit.agents.types import DEFAULT_API_CONNECT_OPTIONS
 
+from toolcue import lessons
 from toolcue.livekit import ToolcueSearchStrategy
 
 
@@ -108,7 +109,7 @@ class Reply(llm.LLMStream):
 
 
 def run(toolset, *calls):
-    """What the tools answer in a session whose model makes these calls, and the tools that it sees."""
+    """A session whose model makes these calls: what the tools answer, what the model sees, what is kept."""
 
     async def talk():
         model = Scripted(*calls)
@@ -121,7 +122,7 @@ def run(toolset, *calls):
             await session.start(Agent(instructions="Help.", tools=[search]))
             result = await session.run(user_input="Plan a party.")
             answers = [event.item.output for event in result.events if event.type == "function_call_output"]
-            return answers, model.seen
+            return answers, model.seen, session.history.items
 
     return asyncio.run(talk())
 
@@ -130,14 +131,15 @@ SEARCH = ("tool_search", {"query": "create event"})
 
 
 def test_agent_finds_a_tool_and_calls_it():
-    answers, seen = run(ToolSearchToolset, SEARCH, ("createEvent", {"title": "Party"}))
+    answers, seen, _ = run(ToolSearchToolset, SEARCH, ("createEvent", {"title": "Party"}))
     assert answers[-1] == "created Party"
     assert seen == [["tool_search"], ["tool_search", "createEvent"], ["tool_search", "createEvent"]]
 
 
 def test_agent_calls_a_tool_through_the_proxy():
     call = ("call_tool", {"name": "createEvent", "parameters": {"title": "Party"}})
-    answers, seen = run(ToolProxyToolset, SEARCH, call)
+    answers, seen, items = run(ToolProxyToolset, SEARCH, call)
     assert json.loads(answers[0].splitlines()[0])["name"] == "createEvent"
     assert answers[-1] == "created Party"
     assert seen == [["tool_search", "call_tool"]] * 3
+    assert lessons(items, search="tool_search") == [("create event", "createEvent")]

@@ -1,10 +1,10 @@
 [package]
 name = "toolcue"
-version = "0.3.1"
+version = "0.4.0"
 edition = "2021"
 rust-version = "1.74"
 license = "MIT OR Apache-2.0"
-description = "Tool search for AI agents: finds the right MCP tools among hundreds, in microseconds, without a model"
+description = "Tool search for AI agents: finds the right MCP tools among hundreds in microseconds, without a model, and learns from use"
 repository = "https://github.com/AbderrhmanAbdellatif/toolcue"
 readme = "README.md"
 keywords = ["mcp", "agent", "tools", "search", "llm"]
@@ -12,6 +12,7 @@ categories = ["artificial-intelligence", "text-processing", "algorithms"]
 include = [
     "/src",
     "/tests",
+    "!/tests/chats.json",
     "/docs/DESIGN.md",
     "/README.md",
     "/CHANGELOG.md",

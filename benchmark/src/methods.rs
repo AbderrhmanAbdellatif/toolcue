@@ -53,7 +53,7 @@ pub fn build(tools: &[Definition]) -> toolcue::Index {
 
 /// Some datasets hold different tools with the same name. A mark without letters
 /// keeps them apart and adds nothing to search for.
-fn servers(tools: &[Definition]) -> Vec<String> {
+pub fn servers(tools: &[Definition]) -> Vec<String> {
     let mut seen: HashMap<(&str, &str), usize> = HashMap::new();
     tools
         .iter()

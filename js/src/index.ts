@@ -1,12 +1,23 @@
+import { content, Lessons, onTop } from "./lessons.js";
 import { suppliersOf, Supply, type Supplier } from "./supply.js";
 import { compact, isStopWord, root, split, stem, type Word } from "./text.js";
 import { read, type Tool } from "./tool.js";
 
+export { lessons } from "./chat.js";
 export type { Supplier } from "./supply.js";
 
-/** A part of a tool that a word was found in. */
+/**
+ * A part of a tool that a word was found in, or `request` for an earlier request that the
+ * tool answered.
+ */
 export type Field =
-  "name" | "server" | "description" | "param_name" | "param_description" | "param_value";
+  | "name"
+  | "server"
+  | "description"
+  | "param_name"
+  | "param_description"
+  | "param_value"
+  | "request";
 
 /** A tool that fits a request. */
 export interface Hit {
@@ -99,11 +110,17 @@ interface Gains {
   readonly values: Float32Array;
 }
 
+/** What each tool gains because earlier requests had this word too. */
+interface Learned extends Gains {
+  readonly word: string;
+}
+
 /**
  * An in-memory index of tools.
  *
  * Tools can be added, replaced and removed at any time. The result of a search
- * depends only on the tools in the index, not on the order they arrived in.
+ * depends only on the tools in the index and on what it learned about them, not on the
+ * order they arrived in.
  */
 export class Index {
   #entries: (Entry | undefined)[] = [];
@@ -117,6 +134,7 @@ export class Index {
   #averages = FIELDS.map(() => 1);
   /** Made for a server when suppliers are asked for, and kept until its tools change. */
   #supplies = new Map<string, Supply>();
+  #lessons = new Lessons();
   #size = 0;
   #made = 0;
   #version = 0;
@@ -147,6 +165,7 @@ export class Index {
     names.delete(name);
     if (names.size === 0) this.#servers.delete(server);
     this.#forget(slot, this.#entries[slot]!);
+    this.#lessons.moved(server, name, false);
     return true;
   }
 
@@ -171,13 +190,19 @@ export class Index {
     const gains = this.#clues(request).map((clues) => this.#gains(clues));
     const scores = new Float32Array(this.#entries.length);
     const found: number[] = [];
-    for (const { slots, values } of gains) {
-      for (let at = 0; at < slots.length; at++) {
-        const slot = slots[at]!;
-        if (scores[slot] === 0) found.push(slot);
-        scores[slot]! += values[at]!;
+    const count = (gains: readonly Gains[]) => {
+      for (const { slots, values } of gains) {
+        for (let at = 0; at < slots.length; at++) {
+          const slot = slots[at]!;
+          if (scores[slot] === 0) found.push(slot);
+          scores[slot]! += values[at]!;
+        }
       }
-    }
+    };
+    count(gains);
+    const learned = this.#learned(request, scores);
+    count(learned);
+    gains.push(...learned);
     const exact = this.#namedIn(request);
     for (const slot of exact) if (scores[slot] === 0) found.push(slot);
 
@@ -191,6 +216,30 @@ export class Index {
       if (!allowed || allowed(hit)) best.add(slot, hit);
     }
     return this.#cover(best, gains, limit);
+  }
+
+  /**
+   * Learns that this tool answered a request, for the requests to come.
+   *
+   * Later searches with some of the same words find the tool, also when its definition says
+   * none of them. Call this when a tool that the model chose did its work, and keep the pairs
+   * yourself if they are to outlast the program: what is learned lives in memory only. The
+   * more of the words a new request has, and the rarer they are, the more it counts.
+   *
+   * A tool gets the score of its definition or the score of its earlier requests, whichever
+   * is higher, and a tenth of the other. So tools that nobody has used yet lose little. The
+   * last 50 different requests of a tool are kept, also while it is not in the index.
+   *
+   * Everyone who searches this index gets the results of what it learned. Keep one index for
+   * each user, or team, whose requests may not shape the results of others.
+   *
+   * Returns whether the request has a word to learn from.
+   */
+  learn(request: string, name: string, server = ""): boolean {
+    const words = content(request);
+    if (words.length === 0) return false;
+    this.#lessons.add(server, name, this.#servers.get(server)?.has(name) ?? false, words);
+    return true;
   }
 
   /**
@@ -228,6 +277,7 @@ export class Index {
     const slot = this.#servers.get(server)?.get(name);
     if (slot === undefined) return [];
     const reasons: Reason[] = [];
+    const scores = new Float32Array(this.#entries.length);
     for (const clues of this.#clues(request)) {
       let gain = 0;
       let parts: number[] = [];
@@ -241,10 +291,15 @@ export class Index {
         parts = this.#parts(slot, postings.counts[at]!);
         word = postings.text;
       }
+      scores[slot]! += gain;
       const sum = parts.reduce((a, b) => f(a + b), 0);
       parts.forEach((part, at) => {
         if (part > 0) reasons.push({ word, field: FIELDS[at]!, score: f(f(gain * part) / sum) });
       });
+    }
+    for (const { word, slots, values } of this.#learned(request, scores)) {
+      const at = slots.indexOf(slot);
+      if (at >= 0) reasons.push({ word, field: "request", score: values[at]! });
     }
     return reasons.sort((a, b) => b.score - a.score || compare(a.word, b.word));
   }
@@ -280,6 +335,7 @@ export class Index {
     let names = this.#servers.get(server);
     if (!names) this.#servers.set(server, (names = new Map()));
     names.set(name, slot);
+    this.#lessons.moved(server, name, true);
     this.#count(entry, 1);
   }
 
@@ -382,7 +438,7 @@ export class Index {
     return postings.shares;
   }
 
-  #rarity({ slots }: Postings): number {
+  #rarity({ slots }: { readonly slots: readonly number[] }): number {
     const found = slots.length;
     return f(Math.log(f(1 + f(f(this.#size - found + 0.5) / f(found + 0.5)))));
   }
@@ -398,6 +454,35 @@ export class Index {
       slots.forEach((slot, at) => best.set(slot, Math.max(best.get(slot) ?? 0, values[at]!)));
     }
     return { slots: [...best.keys()], values: Float32Array.from(best.values()) };
+  }
+
+  /** What earlier requests add to these scores. */
+  #learned(request: string, scores: Float32Array): Learned[] {
+    if (this.#lessons.size === 0) return [];
+    const texts = content(request);
+    const { strengths, words } = this.#lessons.recall(texts, this.#size);
+    const none = { slots: [] };
+    const rarity = (text: string) => this.#rarity(this.#terms.get(text) ?? none);
+    const most = f(f(SATURATION + 1) * texts.reduce((sum, text) => f(sum + rarity(text)), 0));
+
+    const wholes = new Map<object, number>();
+    for (const { weight, tools } of words) {
+      for (const tool of tools) wholes.set(tool, (wholes.get(tool) ?? 0) + weight);
+    }
+    // Each word gets its part, so that a word which better tools cover counts less.
+    return words.flatMap(({ weight, tools }, at) => {
+      const slots: number[] = [];
+      const values: number[] = [];
+      for (const tool of tools) {
+        const slot = this.#servers.get(tool.server)?.get(tool.name);
+        if (slot === undefined) continue;
+        const more = onTop(f(most * strengths.get(tool)!), scores[slot]!);
+        if (!(more > 0)) continue;
+        slots.push(slot);
+        values.push(f(more * f(weight)) / f(wholes.get(tool)!));
+      }
+      return slots.length ? [{ word: texts[at]!, slots, values: Float32Array.from(values) }] : [];
+    });
   }
 
   #clues(request: string): Clue[][] {

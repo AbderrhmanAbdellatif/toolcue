@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { lessons } from "toolcue";
 import { searchStrategy } from "toolcue/strands";
 
 const own = (name, description, properties = {}, server) => ({
@@ -108,6 +109,9 @@ test("an agent of Strands finds a tool and calls it", { skip: old }, async () =>
   const result = await agent.invoke("上海明天的天气怎么样？");
 
   assert.equal(String(result), "晴");
+  const pairs = [["查询天气", "get_forecast"]];
+  assert.deepEqual(lessons(agent.messages, "search_tools"), pairs);
+  assert.deepEqual(lessons(JSON.parse(JSON.stringify(agent.messages)), "search_tools"), pairs);
   assert.deepEqual(cities, ["上海"]);
   assert.equal(new Set(model.seen).size, 1, "the tools change, and the prompt cache misses");
 });

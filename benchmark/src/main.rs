@@ -1,5 +1,6 @@
 mod compare;
 mod data;
+mod learn;
 mod methods;
 mod names;
 mod score;
@@ -45,15 +46,20 @@ const VIEWS: &[View] = &[
 
 fn main() {
     let folder = std::env::args().nth(1).unwrap_or_else(|| "data".into());
+    let read = |names: &[&str]| -> Vec<Dataset> {
+        let path = |name: &&str| PathBuf::from(&folder).join(format!("{name}.json"));
+        names.iter().map(|n| Dataset::read(&path(n))).collect()
+    };
+    if std::env::args().nth(2).as_deref() == Some("learn") {
+        learn::report(&read(TEST), &read(LANGUAGES), &read(&["itc_all"])[0]);
+        return;
+    }
     for (title, names) in [
         ("Tuning data", TUNING),
         ("Test data", TEST),
         ("Other languages", LANGUAGES),
     ] {
-        let sets: Vec<Dataset> = names
-            .iter()
-            .map(|n| Dataset::read(&PathBuf::from(&folder).join(format!("{n}.json"))))
-            .collect();
+        let sets = read(names);
         assert!(sets.iter().all(|s| s.tuning == (title == "Tuning data")));
         let new_tools = if title == "Test data" { NEW_TOOLS } else { 0 };
         report(title, &sets, new_tools, VIEWS);

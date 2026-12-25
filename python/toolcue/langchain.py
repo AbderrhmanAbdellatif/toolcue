@@ -15,7 +15,7 @@ from langchain.agents.middleware.tool_search import SearchHit
 from langchain.tools import BaseTool, ToolRuntime
 from langchain_core.utils.function_calling import convert_to_openai_function
 
-from ._rank import index_of
+from ._rank import Learner
 
 __all__ = ["ToolcueToolRetriever"]
 
@@ -37,14 +37,18 @@ def _definition(tool: BaseTool) -> dict[str, Any]:
     return {**function, "server": _server(tool)}
 
 
-class ToolcueToolRetriever:
+class ToolcueToolRetriever(Learner):
     """Ranks tools for `ToolSearchMiddleware`, in place of its `BM25ToolRetriever`.
 
     `suppliers` is how many tools to add to the `k` best when they give ids or names
     that these need, as `list_channels` does for `send_message`.
+
+    To make later searches better, give `learn` what `toolcue.lessons` finds in the
+    messages of a run.
     """
 
     def __init__(self, *, k: int = 5, suppliers: int = 0) -> None:
+        super().__init__()
         self.k = k
         self.suppliers = suppliers
 
@@ -52,7 +56,7 @@ class ToolcueToolRetriever:
         """The tools that fit the query, best first, and then their suppliers."""
         definitions = [_definition(tool) for tool in tools]
         by_name = {(found["server"], found["name"]): tool for found, tool in zip(definitions, tools)}
-        index = index_of(definitions)
+        index = self._index_of(definitions)
         hits = index.search(query, self.k)
         return [SearchHit(by_name[hit.server, hit.name], hit.score) for hit in hits] + [
             SearchHit(by_name[tool.server, tool.name]) for tool in index.suppliers(hits, self.suppliers)

@@ -1,7 +1,7 @@
 //! Puts many MCP servers behind two tools: `search_tools` and `call_tool`.
 //!
 //! ```text
-//! mcp-gateway servers.json
+//! mcp-gateway servers.json lessons.jsonl
 //! ```
 //!
 //! `servers.json` uses the common format:
@@ -9,6 +9,11 @@
 //! ```json
 //! { "mcpServers": { "files": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"] } } }
 //! ```
+//!
+//! The gateway learns from the calls: when a tool that a search showed did its work, later
+//! searches with the same words find it. `lessons.jsonl` keeps this for the next start. It
+//! holds what the model searched for, one line for each call. Without a file, the gateway
+//! forgets it all at the end.
 
 use anyhow::{Context, Result};
 use rmcp::handler::server::wrapper::Parameters;
@@ -16,10 +21,12 @@ use rmcp::model::{CallToolRequestParams, CallToolResult, JsonObject};
 use rmcp::service::RunningService;
 use rmcp::transport::{stdio, ConfigureCommandExt, TokioChildProcess};
 use rmcp::{schemars, tool, tool_router, ErrorData, RoleClient, ServiceExt};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
+use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::fs::{File, OpenOptions};
+use std::io::Write;
+use std::sync::{Arc, Mutex, PoisonError};
 use tokio::process::Command;
 use toolcue::Index;
 
@@ -27,6 +34,8 @@ const DEFAULT_LIMIT: usize = 5;
 const MAX_LIMIT: usize = 20;
 /// How many tools to add because they give ids or names that the found ones need.
 const SUPPLIERS: usize = 3;
+/// How many of the last searches a call can belong to.
+const SEARCHES: usize = 20;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -43,11 +52,90 @@ struct Server {
     env: HashMap<String, String>,
 }
 
+/// A server and the name of one of its tools.
+type Place = (String, String);
+
 #[derive(Default)]
 struct Catalog {
     index: Index,
-    definitions: HashMap<(String, String), Value>,
+    definitions: HashMap<Place, Value>,
     clients: HashMap<String, RunningService<RoleClient, ()>>,
+}
+
+/// A request that a tool answered, as a line of the file.
+#[derive(Deserialize, Serialize)]
+struct Lesson {
+    request: String,
+    server: String,
+    name: String,
+}
+
+/// The index, and what the last searches asked and showed. One client talks to the gateway.
+struct Memory {
+    index: Index,
+    file: Option<File>,
+    /// Searches that found nothing. The model tries other words next.
+    tries: Vec<String>,
+    searches: VecDeque<(Vec<String>, Vec<Place>)>,
+}
+
+impl Memory {
+    fn open(mut index: Index, path: Option<String>) -> Result<Self> {
+        let file = match path {
+            None => None,
+            Some(path) => {
+                let text = std::fs::read_to_string(&path).unwrap_or_default();
+                for lesson in text.lines().filter_map(|l| serde_json::from_str(l).ok()) {
+                    let Lesson {
+                        request,
+                        server,
+                        name,
+                    } = lesson;
+                    index.learn(&request, &server, &name);
+                }
+                Some(OpenOptions::new().create(true).append(true).open(path)?)
+            }
+        };
+        Ok(Memory {
+            index,
+            file,
+            tries: Vec::new(),
+            searches: VecDeque::new(),
+        })
+    }
+
+    fn searched(&mut self, request: String, shown: Vec<Place>) {
+        self.tries.push(request);
+        if !shown.is_empty() {
+            let requests = std::mem::take(&mut self.tries);
+            self.searches.push_front((requests, shown));
+            self.searches.truncate(SEARCHES);
+        }
+    }
+
+    /// The latest search that showed this tool was right, and so were the tries before it.
+    fn called(&mut self, place: &Place) -> Result<()> {
+        self.tries.clear();
+        let mut latest = self.searches.iter_mut();
+        let Some((requests, shown)) = latest.find(|(_, shown)| shown.contains(place)) else {
+            return Ok(());
+        };
+        shown.retain(|shown| shown != place); // The next call of it says nothing new.
+        for request in requests {
+            let (server, name) = place.clone();
+            self.index.learn(request, &server, &name);
+            if let Some(file) = &mut self.file {
+                let request = request.clone();
+                let lesson = serde_json::to_string(&Lesson {
+                    request,
+                    server,
+                    name,
+                })?;
+                writeln!(file, "{lesson}")?;
+            }
+        }
+        Ok(())
+    }
 }
 
 impl Catalog {
@@ -90,7 +178,9 @@ struct CallRequest {
 
 #[derive(Clone)]
 struct Gateway {
-    catalog: Arc<Catalog>,
+    definitions: Arc<HashMap<Place, Value>>,
+    clients: Arc<HashMap<String, RunningService<RoleClient, ()>>>,
+    memory: Arc<Mutex<Memory>>,
 }
 
 #[tool_router(server_handler)]
@@ -101,19 +191,22 @@ impl Gateway {
     )]
     fn search_tools(&self, Parameters(request): Parameters<SearchRequest>) -> String {
         let limit = request.limit.unwrap_or(DEFAULT_LIMIT).min(MAX_LIMIT);
-        let hits = self.catalog.index.search(&request.query, limit);
-        let suppliers = self.catalog.index.suppliers(&hits, SUPPLIERS);
-        let definition = |server: &str, name: &str| {
-            &self.catalog.definitions[&(server.to_string(), name.to_string())]
-        };
-        let found = hits
-            .iter()
-            .map(|hit| json!({ "server": hit.server, "tool": definition(hit.server, hit.name) }));
+        let mut memory = self.memory.lock().unwrap_or_else(PoisonError::into_inner);
+        let hits = memory.index.search(&request.query, limit);
+        let suppliers = memory.index.suppliers(&hits, SUPPLIERS);
+        let place = |server: &str, name: &str| (server.to_string(), name.to_string());
+        let found = hits.iter().map(|hit| {
+            let definition = &self.definitions[&place(hit.server, hit.name)];
+            json!({ "server": hit.server, "tool": definition })
+        });
         let needed = suppliers.iter().map(|tool| {
-            let definition = definition(tool.server, tool.name);
+            let definition = &self.definitions[&place(tool.server, tool.name)];
             json!({ "server": tool.server, "tool": definition, "gives": tool.param })
         });
-        json!({ "tools": found.chain(needed).collect::<Vec<Value>>() }).to_string()
+        let answer = json!({ "tools": found.chain(needed).collect::<Vec<Value>>() });
+        let shown = hits.iter().map(|hit| place(hit.server, hit.name)).collect();
+        memory.searched(request.query, shown);
+        answer.to_string()
     }
 
     #[tool(description = "Call a tool that search_tools returned.")]
@@ -121,23 +214,31 @@ impl Gateway {
         &self,
         Parameters(request): Parameters<CallRequest>,
     ) -> Result<CallToolResult, ErrorData> {
-        let client = self.catalog.clients.get(&request.server).ok_or_else(|| {
+        let client = self.clients.get(&request.server).ok_or_else(|| {
             ErrorData::invalid_params(format!("unknown server: {}", request.server), None)
         })?;
-        let params = CallToolRequestParams::new(request.name)
+        let params = CallToolRequestParams::new(request.name.clone())
             .with_arguments(request.arguments.unwrap_or_default());
-        client
+        let result = client
             .call_tool(params)
             .await
-            .map_err(|e| ErrorData::internal_error(e.to_string(), None))
+            .map_err(|e| ErrorData::internal_error(e.to_string(), None))?;
+        if result.is_error != Some(true) {
+            let mut memory = self.memory.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Err(error) = memory.called(&(request.server, request.name)) {
+                eprintln!("a lesson was not saved: {error:#}");
+            }
+        }
+        Ok(result)
     }
 }
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let path = std::env::args()
-        .nth(1)
-        .context("usage: mcp-gateway servers.json")?;
+    let mut arguments = std::env::args().skip(1);
+    let path = arguments
+        .next()
+        .context("usage: mcp-gateway servers.json [lessons.jsonl]")?;
     let config: Config = serde_json::from_str(&std::fs::read_to_string(&path)?)?;
     let mut catalog = Catalog::default();
     for (name, server) in config.mcp_servers {
@@ -151,7 +252,9 @@ async fn main() -> Result<()> {
         catalog.clients.len()
     );
     let gateway = Gateway {
-        catalog: Arc::new(catalog),
+        definitions: Arc::new(catalog.definitions),
+        clients: Arc::new(catalog.clients),
+        memory: Arc::new(Mutex::new(Memory::open(catalog.index, arguments.next())?)),
     };
     gateway.serve(stdio()).await?.waiting().await?;
     Ok(())

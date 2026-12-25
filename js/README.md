@@ -1,6 +1,6 @@
 # toolcue
 
-Tool search for AI agents. Give it hundreds of tools and a short request, and it returns the few that fit. It needs no model, no network and no other package.
+Tool search for AI agents. Give it hundreds of tools and a short request, and it returns the few that fit. It needs no model, no network and no other package, and it [learns from use](#it-learns-from-use).
 
 | You use | Install |
 |---|---|
@@ -31,6 +31,22 @@ const tools = Object.fromEntries(
 );
 ```
 
+To make it [learn from use](#it-learns-from-use), make your own `search` and tell it after a run which search led to which tool:
+
+```ts
+import { lessons } from "toolcue";
+import { createSearch } from "toolcue/ai";
+
+const search = createSearch();
+const { responseMessages } = await generateText({
+  model: "openai/gpt-6-luna",
+  tools: { search: toolSearch({ search }), ...tools },
+  stopWhen: isStepCount(10),
+  prompt: "Open a pull request for this branch and tell the team.",
+});
+for (const [request, name] of lessons(responseMessages, "search")) search.learn(request, name);
+```
+
 The `search` option needs version 7.0.127 of `ai`. It exists because of [a case from production](https://github.com/vercel/ai/issues/21861): the model asks for "gmail list messages", and `linear_list_teams` takes the last of five places from `gmail_get_message`, so the model has to search again. With `toolcue`, both Gmail tools are there.
 
 ## Strands Agents
@@ -47,6 +63,16 @@ const agent = new Agent({ tools, contextManager: { strategies: [defer.when({ too
 ```
 
 This starts at 20 tools and works with every model. It ranks by name, description, parameters and the name of the MCP server.
+
+With `const searchStrategy = createSearchStrategy()`, also from `toolcue/strands`, it can [learn from use](#it-learns-from-use):
+
+```ts
+const before = agent.messages.length;
+await agent.invoke("Open a pull request for this branch and tell the team.");
+for (const [request, name] of lessons(agent.messages.slice(before), "search_tools")) {
+  searchStrategy.learn(request, name);
+}
+```
 
 With GPT-5.4 or newer, try `search: "auto"` first: OpenAI then searches itself, and on English sentences it [finds more](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/BENCHMARK.md#against-models). `Offload.defer` needs version 1.30 of `@strands-agents/sdk`, which still marks it as experimental.
 
@@ -119,7 +145,17 @@ const message = await new Anthropic().beta.messages.toolRunner({
 });
 ```
 
-`suppliers` adds [what the found tools need](#tools-that-other-tools-need). The list of tools stays the same, so the prompt cache is kept. Claude also has a keyword search of its own, which needs none of this code. The benchmark [compares them](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/BENCHMARK.md#against-models).
+`suppliers` adds [what the found tools need](#tools-that-other-tools-need). To make the index [learn from use](#it-learns-from-use), keep the runner and read its messages at the end:
+
+```ts
+const runner = new Anthropic().beta.messages.toolRunner({ ... });
+const message = await runner;
+for (const [request, name] of lessons(runner.params.messages, "search_tools")) {
+  index.learn(request, name);
+}
+```
+
+The list of tools stays the same, so the prompt cache is kept. Claude also has a keyword search of its own, which needs none of this code. The benchmark [compares them](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/BENCHMARK.md#against-models).
 
 ## How often does it find the tools?
 
@@ -168,6 +204,7 @@ index.add(await client.listTools(), "github");
 |---|---|
 | `add(tools, server = "")` | Adds tools, or replaces those with the same server and name |
 | `search(request, limit = 5, allowed?)` | The best tools first. `allowed(hit)` can leave tools out before the limit applies |
+| `learn(request, name, server = "")` | Tells the index which tool answered a request ([below](#it-learns-from-use)) |
 | `suppliers(tools, limit = 3, allowed?)` | The tools that give what these tools need ([below](#tools-that-other-tools-need)) |
 | `explain(request, name, server = "")` | Which words matched, in which part of the tool, and what each added |
 | `remove(name, server = "")`, `removeServer(server)` | Take tools out again |
@@ -175,6 +212,27 @@ index.add(await client.listTools(), "github");
 Results never depend on the order in which tools were added.
 
 The package is an ES module for Node 20 or newer, Bun, Deno, browsers and edge runtimes. It gives the same ranking as the Rust crate and the Python package of the same name, and a shared test checks that. How it ranks, and when an embedding model is the better choice, is described in the [main repository](https://github.com/AbderrhmanAbdellatif/toolcue).
+
+### It learns from use
+
+"Book a table for two" shares no word with `create_event`, "Add an event to the calendar", so no word search finds it. Once the index knows which tool answered such a request, it does, in any language and without a model:
+
+```ts
+index.learn("book a table for Friday", "create_event", "office");
+index.search("book a table for two"); // create_event
+```
+
+`lessons` reads a finished chat and says what there is to learn. It pairs each call that worked with the search that had shown the tool, and with the tries right before it that led nowhere:
+
+```ts
+import { lessons } from "toolcue";
+
+for (const [request, name] of lessons(messages, "search_tools")) index.learn(request, name);
+```
+
+It knows the messages of the Anthropic, OpenAI and Bedrock Converse APIs, of the AI SDK and of Strands Agents. Without the name of a search tool, it pairs the messages of the user with the tools that were called next. When a chat goes on, give it only the new messages, because what it reads again counts again.
+
+On nine datasets, learning from one half of the requests raises those of the other half that get every needed tool from 48% to 64%, or to 53% when it hears only of the tools that it found itself ([where it helps and where not](https://github.com/AbderrhmanAbdellatif/toolcue#it-learns-from-use)). What an index learned lives in memory: save the pairs to keep it. Everyone who searches the index gets the results, so use one for each user, or for a team that trusts each other.
 
 ### Tools that other tools need
 

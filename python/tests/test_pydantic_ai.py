@@ -8,7 +8,8 @@ from pydantic_ai import Agent, Tool
 from pydantic_ai.capabilities import ToolSearch
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.function import FunctionModel
-from toolcue.pydantic_ai import search, search_with_suppliers
+from toolcue import lessons
+from toolcue.pydantic_ai import ToolcueSearch, search, search_with_suppliers
 
 TOOLS = {
     "send_email": "Send a message to a person.",
@@ -23,7 +24,7 @@ def tool(name, description):
     return Tool(lambda: f"{name} ran", name=name, description=description, defer_loading=True)
 
 
-def run(*calls, strategy=search, tools=tuple(starmap(tool, TOOLS.items())), max_results=1):
+def run(*calls, strategy=search, tools=tuple(starmap(tool, TOOLS.items())), max_results=1, messages=None):
     """What an agent answers when its model makes these calls, one after the other."""
     answers = []
 
@@ -38,7 +39,9 @@ def run(*calls, strategy=search, tools=tuple(starmap(tool, TOOLS.items())), max_
         tools=tools,
         capabilities=[ToolSearch(strategy=strategy, max_results=max_results)],
     )
-    agent.run_sync("go")
+    result = agent.run_sync("go")
+    if messages is not None:
+        messages.extend(result.all_messages())
     return answers
 
 
@@ -66,6 +69,27 @@ def test_languages_without_spaces():
 
 def test_nothing_fits():
     assert found(["xylophone"]) == [[]]
+
+
+def test_learns_from_the_messages_of_a_run():
+    messages = []
+    search = ToolcueSearch()
+    calls = [("search_tools", {"queries": [query]}) for query in ("take an umbrella?", "weather forecast")]
+    run(*calls, ("get_weather", {}), strategy=search, messages=messages)
+    pairs = lessons(messages, search="search_tools")
+    assert pairs == [("weather forecast", "get_weather"), ("take an umbrella?", "get_weather")]
+
+    assert found(["an umbrella today?"], strategy=search) == [[]]
+    for request, name in pairs:
+        search.learn(request, name)
+    assert found(["an umbrella today?"], strategy=search) == [["get_weather"]]
+    assert found(["an umbrella today?"]) == [[]]
+
+
+def test_a_failed_call_teaches_nothing():
+    messages = []
+    run(("search_tools", {"queries": ["weather forecast"]}), ("get_weather", {"no": 1}), messages=messages)
+    assert lessons(messages, search="search_tools") == []
 
 
 def test_suppliers_come_after_the_best_five():
