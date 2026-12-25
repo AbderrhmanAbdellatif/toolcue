@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "toolcue"
-version = "0.5.0"
+version = "0.5.1"
 description = "Tool search for AI agents: finds the right MCP tools among hundreds in microseconds, without a model, and learns from use"
 readme = "README.md"
 requires-python = ">=3.9"

@@ -18,7 +18,7 @@ for hit in index.search("open a pull request", limit=5):
 
 An agent with many MCP servers cannot send every tool definition to the model on every turn. The usual answer is to send one search tool and load the rest on demand. `toolcue` is the search behind that tool:
 
-- **Lets the model do the understanding.** Told [how to search](#tell-the-model-how-to-search), a model writes a line for each tool that it needs, and `toolcue` takes them all at once. Among 1,000 MCP tools, that lifts the requests that get every needed tool from 60% to between 72% and 83%, depending on the model. For requests in another script than the tools, such as Hindi or Arabic for tools described in English, it is 49% to 66% instead of 19%.
+- **Lets the model do the understanding.** Told [how to search](#tell-the-model-how-to-search), a model writes a line for each tool that it needs, and `toolcue` takes them all at once. Among 1,000 MCP tools, that lifts the requests that get every needed tool from 60% to between 72% and 83% with the three models below. Small open models [do not gain](docs/BENCHMARK.md#small-open-models). For requests in another script than the tools, such as Hindi or Arabic for tools described in English, it is 49% to 66% instead of 19%.
 - **Needs no embedding model for that.** A benchmark has recorded an agent that searched its tools with one. In 59% of the tasks, the first search brought a tool that was needed. The same searches do so in 71% with `toolcue` ([how it was measured](docs/BENCHMARK.md#searches-that-a-model-wrote)).
 - **Fast and small.** About 25 microseconds for a few keywords among 1,000 tools, 80 for a full question. It adds about 240 KB to a size-optimized program, with no model, no network and no `unsafe`. `serde_json` is the only dependency, and it is optional.
 - **Made for tool names.** `mcp__github__createPullRequest` is found by "pull request", by `create_pull_request` and by its full name.
@@ -103,7 +103,7 @@ Requests for which every needed tool is in the first 5 results, in %:
 
 So the words of the model matter more than the search that reads them, and any word search gains. What `toolcue` adds are the cases where words are not enough: several tools in one search, full names, other languages, [ids that nobody said](#tools-that-other-tools-need), and requests that a model passes on as they are.
 
-These searches are from Claude Opus 5.6, written during the work on this library and not by an independent party. Two models that had no part in it wrote their own, twice each: with those of Claude Sonnet 5.6 and Claude Haiku 5.5, `toolcue` finds 72% to 83%, 31% to 46% and 49% to 66%. [`agent.py`](benchmark/agent.py) measures yours, also a local one. [BENCHMARK.md](docs/BENCHMARK.md#searches-that-a-model-wrote) has all methods and what these numbers do not say.
+These searches are from Claude Opus 5.6, written during the work on this library and not by an independent party. Two models that had no part in it wrote their own, twice each: with those of Claude Sonnet 5.6 and Claude Haiku 5.5, `toolcue` finds 72% to 83%, 31% to 46% and 49% to 66%. Small open models that run on a normal computer do not help: with those of Qwen2.5 3B and Gemma 4 E4B it is 39% to 45%, 10% to 15% and 15% to 26%. With such a model, search for the request too, `search_all(&[request, query], 5)`: that brings 63% to 64%, 19% to 20% and 25% to 39%. [`agent.py`](benchmark/agent.py) measures yours, also a local one. [BENCHMARK.md](docs/BENCHMARK.md#searches-that-a-model-wrote) has all methods and what these numbers do not say.
 
 | In | Tell the model with |
 |---|---|
@@ -116,7 +116,7 @@ These searches are from Claude Opus 5.6, written during the work on this library
 | FastMCP, Pi, the [MCP gateway](examples/mcp-gateway) | nothing, they do it themselves |
 | Strands Agents | not possible yet, its text is fixed. But each line counts as a search |
 
-The text asks for English words. If your tools are described in another language, write one that names it.
+The text asks for English words, and for some in the language of the user. With English words alone, an agent hardly finds a tool that has a Chinese name: Claude Sonnet 5.6 gets every needed tool for 5% of 155 Chinese requests, and with both for 70% ([more](docs/BENCHMARK.md#the-language-of-the-user)).
 
 ## How well it works
 

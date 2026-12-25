@@ -6,13 +6,14 @@ import type { Hit } from "./index.js";
  *
  * The model knows that "book a table" is a calendar event, and a search by words does not. So let
  * it write what the tools do, one line for each tool, with other words for the same, and give the
- * text to `searchAll`. If your tools are described in another language than English, name that
- * language in a text of your own.
+ * text to `searchAll`. It asks for English words and for some in the language of the user, so that
+ * tools in either of them are found.
  */
 export const HOW_TO_SEARCH =
   "One search for each tool that the task needs, each on its own line: what the tool does in a " +
   "few English words, then other words for the same. Example: `create calendar event, schedule " +
-  "meeting, add appointment`. Leave out names, numbers and dates of the task.";
+  "meeting, add appointment`. If the user writes in another language, add a few words in it. " +
+  "Leave out names, numbers and dates of the task.";
 
 /** How much the score in all searches together counts, against one for the best single search. */
 const TOGETHER = 2;

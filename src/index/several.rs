@@ -6,12 +6,12 @@ use std::collections::BTreeMap;
 ///
 /// The model knows that "book a table" is a calendar event, and a search by words does not.
 /// So let it write what the tools do, one line for each tool, with other words for the same,
-/// and give the text to [`Index::search_all`]. If your tools are described in another
-/// language than English, name that language in a text of your own.
+/// and give the text to [`Index::search_all`]. It asks for English words and for some in the
+/// language of the user, so that tools in either of them are found.
 pub const HOW_TO_SEARCH: &str = "One search for each tool that the task needs, each on its own \
     line: what the tool does in a few English words, then other words for the same. Example: \
-    `create calendar event, schedule meeting, add appointment`. Leave out names, numbers and \
-    dates of the task.";
+    `create calendar event, schedule meeting, add appointment`. If the user writes in another \
+    language, add a few words in it. Leave out names, numbers and dates of the task.";
 
 /// How much the score in all searches together counts, against one for the best single search.
 const TOGETHER: f32 = 2.0;

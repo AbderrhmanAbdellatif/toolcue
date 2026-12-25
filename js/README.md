@@ -247,7 +247,7 @@ const searchTool = {
 index.searchAll("weather forecast, rain, temperature\nsend message, write to team, notify");
 ```
 
-With searches that Claude Opus 5.6 wrote this way, the requests that get every needed tool among the first 5 of 1,000 MCP tools go from 60% to 82%, and with those of two smaller models to between 72% and 83%. For requests in another script than the tools, such as Hindi or Arabic for tools described in English, it is 65%, and 49% to 66%, instead of 19% ([more](https://github.com/AbderrhmanAbdellatif/toolcue#tell-the-model-how-to-search)). The text asks for English words. If your tools are described in another language, write one that names it.
+With searches that Claude Opus 5.6 wrote this way, the requests that get every needed tool among the first 5 of 1,000 MCP tools go from 60% to 82%, and with those of Claude Sonnet 5.6 and Claude Haiku 5.5 to between 72% and 83%. For requests in another script than the tools, such as Hindi or Arabic for tools described in English, it is 65%, and 49% to 66%, instead of 19% ([more](https://github.com/AbderrhmanAbdellatif/toolcue#tell-the-model-how-to-search)). The text asks for English words, and for some in the language of the user, so that tools in either of them are found. Small open models write poor searches: with one of them, use `searchAll([request, query])`, so that the request itself counts too.
 
 ### It learns from use
 

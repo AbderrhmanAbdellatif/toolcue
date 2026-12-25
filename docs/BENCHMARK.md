@@ -392,7 +392,7 @@ What the model writes counts for more than which search reads it. With good word
 | Claude Haiku 5.5, first session | 74.0 (73.0) | 30.9 (30.9) | 54.5 (50.4) |
 | Claude Haiku 5.5, second session | 71.5 (67.5) | 30.9 (26.6) | 48.8 (48.8) |
 
-The gain is there each time, and its size depends on the model: with Claude Haiku 5.5, the smallest of them, tasks for several tools gain 13 points instead of 31. Two sessions of the same model differ by up to 8.5 points, so read these numbers as a range. The searches of the second sessions are in [`searches-claude-sonnet-5-6.json`](../benchmark/searches-claude-sonnet-5-6.json) and [`searches-claude-haiku-5-5.json`](../benchmark/searches-claude-haiku-5-5.json), those of the first ones were not kept. To measure any search with them, run `prepare.py` with `TOOLCUE_SEARCHES=benchmark/searches-claude-haiku-5-5.json`, and then the others with `agent`.
+The gain is there with each of these three, and its size depends on the model: with Claude Haiku 5.5, the smallest of them, tasks for several tools gain 13 points instead of 31. Two sessions of the same model differ by up to 8.5 points, so read these numbers as a range. The searches of the second sessions are in [`searches-claude-sonnet-5-6.json`](../benchmark/searches-claude-sonnet-5-6.json) and [`searches-claude-haiku-5-5.json`](../benchmark/searches-claude-haiku-5-5.json), those of the first ones were not kept. To measure any search with them, run `prepare.py` with `TOOLCUE_SEARCHES=benchmark/searches-claude-haiku-5-5.json`, and then the others with `agent`.
 
 `agent.py` finds out for the model that you use, with one call for each request, by an API key or with a local model in Ollama:
 
@@ -402,6 +402,39 @@ python3 benchmark/agent.py qwen3:8b --url http://localhost:11434/v1
 ```
 
 The model is asked as in an agent: it gets the request and one tool. `--plain` leaves out the text, to see what that is worth.
+
+### Small open models
+
+`agent.py` also asked models that run on a normal computer, in Ollama and without a key: Qwen2.5 3B, twice, and Gemma 4 E4B, once and without thinking. Every needed tool in the first 5, % of requests:
+
+| | ots_mcp_1k | livemcpbench | itc_all, other script |
+|---|---:|---:|---:|
+| The request itself | 59.5 | 18.1 | 19.0 |
+| Searches of Qwen2.5 3B, two runs | 39.0, 45.0 | 14.9, 9.6 | 24.0, 26.4 |
+| The second run and the request in one call | 64.0 | 20.2 | 38.8 |
+| Searches of Gemma 4 E4B | 39.3 \* | 10.6 | 14.9 |
+| The same and the request in one call | 63.3 \* | 19.1 | 24.8 |
+
+\* The first 150 of the 200 requests. The request itself finds 60.0% there.
+
+They write one search where the task needs several, or words that are too general, such as "tool to handle document operations" for replacing a word in a Word file. For 94 and 90 of the 415 requests Qwen searched for nothing, and for 82 of 365 Gemma. The text is not the reason: with `--plain`, Qwen reaches 43.0, 11.7 and 27.3. Qwen2.5 7B, on the first 70 requests of each set, shows no clear gain either (52.9 against 57.1, 11.4 against 14.3, 28.6 against 24.3).
+
+So measure a small model before you rely on its searches, and give `search_all` the request as one more search. With a strong model, leave the request out: the 82.0 of Claude Opus 5.6 would become 78.0, and the 48.9 would become 44.7.
+
+### The language of the user
+
+Until 0.5.0, `HOW_TO_SEARCH` asked for English words only, and Claude Sonnet 5.6 searches in English by itself, also when the user writes Chinese. That finds tools with English names, whatever language describes them, but hardly any with a Chinese name. Since 0.5.1 the text also says: "If the user writes in another language, add a few words in it." A search then looks like "anime airing today, daily anime schedule, 今日番剧".
+
+One session of each model for each text, from the requests alone. Every needed tool in the first 5, % of requests:
+
+| Requests of `itc_all`, 3,757 tools | The request itself | Sonnet 5.6, English only | with the sentence | Haiku 5.5, English only | with the sentence |
+|---|---:|---:|---:|---:|---:|
+| 155 in Chinese, for tools in Chinese | 75.5 | 5.2 | **69.7** | 3.9 | **59.4** |
+| 103 in another script than their tool | 8.7 | 70.9 | 68.0 | 58.3 | 58.3 |
+
+The 155 are every second one of the requests of the test part that are in Chinese like their tools. The 103 are those of the tables above without 18 that `prepare.py` counts among them by mistake: these are in Chinese like their tools, but have more Latin letters, for example in an address. So the gain for requests in another script is larger than the tables above say, from 8.7% to 70.9% with the searches of Claude Opus 5.6.
+
+Requests in English should stay as they were. That was measured with a longer form of the sentence. On `ots_mcp_1k`, Claude Sonnet 5.6 reaches 83.0% with it, and 77.0% and 83.0% in two sessions without. On `livemcpbench` it was 38.3%, 42.6% and 36.2% in three sessions with it, and 37.2%, 45.7%, 43.6% and 37.2% in four without, so a loss of a few points cannot be ruled out. All other numbers here are from searches without the sentence.
 
 ## Tuning data
 

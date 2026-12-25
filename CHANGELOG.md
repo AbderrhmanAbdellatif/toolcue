@@ -2,6 +2,13 @@
 
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a change of ranking or of the minimum Rust version comes with a new minor version.
 
+## 0.5.1
+
+- `HOW_TO_SEARCH` has one more sentence: when the user writes in another language than English, the model adds some words in that language to each search. So an agent also finds tools that have no English name. Of 155 requests in Chinese for tools in Chinese, 70% get every needed tool in the first 5 instead of 5% with the searches of Claude Sonnet 5.6, and 59% instead of 4% with those of Claude Haiku 5.5. FastMCP, Pi and the MCP gateway use it by themselves.
+- The README and [BENCHMARK.md](docs/BENCHMARK.md#small-open-models) say what small open models do with the text: the searches of Qwen2.5 3B and Gemma 4 E4B do not help, and it is better to search for the request as well.
+
+`search` and `search_all` give the results of 0.5.0.
+
 ## 0.5.0
 
 - **Tell the model how to search.** `HOW_TO_SEARCH` is a text for the description of a search tool. With it, the model writes a line for each tool that the task needs, with other words for the same. `search_all` takes all lines in one call, in JavaScript `searchAll`, and gives the same results in Rust, Python and JavaScript. With searches that Claude Opus 5.6 wrote, the requests that get every needed tool in the first 5 go from 59.5% to 82.0% on OTS-MCP-1k, from 18.1% to 48.9% on LiveMCPBench, and from 19.0% to 65.3% where request and tool are in different scripts. With those of Claude Sonnet 5.6 and Claude Haiku 5.5, which had no part in the library, it is 71.5% to 83.0%, 30.9% to 45.7% and 48.8% to 66.1%. Other word searches gain too: all numbers and their limits are in [BENCHMARK.md](docs/BENCHMARK.md#searches-that-a-model-wrote).

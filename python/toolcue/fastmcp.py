@@ -26,7 +26,7 @@ class ToolcueSearchTransform(BM25SearchTransform):
     or names that the found tools need, as `list_channels` does for `send_message`.
 
     `how_to_search` tells the model how to write its searches. The default asks for English
-    words, so pass a text of your own if your tools are described in another language.
+    words, and for some in the language of the user.
 
     A server does not see which search led to which call, because MCP requests do not
     say what they belong to. If yours knows, tell `learn`.

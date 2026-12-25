@@ -1,6 +1,6 @@
 {
 "about": "The Rust library and the npm package must both give these results. After a change of the ranking, `UPDATE_SAME=1 cargo test --test same` writes them again.",
-"how_to_search": "One search for each tool that the task needs, each on its own line: what the tool does in a few English words, then other words for the same. Example: `create calendar event, schedule meeting, add appointment`. Leave out names, numbers and dates of the task.",
+"how_to_search": "One search for each tool that the task needs, each on its own line: what the tool does in a few English words, then other words for the same. Example: `create calendar event, schedule meeting, add appointment`. If the user writes in another language, add a few words in it. Leave out names, numbers and dates of the task.",
 "servers": [
 {"server": "github", "tools": [
 {"description":"Open a new issue in a repository.","inputSchema":{"properties":{"body":{"description":"Text of the issue","type":"string"},"labels":{"items":{"enum":["bug","enhancement","question"],"type":"string"},"type":"array"},"title":{"description":"Title of the issue","type":"string"}},"type":"object"},"name":"create_issue"},
