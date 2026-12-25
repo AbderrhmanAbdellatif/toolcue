@@ -98,7 +98,7 @@ Three small embedding models, from 90 to 130 MB, search all tools at once. Every
 
 The language model has already understood the request, so its words are close to those of the tools, and a small model that knows meaning adds little to that alone. It makes other mistakes, though. Joined with a word search by [reciprocal rank fusion](../benchmark/embed.py), each of the three finds more than either side does by itself, on the mean of the sets.
 
-E5 small is stored in 8 bits, and the results of such a model [depend on the processor](https://onnxruntime.ai/docs/performance/model-optimizations/quantization.html#when-and-why-do-i-need-to-try-u8u8). On another machine, its mean was 0.3 points behind `toolcue` instead of 0.9, and 71.0% of the first searches of the recorded agent had a needed tool in the first 3, instead of 76.3%. The two other models gave the same results there.
+The file of E5 small is stored in 8 bits, and its results change a little from run to run. Measured three more times, its distance from `toolcue` was between -0.3 and -1.0 points. With the searches of the recorded agent it reached 72% on average, and not the 76.3% of the first table. The two other models gave the same results again.
 
 The requests themselves are another matter. There MiniLM finds 72% of OTS-MCP-1k against 60%, and only the one that knows many languages finds a quarter of the requests in another script.
 
