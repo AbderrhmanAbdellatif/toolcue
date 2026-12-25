@@ -216,4 +216,4 @@ def test_searches_of_one_word_work_together():
 
 
 def test_the_text_for_the_model():
-    assert "each on its own line" in HOW_TO_SEARCH and len(HOW_TO_SEARCH) < 300
+    assert "each on its own line" in HOW_TO_SEARCH and len(HOW_TO_SEARCH.split()) < 60
