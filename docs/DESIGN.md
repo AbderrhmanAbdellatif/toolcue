@@ -87,6 +87,8 @@ Names and numbers come from 1 and 2 only. A tool that needs the same id itself i
 
 **The chain.** The tool that gives an id may need one too, so the same is done once more for the suppliers. What most of the tools need comes first. An id counts double, and the first step double. If any tool that could give something is already among the results, nothing is proposed for it.
 
+**Limits.** A server with odd definitions must not take the time of others. So 40 words of a name are read, 100 parameters of a tool and 1,000 parts of a result, and one call looks at 100,000 tools at most. That takes about 0.1 seconds in Rust and 0.4 in JavaScript. Among more than 20,000 real tools, the most were 34 words, 64 parameters and 272 parts, and no call looked at more than 2,407 tools.
+
 What each part adds, on the labeled servers of [BENCHMARK.md](BENCHMARK.md#suppliers) and on its requests. "Right" is the share of proposals and "found" the share of what is needed. The last two columns are means of ten datasets, for 5 results and up to 3 suppliers:
 
 | Version | Servers: right | Servers: found | Requests with every tool | Tools shown |

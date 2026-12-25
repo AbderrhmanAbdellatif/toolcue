@@ -5,6 +5,11 @@ use std::collections::HashMap;
 
 /// How many steps back a chain is followed: the tool that gives an id may need one itself.
 const STEPS: u32 = 2;
+/// How many tools are looked at in one call, counting each as often as it is looked at. This
+/// ends the work on odd definitions, such as a hundred ids that a thousand tools give.
+const MOST_LOOKS: usize = 100_000;
+/// A server with more tools than this that search all of it has no search of its own.
+const MOST_SEARCHES: usize = 10;
 
 /// A tool that supplies what another tool needs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,19 +131,21 @@ impl Index {
             index: self,
             allowed,
             have,
+            looks: MOST_LOOKS,
             found: Vec::new(),
+            places: HashMap::new(),
             searches: HashMap::new(),
         };
         let mut slots = chain.have.clone();
         for steps in (1..=STEPS).rev() {
             slots = chain.follow(&slots, steps);
         }
-        let mut best: Vec<Found> = Vec::new();
-        for found in chain.found {
-            let at = best.partition_point(|other| other.votes >= found.votes);
-            best.insert(at, found);
-        }
-        best.into_iter().take(limit).map(|f| f.supplier).collect()
+        let mut votes: Vec<u32> = chain.found.iter().map(|f| f.votes).collect();
+        votes.sort_unstable();
+        votes.dedup();
+        let with = |votes: u32| chain.found.iter().filter(move |f| f.votes == votes);
+        let best = votes.into_iter().rev().flat_map(with);
+        best.take(limit).map(|f| f.supplier).collect()
     }
 
     fn entry(&self, slot: u32) -> Option<&Entry> {
@@ -169,7 +176,6 @@ impl Index {
 }
 
 struct Found<'a> {
-    slot: u32,
     votes: u32,
     supplier: Supplier<'a>,
 }
@@ -178,7 +184,11 @@ struct Chain<'a, F> {
     index: &'a Index,
     allowed: F,
     have: Vec<u32>,
+    /// How many looks at a tool are left.
+    looks: usize,
     found: Vec<Found<'a>>,
+    /// Where a tool stands in `found`.
+    places: HashMap<u32, usize>,
     /// The tools of each server that search all of it.
     searches: HashMap<&'a str, Vec<u32>>,
 }
@@ -196,6 +206,9 @@ where
                 continue;
             };
             for need in &asker.role.needs {
+                if self.looks == 0 {
+                    return next;
+                }
                 let Some(best) = self.supplier(slot, asker, need) else {
                     continue;
                 };
@@ -208,11 +221,11 @@ where
     }
 
     fn vote(&mut self, slot: u32, votes: u32, asker: &'a Entry, need: &'a Need) {
-        if let Some(found) = self.found.iter_mut().find(|f| f.slot == slot) {
-            found.votes += votes;
+        if let Some(at) = self.places.get(&slot) {
+            self.found[*at].votes += votes;
         } else if let Some(entry) = self.index.entry(slot) {
+            self.places.insert(slot, self.found.len());
             self.found.push(Found {
-                slot,
                 votes,
                 supplier: Supplier {
                     name: &entry.name,
@@ -243,6 +256,9 @@ where
                 _ => need.things.len().max(1),
             };
             for guess in 0..guesses {
+                if self.looks == 0 {
+                    return None;
+                }
                 let question = Question {
                     asker: self.side(asker),
                     need,
@@ -273,9 +289,14 @@ where
         }
     }
 
+    fn look(&mut self, tools: usize) {
+        self.looks = self.looks.saturating_sub(tools);
+    }
+
     /// The tool of the same server that a description names.
-    fn named(&self, slot: u32, asker: &Entry, name: &str) -> Option<u32> {
+    fn named(&mut self, slot: u32, asker: &Entry, name: &str) -> Option<u32> {
         let slots = self.index.names.get(name)?;
+        self.look(slots.len());
         let fits = |other: u32| {
             let Some(entry) = self.index.entry(other).filter(|_| other != slot) else {
                 return false;
@@ -310,12 +331,17 @@ where
         slots.extend(searches);
         slots.sort_unstable();
         slots.dedup();
+        slots.retain(|slot| {
+            let entry = index.entry(*slot);
+            entry.is_some_and(|e| e.server == asker.server)
+        });
+        self.look(slots.len());
         let mut found = Vec::new();
         for other in slots {
             let Some(entry) = index.entry(other).filter(|_| other != slot) else {
                 continue;
             };
-            if entry.server != asker.server || !(self.allowed)(&entry.hit(0.0, false)) {
+            if !(self.allowed)(&entry.hit(0.0, false)) {
                 continue;
             }
             let searches = self.searches[asker.server.as_str()].contains(&other);
@@ -333,11 +359,15 @@ where
             let own = supply::words(server);
             let known = |word: &str| own.iter().any(|w| w == word) || index.is_prefix(server, word);
             let tools = index.slots.get(server).filter(|_| !server.is_empty());
-            tools
+            let found: Vec<u32> = tools
                 .into_iter()
                 .flat_map(|names| names.values().copied())
                 .filter(|slot| index.entry(*slot).is_some_and(|e| e.role.searches(known)))
-                .collect()
+                .collect();
+            if found.len() > MOST_SEARCHES {
+                return Vec::new();
+            }
+            found
         })
     }
 }

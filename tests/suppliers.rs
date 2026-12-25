@@ -726,6 +726,65 @@ fn a_start_that_one_tool_has_is_no_server() {
     assert_eq!(suppliers, ["comment_id: search_comments"]);
 }
 
+/// A tool that asks for so many ids of a user, each under another name.
+fn asks_for_users(name: &str, ids: impl Iterator<Item = usize>) -> Tool {
+    ids.fold(Tool::new(name).server("app"), |tool, at| {
+        tool.param(
+            format!("{}user_id{}", "_".repeat(at / 50), "_".repeat(at % 50)),
+            "",
+        )
+    })
+}
+
+#[test]
+fn a_hundred_parameters_are_read() {
+    let of = |ids: Vec<usize>| -> Index {
+        let list = tool("get_all").returns("channels[].id");
+        let asks = asks_for_users("remove", ids.into_iter()).param("zz_channel_id", "");
+        [asks, tool("list_users"), list].into_iter().collect()
+    };
+    let few = ["user_id: list_users", "zz_channel_id: get_all"];
+    assert_eq!(supplied(&of((0..1).collect()), &["remove"]), few);
+    assert_eq!(supplied(&of((0..99).collect()), &["remove"]).len(), 2);
+    let first = supplied(&of((0..200).collect()), &["remove"]);
+    assert_eq!(first.len(), 1);
+    assert_eq!(first, supplied(&of((0..200).rev().collect()), &["remove"]));
+}
+
+#[test]
+fn odd_tools_do_not_take_the_time_of_others() {
+    let start = std::time::Instant::now();
+    let lists = (0..3000).map(|at| tool(&format!("list_{at}_users")));
+    let asks = ["remove", "move"].map(|name| asks_for_users(name, 0..3000));
+    let words: String = (0..30_000).map(|at| format!("w{at}_")).collect();
+    let mut odd: Index = lists.chain(asks).collect();
+    odd.add(tool(&format!(
+        "close({words}id, {}id)",
+        "source_".repeat(100_000)
+    )));
+    odd.add(tool("get_all").returns(format!("{words}[]")));
+    let long = format!("a{}b", "_".repeat(100_000));
+    odd.add(tool("open").param("page_id", format!("{long} {words}")));
+    odd.add(tool("send(channel_id)"));
+    odd.add(tool("list_channels"));
+    assert_eq!(supplied(&odd, &["remove", "move", "close"]).len(), 1);
+    assert_eq!(supplied(&odd, &["send", "remove"]).len(), 2);
+    assert_eq!(supplied(&odd, &["remove", "send"]).len(), 1);
+    assert_eq!(supplied(&odd, &["send"]), ["channel_id: list_channels"]);
+    assert_eq!(supplied(&odd, &["open"]), [""; 0]);
+    assert!(start.elapsed().as_secs() < 20);
+}
+
+#[test]
+fn a_server_has_few_searches() {
+    let count = |searches: usize| {
+        let finds = (0..searches).map(|at| tool(&format!("search{}", "_all".repeat(at))));
+        let index: Index = finds.chain([tool("open(page_id)")]).collect();
+        supplied(&index, &["open"]).len()
+    };
+    assert_eq!((count(0), count(1), count(10), count(11)), (0, 1, 1, 0));
+}
+
 #[test]
 fn a_removed_tool_supplies_nothing() {
     let mut index = index(&["send(channel_id)", "list_channels", "get_channel(name)"]);

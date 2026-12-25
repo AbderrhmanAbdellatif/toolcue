@@ -221,8 +221,12 @@ fn required_parameters_are_read() {
 
     assert_eq!(from(asks("customer_id", text())), listed("customer_id"));
     assert_eq!(from(asks("customer", text())), listed("customer"));
-    let either = json!({ "anyOf": [{ "type": "string" }, { "type": "null" }] });
-    assert_eq!(from(asks("customer", either)), listed("customer"));
+    for text_or_null in [
+        json!({ "anyOf": [{ "type": "string" }, { "type": "null" }] }),
+        json!({ "type": ["string", "null"] }),
+    ] {
+        assert_eq!(from(asks("customer", text_or_null)), listed("customer"));
+    }
     let optional =
         json!({ "properties": { "customer_id": text(), "note": text() }, "required": ["note"] });
     assert_eq!(from(optional), None);

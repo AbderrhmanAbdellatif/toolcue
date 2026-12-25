@@ -2,11 +2,13 @@ use crate::index::Index;
 use crate::supply;
 use crate::tool::{Param, Tool};
 use serde_json::{Map, Value};
+use std::collections::HashSet;
 use std::fmt;
 
 const MAX_DEPTH: usize = 16;
 const MAX_RESULT_DEPTH: usize = 8;
 const MAX_RESULT_PARTS: usize = 1000;
+const MAX_ALTERNATIVES: usize = 100;
 
 /// Why a JSON value could not be read as tools.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -184,6 +186,11 @@ impl<'a> Arguments<'a, '_> {
             return;
         }
         let required = schema.get("required").and_then(Value::as_array);
+        let required: HashSet<&str> = required
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
         for (name, value) in entries(schema, "properties") {
             let mut values = Vec::new();
             allowed_values(value, &mut values, depth);
@@ -194,7 +201,7 @@ impl<'a> Arguments<'a, '_> {
                     .and_then(Value::as_str)
                     .unwrap_or_default()
                     .to_string(),
-                required: required.is_some_and(|list| list.iter().any(|r| r == name)),
+                required: required.contains(name.as_str()),
                 fixed: !values.is_empty() || is_fixed(referred(self.root, value)),
                 nested: !std::ptr::eq(schema, self.top),
                 values,
@@ -271,7 +278,7 @@ fn is_fixed(schema: &Value) -> bool {
 /// Whether a value may have this JSON type.
 fn is_a(schema: &Value, kind: &str) -> bool {
     let named = match schema.get("type") {
-        Some(Value::Array(kinds)) => kinds.iter().any(|k| k == kind),
+        Some(Value::Array(kinds)) => kinds.iter().take(MAX_ALTERNATIVES).any(|k| k == kind),
         Some(one) => one == kind,
         None => false,
     };
@@ -282,7 +289,7 @@ fn is_a(schema: &Value, kind: &str) -> bool {
         .flatten();
     named
         || alternatives
-            .into_iter()
+            .take(MAX_ALTERNATIVES)
             .any(|s| s.get("type").is_some_and(|t| t == kind))
 }
 
@@ -309,6 +316,9 @@ impl<'a> Fields<'a, '_> {
             self.read(inner, depth + 1);
         }
         for (name, value) in entries(schema, "properties") {
+            if self.left == 0 {
+                return;
+            }
             let is_list = is_list(referred(self.root, value));
             let parents = self.path.iter().rev().copied();
             self.tool.hold(supply::held(name, is_list, parents));

@@ -297,8 +297,18 @@ const MODES: &[&str] = &["action", "method", "operation"];
 /// Some names end in this word, as `search_files_tool` does.
 const TOOL: &str = "tool";
 const SESSION: &str = "session";
-/// How many words of a name or a description are read.
+
+// The limits below are larger than anything in 20,000 real tools. They keep a server with odd
+// definitions from taking the time of others.
+
+/// How many words of a name are read, and how many tokens of a description.
 const LEAD: usize = 40;
+/// How much of a text is searched for these words, in characters.
+const MOST_CHARS: usize = 1000;
+/// How many parameters of a tool are read, in the order of their names.
+const MOST_PARAMS: usize = 100;
+/// How many names of other tools in one description are followed.
+const MOST_NAMED: usize = 100;
 
 fn is(word: &str, list: &[&str]) -> bool {
     list.binary_search(&word).is_ok()
@@ -346,8 +356,10 @@ fn is_plural(word: &str) -> bool {
 
 /// The words of a text as they stand. The end of `userIDs` is one word.
 fn split(text: &str) -> Vec<String> {
+    let end = text.char_indices().nth(MOST_CHARS);
+    let start = end.map_or(text, |(at, _)| &text[..at]);
     let mut words: Vec<String> = Vec::new();
-    for word in text::split(text).into_iter().filter(|w| !w.compound) {
+    for word in text::split(start).into_iter().filter(|w| !w.compound) {
         match words.last_mut() {
             Some(last) if last == "i" && word.text == "ds" => *last = "ids".to_string(),
             _ => words.push(word.text),
@@ -356,8 +368,15 @@ fn split(text: &str) -> Vec<String> {
     words
 }
 
-pub(crate) fn words(text: &str) -> Vec<String> {
-    split(text).into_iter().map(plain).collect()
+fn split_name(name: &str) -> Vec<String> {
+    let mut words = split(name);
+    words.truncate(LEAD);
+    words
+}
+
+/// The words of a name in the form used for comparing.
+pub(crate) fn words(name: &str) -> Vec<String> {
+    split_name(name).into_iter().map(plain).collect()
 }
 
 fn has(words: &[String], word: &str) -> bool {
@@ -466,7 +485,7 @@ struct Asked<'a> {
 
 impl<'a> Asked<'a> {
     fn read(param: &'a Param) -> Self {
-        let raw = split(&param.name);
+        let raw = split_name(&param.name);
         let words = raw.iter().cloned().map(plain).collect();
         Asked { param, raw, words }
     }
@@ -490,7 +509,7 @@ pub(crate) struct Role {
     verb: Option<usize>,
     phrases: Vec<Phrase>,
     nouns: Vec<String>,
-    /// Things whose ids its result holds.
+    /// Things whose ids its result holds, sorted.
     holds: Vec<String>,
     /// The parameters that a call must give, each as one word.
     takes: Vec<String>,
@@ -526,16 +545,11 @@ impl Evidence {
 
 impl Role {
     pub(crate) fn read(tool: &Tool) -> Self {
-        let mut raw = split(&tool.name);
-        raw.truncate(LEAD);
+        let raw = split_name(&tool.name);
         let words: Vec<String> = raw.iter().cloned().map(plain).collect();
         let any_required = tool.params.iter().any(|p| p.required && !p.nested);
-        let asked: Vec<Asked> = tool
-            .params
-            .iter()
-            .filter(|p| !p.nested && p.required == any_required)
-            .map(Asked::read)
-            .collect();
+        let asked = first_params(tool, any_required);
+        let asked: Vec<Asked> = asked.into_iter().map(Asked::read).collect();
         let verb = verb_at(&words);
         let action = verb.map_or("", |at| words[at].as_str());
         let has_modes = verb.is_none() && tool.params.iter().any(has_mode);
@@ -670,13 +684,11 @@ impl Role {
         if own.is_empty() {
             own = all.cloned().collect();
         }
-        let mut needs: Vec<Need> = Vec::new();
-        for need in asked.into_iter().filter_map(|asked| self.need(asked, &own)) {
-            if any_required || !listed.contains(&need.thing()) {
-                let at = needs.partition_point(|other| other.param <= need.param);
-                needs.insert(at, need);
-            }
-        }
+        let mut needs: Vec<Need> = asked
+            .into_iter()
+            .filter_map(|asked| self.need(asked, &own))
+            .filter(|need| any_required || !listed.contains(&need.thing()))
+            .collect();
         needs.shrink_to_fit();
         needs
     }
@@ -826,7 +838,10 @@ impl Question<'_> {
                     || need.joined.as_ref().is_some_and(is_same)
                     || (searches && need.strength > Strength::Noun && mentions())
             }
-            Evidence::Holds => has(&role.holds, thing),
+            Evidence::Holds => {
+                let is_thing = |held: &String| held.as_str().cmp(thing);
+                role.holds.binary_search_by(is_thing).is_ok()
+            }
             Evidence::Gets => role.kind == Kind::Read && role.is_about(thing),
             Evidence::Searches => searches,
             Evidence::Begins => role.begins(thing),
@@ -942,7 +957,21 @@ fn first_word(description: &str) -> String {
 /// The first words of a description.
 fn lead(description: &str) -> Vec<String> {
     let start: Vec<&str> = description.split_whitespace().take(LEAD).collect();
-    words(&start.join(" "))
+    split(&start.join(" ")).into_iter().map(plain).collect()
+}
+
+/// The required parameters of a tool or the optional ones, by name.
+fn first_params(tool: &Tool, required: bool) -> Vec<&Param> {
+    let mut first: Vec<&Param> = Vec::new();
+    let params = tool.params.iter();
+    for param in params.filter(|p| !p.nested && p.required == required) {
+        let at = first.partition_point(|other| other.name <= param.name);
+        if at < MOST_PARAMS {
+            first.insert(at, param);
+            first.truncate(MOST_PARAMS);
+        }
+    }
+    first
 }
 
 /// The things whose id or list a field of a result holds, such as "channel" for
@@ -987,6 +1016,7 @@ fn names_in(text: &str) -> Vec<String> {
             let hump = |pair: &[u8]| pair[0].is_ascii_lowercase() && pair[1].is_ascii_uppercase();
             token.contains(['_', '-']) || token.as_bytes().windows(2).any(hump)
         })
+        .take(MOST_NAMED)
         .map(text::compact)
         .collect()
 }

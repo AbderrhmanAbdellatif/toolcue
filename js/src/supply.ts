@@ -1,4 +1,4 @@
-import { compact, isStopWord, singular, split, stem } from "./text.js";
+import { compact, isStopWord, root, singular, split, stem } from "./text.js";
 import { resultFields, type Param, type ResultField, type Tool } from "./tool.js";
 
 /** A tool that supplies what another tool needs. */
@@ -62,10 +62,29 @@ const WRAPPERS = set(`content data detail edge entry hit info item list match no
 /** Parameters of tools that do several things, chosen by name. */
 const MODES = set("action method operation");
 const SESSION = "session";
-/** How many words of a name or a description are read. */
-const LEAD = 40;
 /** Some names end in this word, as `search_files_tool` does. */
 const TOOL = "tool";
+
+// The limits below are larger than anything in 20,000 real tools. They keep a server with odd
+// definitions from taking the time of others.
+
+/** How many words of a name are read, and how many tokens of a description. */
+const LEAD = 40;
+/** How much of a text is searched for these words, in characters. */
+const MOST_CHARS = 1000;
+/** How many parameters of a tool are read, in the order of their names. */
+const MOST_PARAMS = 100;
+/** How many names of other tools in one description are followed. */
+const MOST_NAMED = 100;
+/** How many things are kept that a result holds. */
+const MOST_THINGS = 1000;
+/**
+ * How many tools are looked at in one call, counting each as often as it is looked at. This
+ * ends the work on odd definitions, such as a hundred ids that a thousand tools give.
+ */
+const MOST_LOOKS = 100_000;
+/** A server with more tools than this that search all of it has no search of its own. */
+const MOST_SEARCHES = 10;
 
 /** Short forms, other words for the same thing, and plurals that `singular` gets wrong. */
 const WRITTEN_OUT = new Map([
@@ -108,8 +127,10 @@ const isPlural = (word: string) => singular(word) !== word && plain(word) !== wo
 
 /** The words of a text as they stand. The end of `userIDs` is one word. */
 function spelled(text: string): string[] {
+  const isLong = text.length > MOST_CHARS;
+  const start = isLong ? [...text.slice(0, 2 * MOST_CHARS)].slice(0, MOST_CHARS).join("") : text;
   const words: string[] = [];
-  for (const { text: word, compound } of split(text)) {
+  for (const { text: word, compound } of split(start)) {
     if (compound) continue;
     if (word === "ds" && words.at(-1) === "i") words[words.length - 1] = "ids";
     else words.push(word);
@@ -117,16 +138,21 @@ function spelled(text: string): string[] {
   return words;
 }
 
-const wordsOf = (text: string) => spelled(text).map(plain);
+const spelledName = (name: string) => spelled(name).slice(0, LEAD);
+
+/** The words of a name in the form used for comparing. */
+const wordsOf = (name: string) => spelledName(name).map(plain);
 
 /** The first words of a description. */
-const leadOf = (text: string) => wordsOf(text.trim().split(/\s+/).slice(0, LEAD).join(" "));
+const leadOf = (text: string) => spelled(text.trim().split(/\s+/, LEAD).join(" ")).map(plain);
 
 /** The things that a part of a tool name speaks of, such as "pull request". */
 interface Phrase {
   readonly words: readonly string[];
   /** The words without endings such as "details". */
   readonly core: readonly string[];
+  /** The ends of both, each written as one word. */
+  readonly ends: ReadonlySet<string>;
   /** Whether the tool gives many of these things. */
   readonly many: boolean;
 }
@@ -134,9 +160,7 @@ interface Phrase {
 /** What a phrase is about: "comment" in "issue comment". */
 const headOf = ({ core }: Phrase) => core.at(-1)!;
 
-/** The ends of a phrase, each written as one word. */
-const endsOf = ({ words, core }: Phrase) =>
-  [core, words].flatMap((all) => all.map((_, at) => all.slice(at).join("")));
+const endsOf = (words: readonly string[]) => words.map((_, at) => words.slice(at).join(""));
 
 /** How sure it is that a parameter comes from another tool. */
 const NOUN = 0;
@@ -185,7 +209,7 @@ class Role {
   readonly needs: readonly Need[];
 
   constructor(tool: Tool) {
-    const raw = spelled(tool.name).slice(0, LEAD);
+    const raw = spelledName(tool.name);
     const words = raw.map(plain);
     const verbAt = verbOf(words);
     const verb = words[verbAt] ?? "";
@@ -204,21 +228,26 @@ class Role {
     this.verbAt = verbAt;
     this.verb = verb;
     this.nouns = places.map((at) => words[at]!).filter(isNoun);
-    this.holds = new Set(kind === "other" ? [] : resultFields(tool.result).flatMap(held));
+    const things = new Set(kind === "other" ? [] : resultFields(tool.result).flatMap(held));
+    this.holds = new Set([...things].slice(0, MOST_THINGS));
     this.phrases = phrasesOf(words, places).map((places) => {
       const isView = (at: number) => VIEWS.has(words[at]!) || raw[at] === TOOL;
       let length = places.length;
       while (length > 1 && isView(places[length - 1]!)) length--;
       const phrase = places.map((at) => words[at]!);
+      const core = phrase.slice(0, length);
       const isMany = lists || isPlural(raw[places[length - 1]!]!);
-      return { words: phrase, core: phrase.slice(0, length), many: kind !== "other" && isMany };
+      const ends = new Set([...endsOf(core), ...endsOf(phrase)]);
+      return { words: phrase, core, ends, many: kind !== "other" && isMany };
     });
 
     const anyRequired = params.some(({ required }) => required);
     const asked = params
       .filter(({ required }) => required === anyRequired)
+      .sort((a, b) => (a.name < b.name ? -1 : 1))
+      .slice(0, MOST_PARAMS)
       .map((param): Asked => {
-        const raw = spelled(param.name);
+        const raw = spelledName(param.name);
         return { param, raw, words: raw.map(plain) };
       });
     this.asks = anyRequired && asked.some(({ words }) => TEXTS.has(words.at(-1) ?? ""));
@@ -240,7 +269,7 @@ class Role {
     for (const phrase of this.phrases) {
       const head = headOf(phrase);
       if (this.kind !== "other") for (const word of phrase.core) things.add(word);
-      if (this.kind !== "other") for (const end of endsOf(phrase)) things.add(end);
+      if (this.kind !== "other") for (const end of phrase.ends) things.add(end);
       if (this.kind === "other" && this.begins(head)) things.add(head);
     }
     return things;
@@ -265,8 +294,7 @@ class Role {
     const own = others.length > 0 ? others : all;
     return asked
       .flatMap((one) => this.#need(one, own) ?? [])
-      .filter(({ things }) => anyRequired || !listed.includes(things[0] ?? ""))
-      .sort((a, b) => (a.param < b.param ? -1 : 1));
+      .filter(({ things }) => anyRequired || !listed.includes(things[0] ?? ""));
   }
 
   #need({ param, raw, words }: Asked, own: readonly string[]): Need | undefined {
@@ -338,6 +366,11 @@ interface Question {
   readonly evidence: (typeof EVIDENCE)[number];
 }
 
+/** How many looks at a tool are left. */
+interface Work {
+  looks: number;
+}
+
 /** The tools of one server, as suppliers of each other. */
 export class Supply {
   readonly roles: ReadonlyMap<string, Role>;
@@ -348,8 +381,8 @@ export class Supply {
   readonly #names = new Map<string, Role[]>();
   /** How many names start with a word before the verb, as `jira_get_issue` does. */
   readonly #starts = new Map<string, number>();
-  /** The tools that search the whole server. */
-  readonly #searches: ReadonlySet<Role>;
+  /** The tools that search the whole server, with the stems of what they say about it. */
+  readonly #searches: ReadonlyMap<Role, ReadonlySet<string>>;
 
   constructor(server: string, tools: readonly Tool[]) {
     const roles = tools.map((tool) => new Role(tool));
@@ -366,7 +399,10 @@ export class Supply {
     const own = wordsOf(server);
     const isKnown = (word: string) => own.includes(word) || word === TOOL || this.#isPrefix(word);
     const searches = roles.filter(({ kind, nouns }) => kind === "find" && nouns.every(isKnown));
-    this.#searches = new Set(server ? searches : []);
+    const hasSearch = server !== "" && searches.length <= MOST_SEARCHES;
+    this.#searches = new Map(
+      hasSearch ? searches.map((role) => [role, stemsOf(role.tool.description)]) : [],
+    );
   }
 
   /** The best supplier of a need, or none when one of the tools at hand supplies it already. */
@@ -375,26 +411,32 @@ export class Supply {
     need: Need,
     have: ReadonlySet<Role>,
     allowed: (tool: Tool) => boolean,
+    work: Work,
   ): Role | undefined {
+    const look = (roles: number) => (work.looks = Math.max(work.looks - roles, 0));
     const isOpen = (role: Role) => role !== asker && allowed(role.tool);
     const first = (roles: readonly Role[]) =>
       roles.some((role) => have.has(role)) ? undefined : roles[0];
 
     const named = need.named.flatMap((name) => {
-      const roles = this.#names.get(name)?.filter((role) => !ACT.has(role.verb) && isOpen(role));
-      return roles?.sort(byName)[0] ?? [];
+      const roles = this.#names.get(name);
+      if (!roles) return [];
+      look(roles.length);
+      return roles.filter((role) => !ACT.has(role.verb) && isOpen(role)).sort(byName)[0] ?? [];
     });
     if (named.length > 0) return first(named);
 
     for (const evidence of need.strength === ID ? EVIDENCE : EVIDENCE.slice(0, 1)) {
       const things = need.things.length > 0 ? need.things : [""];
       for (const thing of evidence === "searches" ? things.slice(0, 1) : things) {
+        if (work.looks === 0) return undefined;
         const question = { asker, need, thing, evidence };
         const candidates = new Set([
           ...(this.#things.get(thing) ?? []),
           ...((evidence === "lists" && this.#things.get(need.joined)) || []),
-          ...this.#searches,
+          ...this.#searches.keys(),
         ]);
+        look(candidates.size);
         const found = [...candidates]
           .filter(isOpen)
           .map((role) => ({ role, score: this.#score(question, role) }))
@@ -436,22 +478,22 @@ export class Supply {
   }
 
   #fits({ need, thing, evidence }: Question, role: Role): boolean {
-    const isSearch = this.#searches.has(role);
+    const said = this.#searches.get(role);
     switch (evidence) {
       case "lists":
         return (
           role.phrases.some((phrase) => gives(phrase, thing, need.follow)) ||
           (role.kind !== "other" &&
             need.joined !== "" &&
-            role.phrases.some((phrase) => endsOf(phrase).includes(need.joined))) ||
-          (isSearch && need.strength > NOUN && mentions(role.tool.description, thing))
+            role.phrases.some(({ ends }) => ends.has(need.joined))) ||
+          (need.strength > NOUN && said !== undefined && said.has(stem(thing)))
         );
       case "holds":
         return role.holds.has(thing);
       case "gets":
         return role.kind === "read" && role.isAbout(thing);
       case "searches":
-        return isSearch;
+        return said !== undefined;
       case "begins":
         return role.begins(thing);
     }
@@ -506,13 +548,15 @@ export function suppliersOf(
     if (role) have.add(role);
   }
   const found = new Map<Role, { supplier: Supplier; votes: number }>();
+  const work = { looks: MOST_LOOKS };
   let asking = [...have];
   for (let steps = STEPS; steps > 0; steps--) {
     const next: Role[] = [];
     for (const asker of asking) {
       const { name: neededBy, server } = asker.tool;
       for (const need of asker.needs) {
-        const best = supplyOf(server).supplier(asker, need, have, allowed);
+        if (work.looks === 0) break;
+        const best = supplyOf(server).supplier(asker, need, have, allowed, work);
         if (!best) continue;
         const supplier = { name: best.tool.name, server, param: need.param, neededBy };
         const entry = found.get(best) ?? { supplier, votes: 0 };
@@ -546,11 +590,12 @@ function gives({ core, many }: Phrase, thing: string, follow: readonly string[])
   return many && (head === thing || (core.at(-2) === thing && follow.includes(head)));
 }
 
-/** Whether a description has this word. */
-const mentions = (description: string, word: string) =>
-  split(description).some(
-    ({ text, compound }) => !compound && !isStopWord(text) && stem(text) === stem(word),
-  );
+/** The words of a description, without endings. */
+function stemsOf(description: string): Set<string> {
+  const words = split(description).filter(({ text, compound }) => !compound && !isStopWord(text));
+  const stems = words.map(({ text }) => stem(text));
+  return new Set(stems.flatMap((word) => [word, root(word) ?? word]));
+}
 
 /** Where the verb of a name stands, or -1. Words such as "post" count when there is no other. */
 function verbOf(words: readonly string[]): number {
@@ -610,8 +655,7 @@ function firstWord(description: string): string {
 
 /** The words of a text that look like names of tools, compacted. */
 const namesIn = (text: string) =>
-  text
-    .split(/[^A-Za-z0-9_-]+/)
-    .map((token) => token.replace(/^[_-]+|[_-]+$/g, ""))
+  (text.match(/[A-Za-z0-9](?:[A-Za-z0-9_-]*[A-Za-z0-9])?/g) ?? [])
     .filter((token) => /[_-]|[a-z][A-Z]/.test(token))
+    .slice(0, MOST_NAMED)
     .map(compact);

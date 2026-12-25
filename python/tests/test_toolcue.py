@@ -1,5 +1,8 @@
+import ast
+import inspect
 import threading
 from importlib.metadata import version
+from pathlib import Path
 
 import pytest
 import toolcue
@@ -147,6 +150,20 @@ def test_threads(index):
     [t.start() for t in threads]
     [t.join() for t in threads]
     assert not failures
+
+
+def test_the_type_hints_are_complete():
+    """Editors and type checkers know only what the hints say, and nothing else compares them."""
+    hints = Path(toolcue.__file__).with_name("_toolcue.pyi").read_text()
+    classes = {part.name: part for part in ast.parse(hints).body if isinstance(part, ast.ClassDef)}
+    assert {*classes, "__version__"} == set(toolcue.__all__)
+    for name, hinted in classes.items():
+        members = vars(getattr(toolcue, name))
+        arguments = {part.name: [a.arg for a in part.args.args] for part in hinted.body}
+        assert {m for m in arguments if m[0] != "_"} == {m for m in members if m[0] != "_"}
+        for member in arguments:
+            if member[0] != "_" and callable(members[member]):
+                assert list(inspect.signature(members[member]).parameters) == arguments[member]
 
 
 def test_version():

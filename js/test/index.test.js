@@ -359,6 +359,34 @@ test("long names and wide results do not stop the suppliers", () => {
   assert.ok(performance.now() - start < 2000);
 });
 
+test("odd tools do not take the time of others", () => {
+  const many = (count, make) => Array.from({ length: count }, (_, at) => make(at));
+  const users = many(3000, (at) => `${"_".repeat(at / 50)}user_id${"_".repeat(at % 50)}`);
+  const page = ids("page_id");
+  page.properties.page_id.description = `a${"_".repeat(100_000)}b`;
+  const kinds = { $defs: { Any: { type: many(5000, () => "null") } } };
+  const index = new Index();
+  index.add([
+    ...many(3000, (at) => ({ name: `list_${at}_users` })),
+    { name: "remove", inputSchema: ids(...users) },
+    { name: "open", inputSchema: page },
+    { name: "close", inputSchema: { ...ids(...users, `${"source_".repeat(50_000)}id`), ...kinds } },
+    { name: "read", outputSchema: { properties: ids(...users).properties, ...kinds } },
+    { name: "send", inputSchema: ids("channel_id") },
+    { name: "list_channels" },
+  ]);
+  index.add([{ name: "search", description: "page ".repeat(100_000) }], "wiki");
+  index.add({ name: "remove", inputSchema: ids(...many(99, (at) => `page${at}_id`)) }, "wiki");
+  const start = performance.now();
+  assert.equal(index.suppliers([{ name: "remove" }, { name: "close" }]).length, 1);
+  assert.equal(index.suppliers([{ name: "send" }, { name: "remove" }]).length, 2);
+  assert.equal(index.suppliers([{ name: "remove" }, { name: "send" }]).length, 1);
+  assert.equal(index.suppliers([{ name: "remove", server: "wiki" }]).length, 1);
+  assert.equal(index.suppliers([{ name: "open" }]).length, 0);
+  assert.equal(index.suppliers([{ name: "send" }])[0].name, "list_channels");
+  assert.ok(performance.now() - start < 10_000);
+});
+
 test("any text is safe", () => {
   const { below } = randomOf(91);
   const pool = [

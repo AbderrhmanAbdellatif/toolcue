@@ -2,6 +2,13 @@
 
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a change of ranking or of the minimum Rust version comes with a new minor version.
 
+## 0.3.1
+
+- Python: the type hints now have `Index.suppliers` and `Supplier`. In 0.3.0 the method worked, but type checkers and editors called it an error.
+- Fixed in all three packages: a server with odd tool definitions could keep `suppliers` busy. When a tool asked for thousands of ids and thousands of tools gave them, 280 KB of definitions took 4 seconds in Rust and Python and 15 seconds in JavaScript, and larger ones took minutes. Now the same calls take 0.1 and 0.4 seconds. In JavaScript, a long line of underscores in the description of a parameter had the same effect. Pi asks for suppliers in every search, so there the update matters most.
+
+The results are those of 0.3.0 for all 5,139 tools of our tests.
+
 ## 0.3.0
 
 - **Suppliers.** `index.suppliers(&hits, 3)` proposes the tools that give what the found tools need: `list_channels` for the `channel_id` of `send_message`. It reads names and schemas only, needs no model, and gives the same results in Rust, Python and JavaScript. How often it is right, and where it does not help, is in [BENCHMARK.md](docs/BENCHMARK.md#suppliers).

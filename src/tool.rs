@@ -1,5 +1,8 @@
 use crate::supply;
 
+/// How many things are kept that a result holds. The largest of 20,000 real tools has 33.
+const MOST_THINGS: usize = 1000;
+
 /// A tool to put in an [`Index`](crate::Index).
 ///
 /// Only the name is required. Every other part makes the tool easier to find.
@@ -23,7 +26,7 @@ pub struct Tool {
     pub(crate) title: String,
     pub(crate) description: String,
     pub(crate) params: Vec<Param>,
-    /// The things whose ids or lists its result holds.
+    /// The things whose ids or lists its result holds, sorted.
     pub(crate) holds: Vec<String>,
 }
 
@@ -125,8 +128,10 @@ impl Tool {
 
     pub(crate) fn hold(&mut self, things: Vec<String>) {
         for thing in things {
-            if !self.holds.contains(&thing) {
-                self.holds.push(thing);
+            if let Err(at) = self.holds.binary_search(&thing) {
+                if self.holds.len() < MOST_THINGS {
+                    self.holds.insert(at, thing);
+                }
             }
         }
     }

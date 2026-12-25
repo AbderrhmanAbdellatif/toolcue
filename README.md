@@ -388,7 +388,7 @@ for (const hit of index.search("open a pull request")) {
 }
 ```
 
-The package is the same ranking in TypeScript, without dependencies: 10 KB compressed, for Node 20 or newer, Bun, Deno, browsers and Cloudflare Workers.
+The package is the same ranking in TypeScript, without dependencies: 11 KB compressed, for Node 20 or newer, Bun, Deno, browsers and Cloudflare Workers.
 
 ## Good to know
 

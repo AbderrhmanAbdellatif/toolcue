@@ -35,6 +35,7 @@ const MAX_DEPTH = 16;
 const MAX_PARTS = 10_000;
 const MAX_RESULT_DEPTH = 8;
 const MAX_RESULT_PARTS = 1000;
+const MAX_ALTERNATIVES = 100;
 
 const isObject = (value: unknown): value is Json =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -94,14 +95,14 @@ function paramsOf(root: unknown): Param[] {
 
   const visit = (schema: unknown, depth: number) => {
     if (!isPart(schema, depth)) return;
-    const required = Array.isArray(schema.required) ? schema.required : [];
+    const required = new Set(Array.isArray(schema.required) ? schema.required : []);
     for (const [name, value] of entries(schema.properties)) {
       const values = allowedValues(value, depth);
       params.push({
         name,
         description: isObject(value) ? (textOf(value, "description") ?? "") : "",
         values,
-        required: required.includes(name),
+        required: required.has(name),
         fixed: values.length > 0 || isFixed(referred(root, value)),
         nested: schema !== top,
       });
@@ -158,6 +159,7 @@ export function resultFields(root: unknown): ResultField[] {
     if (!isObject(schema)) return;
     for (const inner of nested(schema)) visit(inner, parents, depth + 1);
     for (const [name, value] of entries(schema.properties)) {
+      if (left === 0) return;
       found.push({ name, isList: isList(referred(root, value)), parents });
       visit(value, [name, ...parents], depth + 1);
     }
@@ -187,8 +189,9 @@ const isList = (schema: unknown) => isObject(schema) && ("items" in schema || is
 
 /** Whether a value may have this JSON type. */
 function isA(schema: Json, type: string): boolean {
-  const own = Array.isArray(schema.type) ? schema.type : [schema.type];
-  const others = [schema.anyOf, schema.oneOf].filter(Array.isArray).flat();
+  const first = (list: unknown[]) => list.slice(0, MAX_ALTERNATIVES);
+  const own = Array.isArray(schema.type) ? first(schema.type) : [schema.type];
+  const others = first([schema.anyOf, schema.oneOf].filter(Array.isArray).flatMap(first));
   return own.includes(type) || others.some((other) => isObject(other) && other.type === type);
 }
 
