@@ -244,8 +244,10 @@ def acebench(cache):
     yield {"name": "acebench_zh", "role": "test", "tools": tools, "queries": queries}
 
 
+CHINESE = re.compile("[\u4e00-\u9fff]").search
+
+
 def itc(cache):
-    chinese = re.compile("[\u4e00-\u9fff]").search
     tools, order, names, queries = [], {}, {}, []
     for task in json.load(open(os.path.join(cache, "itc", "dataset", "test", "tool_call_test.json"), encoding="utf-8")):
         listed = task["system"].split("JSON format)", 1)[1].split("Please strictly follow", 1)[0]
@@ -265,7 +267,7 @@ def itc(cache):
         action = re.search(r'"Action"\s*:\s*"\[(.*)\]"', answer, re.S)
         gold = [i for n, i in local.items()
                 if action and re.search(r"(?:^|[,\s])" + re.escape(n) + r"\s*\(", action.group(1))]
-        if gold and chinese(request) and all(chinese(tools[i]["description"]) for i in gold):
+        if gold and CHINESE(request) and all(CHINESE(tools[i]["description"]) for i in gold):
             queries.append({"q": request, "gold": [[i] for i in gold]})
     yield {"name": "itc_zh", "role": "test", "tools": tools, "queries": queries}
 
@@ -273,6 +275,11 @@ def itc(cache):
 def script(text):
     names = [unicodedata.name(c, "").split(" ")[0] for c in text if c.isalpha()]
     return max(sorted(set(names)), key=names.count, default="")
+
+
+def other_script(request, tool):
+    """Do they share no script? A Chinese request stays Chinese when it has a web address in it."""
+    return script(request) != script(tool) and not (CHINESE(request) and CHINESE(tool))
 
 
 def itc_all(cache):
@@ -300,7 +307,7 @@ def itc_all(cache):
             called = [i for i in local if action and
                       re.search(r"(?:^|[,\s])" + re.escape(tools[i]["name"]) + r"\s*\(", action.group(1))]
             if called:
-                other = script(request) != script(tools[called[0]]["description"])
+                other = other_script(request, tools[called[0]]["description"])
                 queries.append({"q": request, "gold": [[i] for i in dict.fromkeys(called)], "other_script": other})
     yield {"name": "itc_all", "role": "test", "tools": tools, "past": parts["train"], "queries": parts["test"]}
 

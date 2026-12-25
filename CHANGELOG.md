@@ -2,6 +2,21 @@
 
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a change of ranking or of the minimum Rust version comes with a new minor version.
 
+## 0.6.0
+
+- **Four more frameworks.** Each gets a tool for the searches of the model, and loads what they find for its next step:
+  - Strands Agents for Python: `ToolSearch` of `toolcue.strands`, a plugin. Install `toolcue[strands]`. The SDK has no tool search of its own in Python.
+  - Google ADK: `ToolSearchToolset` of `toolcue.google_adk`. Install `toolcue[google-adk]`. ADK has none of its own in Python either.
+  - OpenAI Agents SDK: `ToolSearch` of `toolcue.openai_agents`, for every model, and also for the tools of MCP servers. Install `toolcue[openai-agents]`.
+  - TanStack AI: `toolSearch` of `toolcue/tanstack`, a middleware.
+- `lessons` now also reads the messages of the Gemini API and of TanStack AI, and the events of Google ADK.
+- [TOOL-SEARCHES.md](docs/TOOL-SEARCHES.md) compares the searches of 19 projects with the same tools and the same words. It adds Haystack, OpenCode, TanStack AI, LibreChat, Qwen Code and the MCP adapter for Pi to the benchmark, and three small embedding models. With the words of a model, OpenCode, Strands Agents and the embedding models are level with `toolcue`, and joined with it the latter find 2 to 3 points more. The page also says which parts of a word search matter, and how much more tools, whole servers and smaller catalogs change.
+- Benchmark: the requests in another script than their tool were 121, and 18 of them were in Chinese like it and only had more Latin letters, for example in a web address. They are 103 now, and all numbers for them have changed: the request itself finds every needed tool for 8.7% instead of 19.0%, and the searches of Claude Opus 5.6 for 70.9% instead of 65.3%.
+- Benchmark: [`outcomes`](benchmark/outcomes) has the outcome of every search for every task, so `intervals.py` prints the tables without a run.
+- The tables of the README have the mean of three models.
+
+The ranking is unchanged.
+
 ## 0.5.1
 
 - `HOW_TO_SEARCH` has one more sentence: when the user writes in another language than English, the model adds some words in that language to each search. So an agent also finds tools that have no English name. Of 155 requests in Chinese for tools in Chinese, 70% get every needed tool in the first 5 instead of 5% with the searches of Claude Sonnet 5.6, and 59% instead of 4% with those of Claude Haiku 5.5. FastMCP, Pi and the MCP gateway use it by themselves.

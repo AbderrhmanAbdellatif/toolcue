@@ -1,6 +1,8 @@
 target/
 Cargo.lock
-benchmark/data/
+benchmark/data*/
+benchmark/models/
+benchmark/*.jsonl
 python/dist/
 __pycache__/
 .pytest_cache/

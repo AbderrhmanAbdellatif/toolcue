@@ -5,11 +5,16 @@ use crate::data::{Dataset, Definition, Request};
 use crate::methods::{self, Method, Search, LIMIT};
 use crate::score::Score;
 use crate::View;
+use std::fs::OpenOptions;
+use std::io::Write;
 
 /// The searches that an agent made, against the tools that its own search showed it, and the
 /// requests of other sets next to the searches that a model wrote for them.
 pub fn report(agent: &Dataset, written: &[Dataset], views: &[View]) {
     recorded(agent);
+    if std::env::var_os("TOOLCUE_DETAILS").is_some() {
+        outcomes(written);
+    }
     for (label, pick) in views {
         println!("\n### The request itself → what a model searched for: {label}\n");
         let heads: Vec<&str> = written.iter().map(|set| set.name.as_str()).collect();
@@ -33,6 +38,32 @@ pub fn report(agent: &Dataset, written: &[Dataset], views: &[View]) {
             );
         }
     }
+}
+
+/// Whether every needed tool is in the first 5, for each request and method.
+fn outcomes(written: &[Dataset]) {
+    for method in methods::all() {
+        for set in written {
+            let one = (method.1)(&set.tools);
+            let several = several(method, &set.tools);
+            let all = |found: Vec<usize>, r: &Request| 100.0 * Score::of(&found, r).all5;
+            let before = set.requests.iter().map(|r| all(one(&r.original), r));
+            keep(method.0, &format!("{}, request", set.name), before);
+            let after = set.requests.iter().map(|r| all(several(&r.text), r));
+            keep(method.0, &set.name, after);
+        }
+    }
+}
+
+/// Adds the outcome of each task to the file that `TOOLCUE_DETAILS` names.
+fn keep(search: &str, set: &str, hits: impl Iterator<Item = f64>) {
+    let Some(path) = std::env::var_os("TOOLCUE_DETAILS") else {
+        return;
+    };
+    let hits: Vec<u8> = hits.map(|hit| u8::from(hit > 0.0)).collect();
+    let line = serde_json::json!({ "search": search, "set": set, "hits": hits });
+    let file = OpenOptions::new().create(true).append(true).open(path);
+    writeln!(file.expect("a file to write to"), "{line}").expect("room for a line");
 }
 
 /// With one search in each line, the best way to use each method.
@@ -67,6 +98,7 @@ fn recorded(agent: &Dataset) {
         let cells = [(&first, 1), (&first, 3), (&all, 1), (&all, 3)]
             .map(|(requests, places)| format!("{:.1}", mean(&found(requests, search, places))));
         println!("| {name} | {} |", cells.join(" | "));
+        keep(name, "recorded", found(&first, search, 3).into_iter());
     };
     let shown = |r: &Request| r.shown.clone();
     row("Its own, with an embedding model", &shown);

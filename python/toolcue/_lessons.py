@@ -8,6 +8,15 @@ from typing import Any
 CALLS = {"tool_use", "function_call", "tool_call", "function", "tool-call"}
 RESULTS = {"tool_result", "function_call_output", "tool", "tool-return", "retry-prompt"}
 USERS = {"user", "human", "user-prompt"}
+#: Fields that hold a call or a result: of the Bedrock Converse API, and of the Gemini API.
+HOLDERS = {
+    "toolUse": "tool_use",
+    "toolResult": "tool_result",
+    "functionCall": "function_call",
+    "function_call": "function_call",
+    "functionResponse": "tool_result",
+    "function_response": "tool_result",
+}
 
 
 def lessons(messages: Iterable[Any], search: str | None = None) -> list[tuple[str, str]]:
@@ -24,8 +33,8 @@ def lessons(messages: Iterable[Any], search: str | None = None) -> list[tuple[st
 
     When a chat goes on, give only its new messages: what is read again counts again.
 
-    The messages can be those of the Anthropic, OpenAI and Bedrock Converse APIs, of LangChain
-    and of Pydantic AI, as dictionaries or objects.
+    The messages can be those of the Anthropic, OpenAI, Gemini and Bedrock Converse APIs, of
+    LangChain and of Pydantic AI, or the events of Google ADK, as dictionaries or objects.
     """
     steps = list(_steps(messages, search))
     searches = {place for place, step in enumerate(steps) if isinstance(step, _Search)}
@@ -61,7 +70,9 @@ def _steps(messages: Iterable[Any], search: str | None) -> Iterator[_Search | li
     """The searches of a chat, and the names in the calls that did not fail."""
     calls = {}
     for message in messages:
-        text = " ".join(_texts(_get(message, "content"))).strip()
+        if _get(_get(message, "content"), "parts") is not None:  # an event of Google ADK
+            message = _get(message, "content")
+        text = " ".join(_texts(_get(message, "content", "parts"))).strip()
         if not search and text and _kinds(message) & USERS:
             yield _Search(text, None)
         for part in _parts(message):
@@ -70,13 +81,14 @@ def _steps(messages: Iterable[Any], search: str | None) -> Iterator[_Search | li
                 function = _get(part, "function") or part
                 arguments = _get(function, "input", "args", "arguments")
                 name = _get(function, "name", "tool_name")
-                calls[str(_get(part, "call_id", "tool_call_id", "toolUseId", "id"))] = (name, arguments)
+                calls[str(_get(part, "call_id", "tool_call_id", "toolUseId", "id", "name"))] = (name, arguments)
             elif kinds & USERS and part is not message and not search:
                 yield _Search(" ".join(_texts(_get(part, "content"))), None)
             elif kinds & RESULTS:
-                call = calls.pop(str(_get(part, "tool_use_id", "call_id", "tool_call_id", "toolUseId")), None)
+                fields = ("tool_use_id", "call_id", "tool_call_id", "toolCallId", "toolUseId", "id", "name")
+                call = calls.pop(str(_get(part, *fields)), None)
                 if call and call[0] == search:
-                    answer = json.dumps(_get(part, "content", "output"), default=str, ensure_ascii=False)
+                    answer = json.dumps(_get(part, "content", "output", "response"), default=str, ensure_ascii=False)
                     # In JSON, a line ends with an escaped "n", which must not stick to the next name.
                     answer = re.sub(r"\\[nrt]", " ", answer)
                     yield _Search(" ".join(_strings(_parsed(call[1]))), answer)
@@ -97,18 +109,21 @@ def _kinds(part: Any) -> set[Any]:
 
 def _parts(message: Any) -> list[Any]:
     """The message itself, because some formats have a message for each call and result, and its parts."""
-    held = [_get(message, field) for field in ("content", "parts", "tool_calls")]
+    held = [_get(message, field) for field in ("content", "parts", "tool_calls", "toolCalls")]
     parts = [part for parts in held if isinstance(parts, (list, tuple)) for part in parts]
     for at, part in enumerate(parts):
-        for field, kind in [("toolUse", "tool_use"), ("toolResult", "tool_result")]:  # Bedrock
-            if isinstance(part, dict) and isinstance(part.get(field), dict):
-                parts[at] = {**part[field], "type": kind}
+        for field, kind in HOLDERS.items():
+            inner = _get(part, field)
+            fields = inner if isinstance(inner, dict) else getattr(inner, "__dict__", None)
+            if isinstance(fields, dict):
+                parts[at] = {**fields, "type": kind}
     return [message, *parts]
 
 
 def _failed(result: Any, kinds: set[Any]) -> bool:
     return bool(
-        _get(result, "is_error")
+        _get(result, "is_error", "error")
+        or _get(_get(result, "response"), "error")
         or _get(result, "status") == "error"
         or _get(result, "outcome") not in (None, "success")
         or "retry-prompt" in kinds

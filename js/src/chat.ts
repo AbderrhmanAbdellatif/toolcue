@@ -7,6 +7,15 @@ interface Search {
 
 type Fields = Record<string, unknown>;
 
+/** Fields that hold a call or a result: of the Bedrock Converse API, and of the Gemini API. */
+const HOLDERS = {
+  toolUse: "tool_use",
+  toolResult: "tool_result",
+  functionCall: "function_call",
+  function_call: "function_call",
+  functionResponse: "tool_result",
+  function_response: "tool_result",
+};
 const CALLS = new Set(["tool_use", "function_call", "function", "tool-call", "toolUseBlock"]);
 const RESULTS = new Set([
   "tool_result",
@@ -30,8 +39,8 @@ const RESULTS = new Set([
  *
  * When a chat goes on, give only its new messages: what is read again counts again.
  *
- * The messages can be those of the Anthropic, OpenAI and Bedrock Converse APIs, of the AI SDK
- * and of Strands Agents.
+ * The messages can be those of the Anthropic, OpenAI, Gemini and Bedrock Converse APIs, of the
+ * AI SDK, of Strands Agents and of TanStack AI, or the events of Google ADK.
  */
 export function lessons(
   messages: readonly object[],
@@ -65,32 +74,39 @@ const isSearch = (step: Search | string[]): step is Search => !Array.isArray(ste
 /** The searches of a chat, and the names in the calls that did not fail. */
 function* stepsOf(messages: readonly object[], search?: string): Generator<Search | string[]> {
   const calls = new Map<unknown, { readonly name: unknown; readonly input: unknown }>();
-  for (const message of messages as readonly Fields[]) {
-    const { content, role } = message;
+  for (const event of messages as readonly Fields[]) {
+    // Google ADK has the message of Gemini inside of an event.
+    const inner = event["content"] as Fields | null | undefined;
+    const message = inner?.["parts"] ? inner : event;
+    const content = message["content"] ?? message["parts"];
     const request = textOf(content);
-    if (search === undefined && role === "user" && request) yield { request, answer: undefined };
+    const isUser = message["role"] === "user";
+    if (search === undefined && isUser && request) yield { request, answer: undefined };
 
     // Some formats have a message for each call and result, others put them into the content.
-    const parts = [message, ...listOf(content).map(unwrapped), ...listOf(message["tool_calls"])];
+    const calling = listOf(message["tool_calls"] ?? message["toolCalls"]);
+    const parts = [message, ...listOf(content).map(unwrapped), ...calling];
     for (const part of parts) {
       const kind = String(part["type"] ?? part["role"]);
       if (CALLS.has(kind)) {
         const call = (part["function"] ?? part) as Fields;
         const name = call["name"] ?? call["toolName"];
-        const input = call["input"] ?? call["arguments"];
+        const input = call["input"] ?? call["arguments"] ?? call["args"];
         const id = part["call_id"] ?? part["toolCallId"] ?? part["toolUseId"] ?? part["id"];
-        calls.set(id, { name, input });
+        calls.set(id ?? name, { name, input });
       } else if (RESULTS.has(kind)) {
         const id =
           part["tool_use_id"] ??
           part["call_id"] ??
           part["tool_call_id"] ??
           part["toolCallId"] ??
-          part["toolUseId"];
+          part["toolUseId"] ??
+          part["id"] ??
+          part["name"];
         const call = calls.get(id);
         if (!call) continue;
         calls.delete(id);
-        const answer = part["content"] ?? part["output"];
+        const answer = part["content"] ?? part["output"] ?? part["response"];
         const input = parsed(call.input);
         if (call.name === search) {
           // In JSON, a line ends with an escaped "n", which must not stick to the next name.
@@ -125,18 +141,17 @@ function textOf(content: unknown): string {
     .trim();
 }
 
-/** The Bedrock Converse API wraps a call and a result into a field of their own. */
 function unwrapped(part: Fields): Fields {
-  if (part["toolUse"]) return { ...(part["toolUse"] as Fields), type: "tool_use" };
-  if (part["toolResult"]) return { ...(part["toolResult"] as Fields), type: "tool_result" };
-  return part;
+  const held = Object.entries(HOLDERS).find(([field]) => part[field]);
+  return held ? { ...(part[held[0]] as Fields), type: held[1] } : part;
 }
 
 /** The AI SDK marks an error in the type of the output, such as `error-text`. */
 function failed(result: Fields): boolean {
-  const type = (result["output"] as Fields | undefined)?.["type"];
+  const type = (result["output"] as Fields | null | undefined)?.["type"];
   const isError = typeof type === "string" && /^(error|execution-denied)/.test(type);
-  return isError || Boolean(result["is_error"]) || result["status"] === "error";
+  const error = (result["response"] as Fields | null | undefined)?.["error"] ?? result["error"];
+  return isError || Boolean(result["is_error"] || error) || result["status"] === "error";
 }
 
 /** The input of a call, which some formats keep as JSON. */

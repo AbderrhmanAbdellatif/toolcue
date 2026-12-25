@@ -2,6 +2,84 @@
 
 Tool search for AI agents. Give it hundreds of tools and a short request, and it returns the few that fit. It needs no model and no network, and it [learns from use](#it-learns-from-use).
 
+| You use | Install |
+|---|---|
+| [Strands Agents](#strands-agents) | `pip install "toolcue[strands]"` |
+| [OpenAI Agents SDK](#openai-agents-sdk) | `pip install "toolcue[openai-agents]"` |
+| [Google ADK](#google-adk) | `pip install "toolcue[google-adk]"` |
+| [LangChain](#langchain) | `pip install "toolcue[langchain]"` |
+| [Pydantic AI](#pydantic-ai) | `pip install "toolcue[pydantic-ai]"` |
+| [FastMCP](#fastmcp) | `pip install "toolcue[fastmcp]"` |
+| [LiveKit Agents](#livekit-agents) | `pip install "toolcue[livekit]"` |
+| [The Claude API](#claude-api) or [none of them](#on-its-own) | `pip install toolcue` |
+
+## Strands Agents
+
+The SDK has no tool search in Python. This plugin brings one:
+
+```python
+from strands import Agent
+from toolcue.strands import ToolSearch
+
+agent = Agent(tools=[...], plugins=[ToolSearch(many_tools)])
+```
+
+The model gets the `tools` of the agent and one more, `search_tools`. What a search finds comes from the next step on, and stays while the chat has the search or a call of the tool in its messages. `many_tools` can hold everything that an agent takes, also an `MCPClient`.
+
+It tells the model [how to search](#tell-the-model-how-to-search), and `how_to_search` takes a text of your own. `ToolSearch(many_tools, suppliers=3)` adds [what the found tools need](#tools-that-other-tools-need), and `limit` is how many tools a search loads, 5 by default. It needs version 1.62 of `strands-agents`.
+
+To make it [learn from use](#it-learns-from-use), keep the plugin, and tell it after a run which search led to which tool:
+
+```python
+from toolcue import lessons
+
+search = ToolSearch(many_tools)
+agent = Agent(tools=[...], plugins=[search])
+
+before = len(agent.messages)
+agent("Open a pull request for this branch.")
+for request, name in lessons(agent.messages[before:], search="search_tools"):
+    search.learn(request, name)
+```
+
+## OpenAI Agents SDK
+
+```python
+from agents import Agent
+from toolcue.openai_agents import ToolSearch
+
+agent = Agent(name="Assistant", tools=[*ToolSearch(tools)])
+```
+
+The model gets one tool, `search_tools`, and from its next step on what its searches found. This works with every model that the SDK can run. With GPT-5.4 or newer, try the `ToolSearchTool` of the SDK first: OpenAI then searches itself, and on English sentences it [finds more](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/BENCHMARK.md#against-models).
+
+To hold back the tools of an MCP server too, give it the filter of the search:
+
+```python
+search = ToolSearch(tools)
+github = MCPServerStreamableHttp(params, tool_filter=search.filter)
+agent = Agent(name="Assistant", tools=[*search], mcp_servers=[github])
+```
+
+What was found holds for one run. The next run has it again when it gets the messages, by a session or by `result.to_input_list()`. When OpenAI keeps the chat (`conversation_id`, `previous_response_id`), the model has to search again.
+
+`limit`, `suppliers` and `how_to_search` are as in [Strands Agents](#strands-agents). To make it [learn from use](#it-learns-from-use), keep the search, and give it what `lessons(result.to_input_list(), search="search_tools")` finds. It needs version 0.24 of `openai-agents`.
+
+## Google ADK
+
+ADK has no tool search in Python. This toolset brings one:
+
+```python
+from google.adk.agents import Agent
+from toolcue.google_adk import ToolSearchToolset
+
+agent = Agent(name="assistant", model="gemini-3.5-flash", tools=[ToolSearchToolset(tools)])
+```
+
+`tools` can hold functions, tools and toolsets, such as `McpToolset`. The model gets one tool, `search_tools`, and from its next step on what its searches found, for the rest of the session. The names stand in the state of the session, so this also works when the next request reaches another server. A toolset that signs the user in by ADK has to stand in the `tools` of the agent itself.
+
+`limit`, `suppliers` and `how_to_search` are as in [Strands Agents](#strands-agents). To make it [learn from use](#it-learns-from-use), keep the toolset, and give it what `lessons(events, search="search_tools")` finds in the events of a run. It needs version 1.28 of `google-adk`.
+
 ## Pydantic AI
 
 ```sh
@@ -157,14 +235,16 @@ Requests for which every needed tool is in the first 5 results, in %:
 
 | Own search → `toolcue` | Pydantic AI, `keywords` | FastMCP | LangChain | LiveKit Agents |
 |---|---:|---:|---:|---:|
-| [A model's searches](#tell-the-model-how-to-search), 1,000 tools | 68.5 → **82.0** | 81.0 → **82.0** | 80.5 → **82.0** | **82.5** → 82.0 |
-| A model's searches, tasks for several tools | 25.5 → **48.9** | 39.4 → **48.9** | 40.4 → **48.9** | 37.2 → **47.9** |
+| [A model's searches](#tell-the-model-how-to-search), 1,000 tools | 64.8 → **78.8** | 78.0 → **78.8** | 77.7 → **78.8** | 78.2 → **79.0** |
+| A model's searches, tasks for several tools | 23.8 → **41.8** | 31.9 → **41.8** | 32.6 → **41.8** | 31.2 → **41.1** |
 | A user's sentences in English, mean of six datasets | 11.5 → **38.4** | 29.9 → **38.4** | 28.1 → **38.4** | 27.9 → **38.4** |
 | Chinese, ACEBench | 2.8 → **96.8** | 1.8 → **96.8** | 4.2 → **96.8** | 2.0 → **92.4** |
 | Chinese, ITC | 9.0 → **74.4** | 1.4 → **74.4** | 12.3 → **74.4** | 1.4 → **74.4** |
 | Arabic \* | 51.0 → **83.7** | 53.1 → **83.7** | 0.0 → **83.7** | 51.0 → **83.7** |
 
 \* 49 new requests, but the Arabic rules of `toolcue` were written with other requests for the same 36 tools, which flatters it.
+
+The first two rows are means over the searches of three models. [What one lookup finds](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/TOOL-SEARCHES.md) compares 19 projects.
 
 [How this was measured](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/BENCHMARK.md#python-frameworks), and where another search is the better choice.
 
@@ -231,7 +311,7 @@ search_tool = {
 index.search_all("weather forecast, rain, temperature\nsend message, write to team, notify")
 ```
 
-With searches that Claude Opus 5.6 wrote this way, the requests that get every needed tool among the first 5 of 1,000 MCP tools go from 60% to 82%, and with those of Claude Sonnet 5.6 and Claude Haiku 5.5 to between 72% and 83%. For requests in another script than the tools, such as Hindi or Arabic for tools described in English, it is 65%, and 49% to 66%, instead of 19% ([more](https://github.com/AbderrhmanAbdellatif/toolcue#tell-the-model-how-to-search)). The text asks for English words, and for some in the language of the user, so that tools in either of them are found. Small open models write poor searches: with one of them, use `search_all([request, query])`, so that the request itself counts too.
+With the searches that three Claude models wrote this way, the requests that get every needed tool among the first 5 of 1,000 MCP tools go from 60% to 79%, the mean of 72% to 83%. For requests in another script than the tools, such as Hindi or Arabic for tools described in English, it is 66%, the mean of 55% to 71%, instead of 9% ([more](https://github.com/AbderrhmanAbdellatif/toolcue#tell-the-model-how-to-search)). The text asks for English words, and for some in the language of the user, so that tools in either of them are found. Small open models write poor searches: with one of them, use `search_all([request, query])`, so that the request itself counts too.
 
 ### It learns from use
 
@@ -251,7 +331,7 @@ for request, name in lessons(messages, search="search_tools"):
     index.learn(request, name)
 ```
 
-It knows the messages of the Anthropic, OpenAI and Bedrock Converse APIs, of LangChain and of Pydantic AI, as dictionaries or objects. Without `search`, it pairs the messages of the user with the tools that were called next. When a chat goes on, give it only the new messages, because what it reads again counts again.
+It knows the messages of the Anthropic, OpenAI, Gemini and Bedrock Converse APIs, of LangChain and of Pydantic AI, and the events of Google ADK, as dictionaries or objects. Without `search`, it pairs the messages of the user with the tools that were called next. When a chat goes on, give it only the new messages, because what it reads again counts again.
 
 On nine datasets, learning from one half of the requests raises those of the other half that get every needed tool from 48% to 64%, or to 53% when it hears only of the tools that it found itself ([where it helps and where not](https://github.com/AbderrhmanAbdellatif/toolcue#it-learns-from-use)). What an index learned lives in memory: save the pairs to keep it. Everyone who searches the index gets the results, so use one for each user, or for a team that trusts each other.
 

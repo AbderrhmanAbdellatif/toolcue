@@ -72,13 +72,16 @@ jobs:
         working-directory: examples/rig-agent
 
   python:
+    strategy:
+      matrix:
+        frameworks: ["pydantic-ai,fastmcp,langchain,livekit", "openai-agents,google-adk", strands]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: pip install pytest mcp "./python[pydantic-ai,fastmcp,langchain,livekit]"
+      - run: pip install pytest mcp "./python[${{ matrix.frameworks }}]"
       - run: pytest python/tests
 
   npm:

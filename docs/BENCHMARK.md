@@ -1,8 +1,8 @@
 # Benchmark
 
-How often does a search return the tools that a request needs? Nineteen sets of tools and requests, the search rules of three open agents, the searches of seven frameworks and of the coding agent Pi, and `toolcue`.
+How often does a search return the tools that a request needs? Nineteen sets of tools and requests, the searches of 18 open agents and frameworks, three small embedding models, and `toolcue`.
 
-Most tables here give a search the request of a user as it is. In an agent, a model writes the search, and then all numbers are higher: see [Searches that a model wrote](#searches-that-a-model-wrote).
+Most tables here give a search the request of a user as it is. In an agent, a model writes the search, and then all numbers are higher: see [Searches that a model wrote](#searches-that-a-model-wrote). [TOOL-SEARCHES.md](TOOL-SEARCHES.md) has all 19 projects in one table, and what follows for agents.
 
 ## Repeat it
 
@@ -14,15 +14,21 @@ cargo run --release -- data agent               # searches that a model wrote, 1
 cargo run --release -- data learn               # what learning adds, about 2 minutes
 cargo run --release --features ratel            # adds Ratel
 
-pip install "../python[pydantic-ai,fastmcp,langchain,livekit]"
-python3 frameworks.py                           # the Python frameworks, about 25 minutes
+pip install "../python[pydantic-ai,fastmcp,langchain,livekit]" haystack-ai
+python3 frameworks.py                           # the Python frameworks, about 30 minutes
+pip install onnxruntime "tokenizers>=1"
+python3 embed.py data agent                     # embedding models, downloads 360 MB, 15 minutes
 python3 agent.py claude-haiku-5-5               # asks a model of your choice for its searches
 python3 suppliers.py                            # the suppliers, downloads 100 MB more
+python3 parts.py                                # a plain BM25, one part changed at a time, 10 seconds
 
 (cd ../js && npm ci && npm run build)
 npm install --no-save ai@7.1.20 @mastra/core@1.91.0 @strands-agents/sdk@1.30.0 zod@4 \
   @earendil-works/pi-coding-agent@1.11.0 ../js
 node frameworks.mjs                             # the TypeScript frameworks and Pi, about an hour
+npm install --no-save @opencode/codemode@2.6.7 effect@4.1.0 @tanstack/ai@1.16.0 \
+  @librechat/agents@4.2.41 pi-mcp-adapter@7.0.1 ../js
+node agents.mjs                                 # OpenCode, TanStack AI, LibreChat and others, hours
 ```
 
 `prepare.py` reads every dataset from its own source at a fixed revision. Only a sample of 195 Arabic requests is kept in this repository.
@@ -49,7 +55,7 @@ These are search rules and not products. The first four are rebuilt in [`methods
 | `toolret_apigen`: APIGen in ToolRet | tuning | 3,605 | 1,000 | 1.3 | [MFTR](https://github.com/LittleDinoC/MFTR) |
 | `ots_mcp_1k`: OTS-MCP-1k | test | 1,000 | 200 | 1.5 | [OpenToolSearch](https://github.com/ai3inc/opentoolsearch), Apache-2.0 |
 | `livemcpbench`: LiveMCPBench | test | 525 | 94 | 2.7 | [LiveMCPBench](https://github.com/icip-cas/LiveMCPBench), Apache-2.0 |
-| `livemcp_agent`: [searches of its agent](#searches-that-a-model-wrote) | test | 525 | 277 | one of 3.3 | LiveMCPBench |
+| `livemcp_agent`: [searches of its agent](#a-recorded-agent) | test | 525 | 277 | one of 3.3 | LiveMCPBench |
 | `toolret_toolbench`: ToolBench in ToolRet | test | 14,059 | 1,099 | 2.4 | MFTR |
 | `toolret_apibank`: API-Bank in ToolRet | test | 101 | 101 | 1.7 | MFTR |
 | `toolret_toolink`: Toolink in ToolRet | test | 1,804 | 497 | 2.1 | MFTR |
@@ -178,12 +184,13 @@ Models wrote these requests for the tools in the set, so they share more words w
 
 ## Python frameworks
 
-Four frameworks can hide tools behind a search:
+Five frameworks can hide tools behind a search:
 
 - Pydantic AI 2.84.0 leaves the search to the provider with OpenAI and Anthropic models. Otherwise, or with `strategy="keywords"`, it counts the words that request and tool share.
 - FastMCP 4.2.11 has `BM25SearchTransform`.
 - LangChain 1.7.1 has `ToolSearchMiddleware`, by default with `BM25ToolRetriever`.
 - LiveKit Agents 1.9.7 has `ToolSearchToolset`, by default with `BM25SearchStrategy`. It passes on the names and descriptions of the parameters, but not their allowed values.
+- Haystack 3.6.0 has `SearchableToolset`, which uses BM25 over name and description, and has no place for another search.
 
 [`frameworks.py`](../benchmark/frameworks.py) runs their own code, and `toolcue` through its integrations. The last row holds for Pydantic AI, FastMCP and LangChain. The server is a prefix of the tool's name.
 
@@ -195,6 +202,7 @@ Four frameworks can hide tools behind a search:
 | FastMCP, `BM25SearchTransform` | 44.5 | 14.9 | 23.5 | 38.6 | 34.0 | 23.8 | 70.2 | 45.9 | 6.6 | 29.9 | 33.6 |
 | LangChain, `BM25ToolRetriever` | 38.5 | 13.8 | 25.9 | 40.6 | 25.4 | 24.2 | 68.5 | 50.2 | 12.1 | 28.1 | 33.2 |
 | LiveKit Agents, `BM25SearchStrategy` | 40.5 | 12.8 | 20.8 | 38.6 | 32.8 | 21.6 | 71.9 | 45.3 | 5.4 | 27.9 | 32.2 |
+| Haystack, `SearchableToolset` | 32.0 | 9.6 | 11.9 | 37.6 | 26.0 | 22.8 | 60.3 | 42.2 | 10.3 | 23.3 | 28.1 |
 | LiveKit Agents with toolcue | 59.5 | 21.3 | 38.1 | 42.6 | 36.4 | 32.4 | 73.4 | 80.7 | 39.8 | 38.4 | 47.1 |
 | The others with toolcue | 59.5 | 21.3 | 38.1 | 42.6 | 36.4 | 32.4 | 78.4 | 80.7 | 39.8 | 38.4 | 47.7 |
 
@@ -206,6 +214,7 @@ These searches are made for a few words chosen by a model, and here they get who
 | FastMCP, `BM25SearchTransform` | 56.0 | 18.1 | 29.8 | 38.6 | 34.0 | 25.0 | 69.7 | 47.7 | 14.3 | 33.6 | 37.0 |
 | LangChain, `BM25ToolRetriever` | 58.0 | 17.0 | 32.5 | 40.6 | 26.4 | 26.6 | 66.3 | 52.4 | 27.2 | 33.5 | 38.6 |
 | LiveKit Agents, `BM25SearchStrategy` | 56.0 | 17.0 | 30.0 | 38.6 | 32.8 | 24.2 | 71.1 | 48.2 | 15.7 | 33.1 | 37.1 |
+| Haystack, `SearchableToolset` | 58.0 | 19.1 | 29.2 | 41.6 | 26.6 | 25.2 | 59.1 | 49.5 | 26.0 | 33.3 | 37.1 |
 | LiveKit Agents with toolcue | 59.5 | 20.2 | 37.6 | 41.6 | 36.6 | 32.0 | 72.1 | 78.6 | 40.0 | 37.9 | 46.5 |
 | The others with toolcue | 59.5 | 20.2 | 37.6 | 41.6 | 36.6 | 32.0 | 77.3 | 78.6 | 40.0 | 37.9 | 47.0 |
 
@@ -217,10 +226,11 @@ These searches are made for a few words chosen by a model, and here they get who
 | FastMCP, `BM25SearchTransform` | 1.8 | 1.4 | 53.1 |
 | LangChain, `BM25ToolRetriever` | 4.2 | 12.3 | 0.0 |
 | LiveKit Agents, `BM25SearchStrategy` | 2.0 | 1.4 | 51.0 |
+| Haystack, `SearchableToolset` | 87.6 | 77.7 | 46.9 |
 | LiveKit Agents with toolcue | 92.4 | 74.4 | 83.7 |
 | The others with toolcue | 96.8 | 74.4 | 83.7 |
 
-Pydantic AI, FastMCP and LiveKit Agents split text at spaces and punctuation, so a Chinese sentence is one long word. LangChain reads only the letters A to Z and digits: nothing is left of an Arabic request, and of a Chinese one only the Latin words and numbers in it.
+Pydantic AI, FastMCP and LiveKit Agents split text at spaces and punctuation, so a Chinese sentence is one long word. LangChain reads only the letters A to Z and digits: nothing is left of an Arabic request, and of a Chinese one only the Latin words and numbers in it. Haystack knows Chinese, and is ahead of `toolcue` on `itc_zh`.
 
 **Looking up the 525 tools of livemcpbench by name, %**
 
@@ -230,6 +240,7 @@ Pydantic AI, FastMCP and LiveKit Agents split text at spaces and punctuation, so
 | FastMCP, `BM25SearchTransform` | 91.0 | 98.3 | 90.7 | 99.0 | 86.9 | 97.0 |
 | LangChain, `BM25ToolRetriever` | 100.0 | 100.0 | 93.0 | 98.9 | 93.0 | 98.9 |
 | LiveKit Agents, `BM25SearchStrategy` | 94.9 | 99.4 | 95.8 | 99.6 | 92.0 | 97.3 |
+| Haystack, `SearchableToolset` | 99.8 | 100.0 | 18.3 | 21.1 | 93.9 | 99.2 |
 | LiveKit Agents with toolcue | 100.0 | 100.0 | 95.4 | 100.0 | 95.4 | 100.0 |
 | The others with toolcue | 100.0 | 100.0 | 95.4 | 100.0 | 95.4 | 100.0 |
 
@@ -305,6 +316,56 @@ What a search finds stays in the context of Pi until the end of the session. Whe
 
 These are the two sets with tools of MCP servers. A long definition contains more words of any request, so Pi often puts the longest ones first. With a model's searches, both find about as much, and `toolcue` adds half as many tokens. `livemcpbench` has only 94 requests: two points are two requests.
 
+<a id="five-more"></a>
+
+## Five more agents and libraries
+
+- OpenCode has a search in its code mode (`@opencode/codemode` 2.6.7). It uses BM25 over namespace, name, description and parameters, with weights of its own that were chosen with queries of models. Short names get a little more.
+- TanStack AI 1.16.0 can hide tools with `lazy: true`, and finds them by the number of equal words.
+- LibreChat (`@librechat/agents` 4.2.41) uses BM25 over name and description. It loads a tool only when it covers enough of the words of the search. The rows without this cut show what the ranking alone finds.
+- Qwen Code gives points for each word: 12 when a name ends with it, 6 when it is somewhere in the name, and 2 when it is in the description. Its rule is repeated from [`tool-search.ts`](https://github.com/QwenLM/qwen-code/blob/798adc2/packages/core/src/tools/tool-search.ts), `798adc2`.
+- `pi-mcp-adapter` 7.0.1, which brings MCP to Pi, gives points by field, and drops tools that have less than 60% of the words of the search.
+
+[`agents.mjs`](../benchmark/agents.mjs) runs them, and `toolcue` through its integration for TanStack AI.
+
+**Every needed tool in the first 5, % of requests**
+
+| Search | ots_mcp_1k | livemcpbench | toolret_toolbench | toolret_apibank | toolret_toolink | toolret_gorilla | bfcl_live | seal_test | metatool_multi | Mean of the first 6 | Mean |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| OpenCode, `search()` of its code mode | 47.0 | 12.8 | 27.9 | 38.6 | 34.2 | 28.2 | 63.4 | 35.0 | 15.1 | 31.5 | 33.6 |
+| TanStack AI, `searchLazyTools()` | 11.5 | 5.3 | 1.1 | 37.6 | 23.3 | 12.8 | 47.9 | 27.7 | 1.8 | 15.3 | 18.8 |
+| LibreChat, `performLocalSearch()` | 11.5 | 3.2 |  | 26.7 | 14.9 | 13.8 | 38.1 | 11.6 | 0.2 |  |  |
+| LibreChat without its cut | 40.5 | 13.8 |  | 39.6 | 30.8 | 28.2 | 64.4 | 31.2 | 20.5 |  |  |
+| Qwen Code, `tool_search` | 41.0 | 9.6 | 13.5 | 35.6 | 20.1 | 16.4 | 42.0 | 19.3 | 25.6 | 22.7 | 24.8 |
+| Pi MCP adapter, `mcp({ search })` | 0.0 | 0.0 |  | 6.9 | 2.6 | 3.2 | 9.0 | 2.1 | 0.0 |  |  |
+| TanStack AI with toolcue | 59.5 | 21.3 | 38.1 | 42.6 | 36.4 | 32.4 | 78.4 | 80.7 | 39.8 | 38.4 | 47.7 |
+
+Without filler words:
+
+| Search | ots_mcp_1k | livemcpbench | toolret_toolbench | toolret_apibank | toolret_toolink | toolret_gorilla | bfcl_live | seal_test | metatool_multi | Mean of the first 6 | Mean |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| OpenCode, `search()` of its code mode | 59.0 | 16.0 | 33.5 | 41.6 | 34.2 | 31.4 | 62.2 | 40.4 | 36.2 | 35.9 | 39.4 |
+| TanStack AI, `searchLazyTools()` | 40.5 | 7.4 | 10.2 | 41.6 | 24.7 | 19.4 | 52.8 | 33.6 | 8.0 | 24.0 | 26.5 |
+| LibreChat, `performLocalSearch()` | 13.0 | 3.2 |  | 28.7 | 15.5 | 14.8 | 37.5 | 11.8 | 0.4 |  |  |
+| LibreChat without its cut | 57.0 | 16.0 |  | 41.6 | 31.6 | 28.2 | 67.4 | 37.0 | 28.0 |  |  |
+| Qwen Code, `tool_search` | 42.5 | 11.7 | 15.2 | 34.7 | 21.7 | 21.6 | 44.0 | 24.3 | 32.8 | 24.6 | 27.6 |
+| Pi MCP adapter, `mcp({ search })` | 0.0 | 1.1 |  | 15.8 | 3.0 | 2.8 | 8.7 | 3.1 | 0.0 |  |  |
+| TanStack AI with toolcue | 59.5 | 20.2 | 37.6 | 41.6 | 36.6 | 32.0 | 77.3 | 78.6 | 40.0 | 37.9 | 47.0 |
+
+**Other languages**
+
+| Search | acebench_zh | itc_zh | arabic_test |
+|---|---:|---:|---:|
+| OpenCode, `search()` of its code mode | 86.8 | 73.0 | 46.9 |
+| TanStack AI, `searchLazyTools()` | 1.0 | 0.9 | 51.0 |
+| LibreChat, `performLocalSearch()` | 1.2 | 9.5 | 2.0 |
+| LibreChat without its cut | 2.0 | 9.0 | 2.0 |
+| Qwen Code, `tool_search` | 0.4 | 0.0 | 49.0 |
+| Pi MCP adapter, `mcp({ search })` | 0.2 | 0.0 | 0.0 |
+| TanStack AI with toolcue | 96.8 | 74.4 | 83.7 |
+
+LibreChat and the adapter for Pi go through all tools for each search. With the 14,059 tools and 1,099 requests of `toolret_toolbench` that takes hours, so these cells are empty. OpenCode reads Chinese by single characters.
+
 <a id="searches-that-a-model-wrote"></a>
 
 ## Searches that a model wrote
@@ -329,70 +390,95 @@ In an agent, the model reads the request of the user and writes the search. Two 
 | FastMCP | 48.4 | 68.8 | 36.8 | 54.2 |
 | LangChain | 44.1 | 68.8 | 33.2 | 56.3 |
 | LiveKit Agents | 47.3 | 67.7 | 36.1 | 52.7 |
+| Haystack | 43.0 | 61.3 | 31.8 | 52.3 |
 | AI SDK | 37.6 | 53.8 | 33.2 | 48.7 |
 | Mastra | 46.2 | 62.4 | 35.4 | 58.1 |
 | Strands Agents | 49.5 | 64.5 | 38.3 | 56.7 |
 | Pi | 36.6 | 58.1 | 30.0 | 48.4 |
+| OpenCode | 49.5 | 66.7 | 41.2 | 56.3 |
+| TanStack AI | 25.8 | 48.4 | 18.4 | 34.7 |
+| LibreChat | 38.7 | 41.9 | 30.3 | 38.6 |
+| Qwen Code | 35.5 | 60.2 | 35.7 | 52.7 |
+| MCP adapter for Pi | 12.9 | 12.9 | 12.6 | 13.4 |
 | **toolcue** | 43.0 | 71.0 | 37.9 | 59.6 |
+| *all-MiniLM-L6-v2*, all tools at once | 48.4 | 68.8 | 41.2 | 58.8 |
+| *bge-small-en-v1.5*, all tools at once | 52.7 | 73.1 | 46.2 | 61.7 |
+| *multilingual-e5-small*, all tools at once | 51.6 | 76.3 | 41.9 | 59.2 |
 
 The first search of a task is the fair comparison. What comes later depends on what the agent's own search had shown: it searched again where that had failed. Among the three tools of the first search, `toolcue` is ahead of the embedding model by 11.8 points (95% interval +1.1 to +21.5), and in the first place the two are level.
 
-Seven of the thirteen other word searches are ahead of the embedding model as well. So this says something about agents more than about `toolcue`: the model already writes the words that tools use, and then matching words is enough. Two limits: the needed tools come from the annotators of LiveMCPBench, and others may do as well. And this embedding model had to find the server first, which can go wrong where a search over all tools would not.
+Ten of the 19 other word searches are ahead of the embedding model as well. So this says something about agents more than about `toolcue`: the model already writes the words that tools use.
+
+But this embedding model had to find the server first, and that costs it more than the meaning of words brings. The last three rows show what much smaller models find when they search all tools at once: they are level with `toolcue` in the first 3, and ahead in the first place. The needed tools come from the annotators of LiveMCPBench, and others may do as well.
 
 ### The same requests, in the words of a user and of a model
 
-Claude Opus 5.6 was told [`HOW_TO_SEARCH`](../README.md#tell-the-model-how-to-search) and wrote its searches for 415 requests, a line for each tool. When a user wants to know "what the weather will be like in London tomorrow" and then "some nearby restaurants around our meeting location", the lines are "weather forecast for a city tomorrow" and "find restaurants nearby, places around an address, nearby search".
+Three models were told [`HOW_TO_SEARCH`](../README.md#tell-the-model-how-to-search) and wrote their searches for 397 requests, a line for each tool. When a user wants to know "what the weather will be like in London tomorrow" and then "some nearby restaurants around our meeting location", the lines of Claude Opus 5.6 are "weather forecast for a city tomorrow" and "find restaurants nearby, places around an address, nearby search".
 
-They are in [`searches.json`](../benchmark/searches.json), for all requests of two sets with MCP tools, and for all 121 of `itc_all` that are in another script than the tool they need: most of them in Hindi, Chinese, Arabic or Japanese, for tools described in English.
+They are in [`searches.json`](../benchmark/searches.json) for Claude Opus 5.6, and for the two others in [`searches-claude-sonnet-5-6.json`](../benchmark/searches-claude-sonnet-5-6.json) and [`searches-claude-haiku-5-5.json`](../benchmark/searches-claude-haiku-5-5.json): for all requests of two sets with MCP tools, and for all 103 of `itc_all` that are in another script than the tool they need, most of them in Hindi, Chinese, Arabic or Japanese, for tools described in English.
 
-**Every needed tool in the first 5, % of requests: the request itself → what the model searched for**
+**Every needed tool in the first 5, % of requests: the request itself → what the models searched for, mean of the three**
+
+| Search | ots_mcp_1k | livemcpbench | itc_all, other script | Mean of the last ones |
+|---|---:|---:|---:|---:|
+| zeroclaw | 6.5 → 57.7 | 4.3 → 20.9 | 4.9 → 45.3 | 41.3 |
+| rig | 17.5 → 72.2 | 6.4 → 33.0 | 5.8 → 39.2 | 48.1 |
+| Codex, MCP tools | 55.0 → 68.7 | 17.0 → 33.0 | 5.8 → 59.2 | 53.6 |
+| Codex, function tools | 57.0 → 76.2 | 17.0 → 33.7 | 6.1 → 64.4 | 58.1 |
+| Ratel (BM25) | 47.0 → 76.0 | 18.1 → 35.5 | 6.8 → 66.0 | 59.2 |
+| Pydantic AI, `keywords` | 8.0 → 64.8 | 1.1 → 23.8 | 6.8 → 49.2 | 45.9 |
+| FastMCP | 44.5 → 78.0 | 14.9 → 31.9 | 7.8 → 61.5 | 57.1 |
+| LangChain | 38.5 → 77.7 | 13.8 → 32.6 | 4.9 → 59.9 | 56.7 |
+| LiveKit Agents | 40.5 → 78.2 | 12.8 → 31.2 | 6.8 → 62.5 | 57.3 |
+| Haystack | 32.0 → 75.0 | 9.6 → 33.3 | 5.8 → 62.1 | 56.8 |
+| AI SDK | 17.5 → 65.7 | 4.3 → 28.7 | 8.7 → 43.4 | 45.9 |
+| Mastra | 49.0 → 77.0 | 17.0 → 33.3 | 8.7 → 36.2 | 48.9 |
+| Strands Agents | 57.0 → 79.0 | 18.1 → 37.2 | 5.8 → 63.1 | 59.8 |
+| Pi | 18.0 → 76.5 | 11.7 → 34.8 | 5.8 → 61.5 | 57.6 |
+| OpenCode | 47.0 → 80.7 | 12.8 → 38.3 | 7.8 → 65.0 | 61.3 |
+| TanStack AI | 11.5 → 67.5 | 5.3 → 25.5 | 6.8 → 49.8 | 47.6 |
+| LibreChat | 11.5 → 72.8 | 3.2 → 30.1 | 4.9 → 57.6 | 53.5 |
+| Qwen Code | 41.0 → 67.3 | 9.6 → 28.4 | 5.8 → 39.5 | 45.1 |
+| MCP adapter for Pi | 0.0 → 39.7 | 0.0 → 11.0 | 0.0 → 18.1 | 22.9 |
+| **toolcue** | 59.5 → 78.8 | 18.1 → 41.8 | 8.7 → 65.7 | 62.1 |
+| *all-MiniLM-L6-v2* | 71.5 → 84.2 | 20.2 → 40.1 | 1.9 → 62.5 | 62.2 |
+| *bge-small-en-v1.5* | 65.0 → 84.2 | 16.0 → 36.2 | 6.8 → 63.8 | 61.4 |
+| *multilingual-e5-small* | 45.0 → 84.5 | 12.8 → 35.5 | 24.3 → 63.8 | 61.2 |
+| *all-MiniLM-L6-v2* and toolcue | 69.5 → 84.7 | 20.2 → 41.8 | 6.8 → 68.3 | 64.9 |
+| *bge-small-en-v1.5* and toolcue | 68.0 → 85.3 | 21.3 → 41.8 | 8.7 → 67.3 | 64.8 |
+| *multilingual-e5-small* and toolcue | 66.0 → 86.3 | 18.1 → 36.9 | 28.2 → 69.9 | 64.4 |
+
+**nDCG@10**, with the searches of Claude Opus 5.6
 
 | Search | ots_mcp_1k | livemcpbench | itc_all, other script |
 |---|---:|---:|---:|
-| zeroclaw | 6.5 → 60.5 | 4.3 → 27.7 | 4.1 → 39.7 |
-| rig | 17.5 → 77.5 | 6.4 → 36.2 | 5.8 → 41.3 |
-| Codex, MCP tools | 55.0 → 73.0 | 17.0 → 37.2 | 14.0 → 55.4 |
-| Codex, function tools | 57.0 → 81.5 | 17.0 → 39.4 | 13.2 → 60.3 |
-| Ratel (BM25) | 47.0 → 80.0 | 18.1 → 40.4 | 14.0 → 62.0 |
-| Pydantic AI, `keywords` | 8.0 → 68.5 | 1.1 → 25.5 | 10.7 → 44.6 |
-| FastMCP | 44.5 → 81.0 | 14.9 → 39.4 | 6.6 → 60.3 |
-| LangChain | 38.5 → 80.5 | 13.8 → 40.4 | 10.7 → 62.0 |
-| LiveKit Agents | 40.5 → 82.5 | 12.8 → 37.2 | 5.8 → 59.5 |
-| AI SDK | 17.5 → 70.0 | 4.3 → 31.9 | 7.4 → 40.5 |
-| Mastra | 49.0 → 83.5 | 17.0 → 37.2 | 7.4 → 47.9 |
-| Strands Agents | 57.0 → 84.0 | 18.1 → 40.4 | 5.0 → 62.0 |
-| Pi | 18.0 → 82.0 | 11.7 → 44.7 | 15.7 → 63.6 |
-| **toolcue** | 59.5 → 82.0 | 18.1 → 48.9 | 19.0 → 65.3 |
-
-**nDCG@10**
-
-| Search | ots_mcp_1k | livemcpbench | itc_all, other script |
-|---|---:|---:|---:|
-| zeroclaw | 9.4 → 62.7 | 8.8 → 43.8 | 3.7 → 37.5 |
-| rig | 23.1 → 78.1 | 17.9 → 58.4 | 4.5 → 32.6 |
-| Codex, MCP tools | 54.9 → 74.3 | 35.0 → 57.0 | 14.0 → 49.4 |
-| Codex, function tools | 58.5 → 83.2 | 32.6 → 56.0 | 14.5 → 53.6 |
-| Ratel (BM25) | 51.1 → 83.6 | 35.4 → 56.4 | 15.0 → 55.3 |
-| **toolcue** | 63.1 → 84.4 | 38.2 → 64.8 | 19.1 → 59.9 |
+| zeroclaw | 9.4 → 62.7 | 8.8 → 43.8 | 4.3 → 43.4 |
+| rig | 23.1 → 78.1 | 17.9 → 58.4 | 4.8 → 36.9 |
+| Codex, MCP tools | 54.8 → 74.7 | 35.0 → 57.2 | 6.3 → 56.2 |
+| Codex, function tools | 58.5 → 83.1 | 32.6 → 56.1 | 7.3 → 62.3 |
+| Ratel (BM25) | 51.1 → 83.6 | 35.4 → 56.4 | 7.8 → 64.0 |
+| **toolcue** | 63.1 → 84.4 | 38.2 → 64.8 | 9.6 → 66.1 |
 
 `toolcue` gets all lines in one call. For the others, each line is a search of its own and the results take turns, because that is better for most of them.
 
-What the model writes counts for more than which search reads it. With good words, the better searches are close to each other. Where a task needs one or two tools (`ots_mcp_1k`), `toolcue` is level with most of them. It is ahead where a task needs several (`livemcpbench`), or where the words of a request are not those of the tools (`itc_all`). But these sets are small, and differences below 5 to 10 points can be chance.
+What the model writes counts for more than which search reads it. With good words, the better searches are close to each other. On the mean of the three sets, OpenCode, Strands Agents and the small embedding models are level with `toolcue`, and all others are behind by 3 points or more. But the kinds of tasks differ. Where one or two tools are enough (`ots_mcp_1k`), the embedding models are ahead of all word searches. Where a task needs several (`livemcpbench`), `toolcue` is ahead of most. [`intervals.py`](../benchmark/intervals.py) prints the 95% intervals, and [TOOL-SEARCHES.md](TOOL-SEARCHES.md) has the ones that matter.
 
-**Who wrote these searches.** Claude Opus 5.6, in one session of the work on `toolcue` and so not as an independent party, from the requests alone. It had nearly the text of `HOW_TO_SEARCH`. It did not look at the tools, but had seen a few of their names in earlier work, and it changed no search because of a result.
+**Who wrote these searches.** Claude Opus 5.6 wrote its own in one session of the work on `toolcue`, and so not as an independent party, from the requests alone. It had nearly the text of `HOW_TO_SEARCH`. It did not look at the tools, but had seen a few of their names in earlier work, and it changed no search because of a result.
 
-**Other models.** So two models that had no part in the library wrote searches for the same 415 requests, each of them in two sessions. They were told the text of `HOW_TO_SEARCH`, and saw the requests, but neither the tools nor the searches of another model. Every needed tool in the first 5, % of requests, with `toolcue`, and in brackets with the best of zeroclaw, rig and Codex:
+Claude Sonnet 5.6 and Claude Haiku 5.5 had no part in the library. They wrote searches for the same requests, each of them in two sessions. They were told the text of `HOW_TO_SEARCH`, and saw the requests, but neither the tools nor the searches of another model. Every needed tool in the first 5, % of requests, with `toolcue`, and in brackets with the best of zeroclaw, rig and Codex:
 
 | Who wrote the searches | ots_mcp_1k | livemcpbench | itc_all, other script |
 |---|---:|---:|---:|
-| Nobody, the request itself | 59.5 (57.0) | 18.1 (17.0) | 19.0 (14.0) |
-| Claude Opus 5.6, as in the tables above | 82.0 (81.5) | 48.9 (39.4) | 65.3 (60.3) |
-| Claude Sonnet 5.6, first session | 77.0 (75.5) | 37.2 (34.0) | 63.6 (58.7) |
-| Claude Sonnet 5.6, second session | 83.0 (79.5) | 45.7 (36.2) | 66.1 (59.5) |
-| Claude Haiku 5.5, first session | 74.0 (73.0) | 30.9 (30.9) | 54.5 (50.4) |
-| Claude Haiku 5.5, second session | 71.5 (67.5) | 30.9 (26.6) | 48.8 (48.8) |
+| Nobody, the request itself | 59.5 (57.0) | 18.1 (17.0) | 8.7 (5.8) |
+| Claude Opus 5.6 | 82.0 (81.5) | 48.9 (39.4) | 70.9 (69.9) |
+| Claude Sonnet 5.6, first session | 77.0 (75.5) | 37.2 (34.0) | 63.6 (58.7) \* |
+| Claude Sonnet 5.6, second session | 83.0 (79.5) | 45.7 (36.2) | 70.9 (68.0) |
+| Claude Haiku 5.5, first session | 74.0 (73.0) | 30.9 (30.9) | 54.5 (50.4) \* |
+| Claude Haiku 5.5, second session | 71.5 (67.5) | 30.9 (26.6) | 55.3 (57.3) |
 
-The gain is there with each of these three, and its size depends on the model: with Claude Haiku 5.5, the smallest of them, tasks for several tools gain 13 points instead of 31. Two sessions of the same model differ by up to 8.5 points, so read these numbers as a range. The searches of the second sessions are in [`searches-claude-sonnet-5-6.json`](../benchmark/searches-claude-sonnet-5-6.json) and [`searches-claude-haiku-5-5.json`](../benchmark/searches-claude-haiku-5-5.json), those of the first ones were not kept. To measure any search with them, run `prepare.py` with `TOOLCUE_SEARCHES=benchmark/searches-claude-haiku-5-5.json`, and then the others with `agent`.
+\* With 18 more requests, [see below](#small-open-models).
+
+The gain is there with each of these three, and its size depends on the model: with Claude Haiku 5.5, the smallest of them, tasks for several tools gain 13 points instead of 31. Two sessions of the same model differ by up to 8.5 points, so read these numbers as a range. The tables above use the second sessions. Their searches are in [`searches-claude-sonnet-5-6.json`](../benchmark/searches-claude-sonnet-5-6.json) and [`searches-claude-haiku-5-5.json`](../benchmark/searches-claude-haiku-5-5.json), those of the first ones were not kept. To measure any search with them, run `prepare.py` with `TOOLCUE_SEARCHES=benchmark/searches-claude-haiku-5-5.json`, and then the others with `agent`.
 
 `agent.py` finds out for the model that you use, with one call for each request, by an API key or with a local model in Ollama:
 
@@ -417,6 +503,8 @@ The model is asked as in an agent: it gets the request and one tool. `--plain` l
 
 \* The first 150 of the 200 requests. The request itself finds 60.0% there.
 
+These runs are from before 0.6.0. Until then, the last column had 18 more requests, which are in Chinese like their tools and only have more Latin letters, for example in a web address. They make the request itself look better: without them it finds 8.7%, and not 19.0%.
+
 They write one search where the task needs several, or words that are too general, such as "tool to handle document operations" for replacing a word in a Word file. For 94 and 90 of the 415 requests Qwen searched for nothing, and for 82 of 365 Gemma. The text is not the reason: with `--plain`, Qwen reaches 43.0, 11.7 and 27.3. Qwen2.5 7B, on the first 70 requests of each set, shows no clear gain either (52.9 against 57.1, 11.4 against 14.3, 28.6 against 24.3).
 
 So measure a small model before you rely on its searches, and give `search_all` the request as one more search. With a strong model, leave the request out: the 82.0 of Claude Opus 5.6 would become 78.0, and the 48.9 would become 44.7.
@@ -432,7 +520,7 @@ One session of each model for each text, from the requests alone. Every needed t
 | 155 in Chinese, for tools in Chinese | 75.5 | 5.2 | **69.7** | 3.9 | **59.4** |
 | 103 in another script than their tool | 8.7 | 70.9 | 68.0 | 58.3 | 58.3 |
 
-The 155 are every second one of the requests of the test part that are in Chinese like their tools. The 103 are those of the tables above without 18 that `prepare.py` counts among them by mistake: these are in Chinese like their tools, but have more Latin letters, for example in an address. So the gain for requests in another script is larger than the tables above say, from 8.7% to 70.9% with the searches of Claude Opus 5.6.
+The 155 are every second one of the requests of the test part that are in Chinese like their tools. The 103 are those of the tables above.
 
 Requests in English should stay as they were. That was measured with a longer form of the sentence. On `ots_mcp_1k`, Claude Sonnet 5.6 reaches 83.0% with it, and 77.0% and 83.0% in two sessions without. On `livemcpbench` it was 38.3%, 42.6% and 36.2% in three sessions with it, and 37.2%, 45.7%, 43.6% and 37.2% in four without, so a loss of a few points cannot be ruled out. All other numbers here are from searches without the sentence.
 
@@ -498,7 +586,7 @@ The tool is the first result, % of the 525 tools of livemcpbench.
 | Claude tool search (BM25), Opus 5.5 at maximum effort | 61.8 | 53.0 | 60.5 |
 | Claude tool search (BM25), Haiku 5.5 | 57.1 | 51.0 | 54.0 |
 
-An embedding model is clearly better at a person's own sentences, and the embedding model here got these. With searches that a model wrote, it would gain as well, which we have not measured. Behind the tool searches of Gemini, OpenAI and Claude stands a model that writes the query, so those rows compare whole systems and not ranking rules. The set was made by the authors of an embedding model, from data close to its training data, as they say themselves.
+An embedding model is clearly better at a person's own sentences, and the embedding model here got these. With searches that a model wrote, [three smaller ones](#searches-that-a-model-wrote) gain as well, and get every needed tool into the first 5 for 84% of these requests. Behind the tool searches of Gemini, OpenAI and Claude stands a model that writes the query, so those rows compare whole systems and not ranking rules. The set was made by the authors of an embedding model, from data close to its training data, as they say themselves.
 
 ## Suppliers
 
@@ -645,16 +733,16 @@ The last row needs no `learn`: it adds the earlier requests to the descriptions 
 
 ### Many languages
 
-`itc_all` is International Tool Calling as its authors divided it. The training part is what was learned, the test part is new. In 121 of the 1,632 new requests, the needed tool is described in another script than the request, such as a question in Hindi for a tool with an English description. A word search finds only the few of them that also hold a word of the tool, such as a name, unless a request like them came before:
+`itc_all` is International Tool Calling as its authors divided it. The training part is what was learned, the test part is new. In 103 of the 1,632 new requests, the needed tool is described in another script than the request, such as a question in Hindi for a tool with an English description. A word search finds only the few of them that also hold a word of the tool, such as a name, unless a request like them came before:
 
 | Learned | All | Tool in the same script | Tool in another script | With a tool that was used before | Only new tools |
 |---|---:|---:|---:|---:|---:|
-| Nothing learned | 64.5 | 68.1 | 19.0 | 64.5 | 61.7 |
-| Every needed tool | 73.5 | 75.8 | 44.6 | 74.1 | 51.1 |
-| The same, one lesson in five wrong | 71.1 | 73.5 | 42.1 | 71.7 | 53.2 |
-| Needed tools that the search itself found | 66.1 | 69.8 | 19.0 | 66.4 | 55.3 |
-| The same, or else its first result | 64.0 | 67.5 | 20.7 | 64.2 | 57.4 |
-| Every needed tool, added to its description | 76.3 | 78.7 | 46.3 | 77.3 | 42.6 |
+| Nothing learned | 64.5 | 68.2 | 8.7 | 64.5 | 61.7 |
+| Every needed tool | 73.5 | 75.9 | 36.9 | 74.1 | 51.1 |
+| The same, one lesson in five wrong | 71.1 | 73.6 | 34.0 | 71.7 | 53.2 |
+| Needed tools that the search itself found | 66.1 | 70.0 | 7.8 | 66.4 | 55.3 |
+| The same, or else its first result | 64.0 | 67.7 | 9.7 | 64.2 | 57.4 |
+| Every needed tool, added to its description | 76.3 | 78.9 | 37.9 | 77.3 | 42.6 |
 
 Here 97% of the new requests need a tool that was used before, and adding the requests to the descriptions finds more. 47 requests need only new tools: one of them is two points.
 
@@ -712,7 +800,7 @@ A small program that already uses `serde_json` grows by this much, with everythi
 
 ## What this does not show
 
-- Most requests are sentences that people or models wrote for a benchmark. In an agent, the model writes the search, and can search again when the result is poor. For that there is [one recorded agent, and the searches of three models](#searches-that-a-model-wrote).
+- Most requests are sentences that people or models wrote for a benchmark. In an agent, the model writes the search, and can search again when the result is poor. For that there is [one recorded agent, and the searches of three models](#searches-that-a-model-wrote). All four are Claude models, and others may write other searches.
 - Whether an agent finishes its task more often, with the search or with suppliers. That needs runs with real models, which cost money and were not done.
 - Languages other than English, Chinese and Arabic by themselves. `itc_all` has some requests in many of them. Japanese and Korean are split like Chinese.
 - Requests in one language for tools described in another. They share no words, so no word search helps until [a model writes the search](#searches-that-a-model-wrote) or it has [learned](#learning) from such requests.
