@@ -204,7 +204,7 @@ Requests for which every needed tool is in the first 5, in %. One half of the re
 | MetaTool | 40.8 | **82.0** |
 | Mean | 48.0 | **63.6** |
 | ITC, all languages, 3,757 tools \* | 64.5 | **73.5** |
-| ITC, only where request and tool are in different scripts \* | 20.6 | **46.0** |
+| ITC, only where request and tool are in different scripts \* | 19.0 | **44.6** |
 
 \* With the 14,623 requests of its training part learned, and the 1,632 of its test part new.
 

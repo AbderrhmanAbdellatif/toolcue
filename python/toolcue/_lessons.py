@@ -77,6 +77,8 @@ def _steps(messages: Iterable[Any], search: str | None) -> Iterator[_Search | li
                 call = calls.pop(str(_get(part, "tool_use_id", "call_id", "tool_call_id", "toolUseId")), None)
                 if call and call[0] == search:
                     answer = json.dumps(_get(part, "content", "output"), default=str, ensure_ascii=False)
+                    # In JSON, a line ends with an escaped "n", which must not stick to the next name.
+                    answer = re.sub(r"\\[nrt]", " ", answer)
                     yield _Search(" ".join(_strings(_parsed(call[1]))), answer)
                 elif call and not _failed(part, kinds):
                     inner = _get(_parsed(call[1]), "name") if search else None

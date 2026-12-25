@@ -510,12 +510,12 @@ The last row needs no `learn`: it adds the earlier requests to the descriptions 
 
 | Learned | All | Tool in the same script | Tool in another script | With a tool that was used before | Only new tools |
 |---|---:|---:|---:|---:|---:|
-| Nothing learned | 64.5 | 68.1 | 20.6 | 64.5 | 61.7 |
-| Every needed tool | 73.5 | 75.8 | 46.0 | 74.1 | 51.1 |
-| The same, one lesson in five wrong | 71.1 | 73.5 | 42.9 | 71.7 | 53.2 |
-| Needed tools that the search itself found | 66.1 | 69.8 | 21.4 | 66.4 | 55.3 |
-| The same, or else its first result | 64.0 | 67.5 | 23.0 | 64.2 | 57.4 |
-| Every needed tool, added to its description | 76.3 | 78.7 | 47.6 | 77.3 | 42.6 |
+| Nothing learned | 64.5 | 68.1 | 19.0 | 64.5 | 61.7 |
+| Every needed tool | 73.5 | 75.8 | 44.6 | 74.1 | 51.1 |
+| The same, one lesson in five wrong | 71.1 | 73.5 | 42.1 | 71.7 | 53.2 |
+| Needed tools that the search itself found | 66.1 | 69.8 | 19.0 | 66.4 | 55.3 |
+| The same, or else its first result | 64.0 | 67.5 | 20.7 | 64.2 | 57.4 |
+| Every needed tool, added to its description | 76.3 | 78.7 | 46.3 | 77.3 | 42.6 |
 
 Here 97% of the new requests need a tool that was used before, and adding the requests to the descriptions finds more. 47 requests need only new tools: one of them is two points.
 

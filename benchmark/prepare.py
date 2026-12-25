@@ -242,7 +242,7 @@ def itc(cache):
 
 def script(text):
     names = [unicodedata.name(c, "").split(" ")[0] for c in text if c.isalpha()]
-    return max(set(names), key=names.count, default="")
+    return max(sorted(set(names)), key=names.count, default="")
 
 
 def itc_all(cache):

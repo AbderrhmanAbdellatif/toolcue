@@ -93,7 +93,9 @@ function* stepsOf(messages: readonly object[], search?: string): Generator<Searc
         const answer = part["content"] ?? part["output"];
         const input = parsed(call.input);
         if (call.name === search) {
-          yield { request: stringsIn(input).join(" "), answer: JSON.stringify(answer) ?? "" };
+          // In JSON, a line ends with an escaped "n", which must not stick to the next name.
+          const shown = (JSON.stringify(answer) ?? "").replace(/\\[nrt]/g, " ");
+          yield { request: stringsIn(input).join(" "), answer: shown };
         } else if (!failed(part)) {
           const inner = search && (input as Fields | null | undefined)?.["name"];
           yield [call.name, inner].filter((name) => typeof name === "string");
