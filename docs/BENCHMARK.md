@@ -409,7 +409,7 @@ The first search of a task is the fair comparison. What comes later depends on w
 
 Ten of the 19 other word searches are ahead of the embedding model as well. So this says something about agents more than about `toolcue`: the model already writes the words that tools use.
 
-But this embedding model had to find the server first, and that costs it more than the meaning of words brings. The last three rows show what much smaller models find when they search all tools at once: they are level with `toolcue` in the first 3, and ahead in the first place. The needed tools come from the annotators of LiveMCPBench, and others may do as well.
+But this embedding model had to find the server first, and that costs it more than the meaning of words brings. The last three rows show what much smaller models find when they search all tools at once: they are level with `toolcue` in the first 3, and ahead in the first place. The last one [depends on the processor](TOOL-SEARCHES.md#words-or-meaning): on another machine it reached 71.0 in the first 3, instead of 76.3. The needed tools come from the annotators of LiveMCPBench, and others may do as well.
 
 ### The same requests, in the words of a user and of a model
 
