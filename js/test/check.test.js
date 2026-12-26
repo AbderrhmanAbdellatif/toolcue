@@ -8,7 +8,7 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { check, strangers } from "../dist/check/check.js";
 import { list } from "../dist/check/client.js";
-import { publicTools } from "../dist/check/files.js";
+import { definitions, publicTools } from "../dist/check/files.js";
 import { SEARCHES } from "../dist/check/searches.js";
 
 const here = (name) => fileURLToPath(new URL(name, import.meta.url));
@@ -90,6 +90,13 @@ test("Codex does not split names, and Pi leaves out tools with odd parameters", 
   assert.deepEqual(agent("Codex").over([event])("event"), []);
   assert.deepEqual(agent("Codex").over([event])("calendars"), [0]);
   assert.deepEqual(agent("Pi").over([event, odd])("event"), [0]);
+});
+
+test("Codex reads the title of a tool, but not the one in its annotations", () => {
+  const finds = (own) =>
+    agent("Codex").over(definitions("", { instructions: "", tools: [own] }))("invoices").length;
+  assert.equal(finds({ name: "open", title: "Open invoices" }), 1);
+  assert.equal(finds({ name: "open", annotations: { title: "Open invoices" } }), 0);
 });
 
 test("Codex and Pi read the instructions of the server, the others do not", () => {

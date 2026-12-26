@@ -36,7 +36,8 @@ export function definitions(server: string, { instructions, tools }: Omit<Listin
     return {
       server,
       name,
-      title: textIn(tool, "title") || textIn(tool.annotations, "title"),
+      // Only Codex searches titles, and it does not read the one in the annotations.
+      title: textIn(tool, "title"),
       description: textIn(tool, "description"),
       schema: isObject(tool.inputSchema) ? tool.inputSchema : {},
       instructions,

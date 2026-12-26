@@ -7,6 +7,7 @@ This project follows [Semantic Versioning](https://semver.org). While it is belo
 - **Instructions can hide tools, and `toolcue check` now says so.** Codex adds the instructions that an MCP server sends to the text of each of its tools, and searches there. In four servers, 25 words of them cost 1 to 4 points, and 169 to 414 words cost 12 to 18. The command compares the result with and without them, also with `--json`. [What to do about it](docs/CHECK.md#keep-the-instructions-short).
 - **The MCP gateway finds tools by your words too.** It reads the `"searches"` that `toolcue check` uses from the same file. So the tools of servers that you cannot change are found better, and the model reads no word more. With six searches for each of 76 tools among 1,000, the tool was shown for 97% of the tasks that need it, instead of 90%. [How](docs/CHECK.md#if-the-server-is-not-yours).
 - The servers of Sentry, Firecrawl and Postman are new in [examples/check](examples/check), and `"instructions"` can be in a file with `"tools"`.
+- `toolcue check` showed Codex too good for servers that have the titles of their tools in `annotations` only, as Supabase's does: Codex reads `title` alone. There, it finds the right tool for 44% of the searches, not for 53%.
 - Benchmark: [`instructions.mjs`](benchmark/instructions.mjs) is new, `whole.mjs` has nine servers, and `findable.mjs` also measures the search of the gateway.
 
 The library is that of 0.7.0, in all three languages.

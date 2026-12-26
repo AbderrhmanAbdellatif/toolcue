@@ -111,9 +111,9 @@ The tools of one server are alike, so with new words they also compete with each
 
 | Server | Tools | Without examples | With examples | Tools with more, with less |
 |---|---:|---:|---:|---:|
-| Notion 2.7.0 | 24 | 46% | 56% | 15, 8 |
-| Playwright 0.0.88 | 25 | 58% | 67% | 20, 1 |
-| Supabase 0.23.0 | 37 | 62% | 70% | 24, 7 |
+| Notion 2.7.0 | 24 | 46% | 56% | 14, 8 |
+| Playwright 0.0.88 | 25 | 58% | 67% | 19, 1 |
+| Supabase 0.23.0 | 37 | 61% | 69% | 25, 8 |
 | Sentry 4.9.0 | 86 | 82% | 88% | 28, 6 |
 | Memory 2.2.4, of the MCP project | 9 | 31% | 37% | 7, 1 |
 | Postman 2.15.0 | 42 | 79% | 84% | 13, 6 |
@@ -134,7 +134,7 @@ An MCP server can send [instructions](https://modelcontextprotocol.io/specificat
 | Server | Words | Without them | First 25 words | First 50 | All | As many other words |
 |---|---:|---:|---:|---:|---:|---:|
 | Firecrawl | 414 | 83% | 82% | 80% | 65% | 46% |
-| Supabase | 186 | 68% | 65% | 60% | 53% | 35% |
+| Supabase | 186 | 58% | 55% | 53% | 44% | 27% |
 | Sentry | 169 | 88% | 84% | 78% | 76% | 72% |
 | Postman | 25 | 85% | 83% | 83% | 83% | 82% |
 
