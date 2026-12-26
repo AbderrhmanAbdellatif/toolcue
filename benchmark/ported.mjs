@@ -2,9 +2,10 @@
 //
 //     (cd js && npm ci && npm run build)
 //     cd benchmark
-//     npm install --no-save ai@7.1.20 @mastra/core@1.91.0 @strands-agents/sdk@1.30.0 zod@4 \
-//       @earendil-works/pi-coding-agent@1.11.0 @opencode/codemode@2.6.7 effect@4.1.0 \
-//       @tanstack/ai@1.16.0 @librechat/agents@4.2.41 pi-mcp-adapter@7.0.1 ../js
+//     npm install --no-save --legacy-peer-deps ai@7.1.20 @mastra/core@1.91.0 zod@4 \
+//       @strands-agents/sdk@1.30.0 @earendil-works/pi-coding-agent@1.11.0 effect@4.1.0 \
+//       @opencode/codemode@2.6.7 @tanstack/ai@1.16.0 @librechat/agents@4.2.41 \
+//       pi-mcp-adapter@7.0.1 ../js
 //     node ported.mjs cases [DATA_DIR]         (writes cases.json, also with the data of the benchmark)
 //     python3 ported.py > ported-python.json   (needs the packages of frameworks.py)
 //     cargo run --release --features ratel -- cases.json ported > ported-rust.json

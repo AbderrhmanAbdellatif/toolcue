@@ -74,7 +74,7 @@ The server keeps what a user wants to be remembered. Its definitions speak of en
 
 To repeat it, save [`memory.json`](../examples/check/memory.json) and run `npx toolcue check memory.json`. The [folder](../examples/check) has five more servers.
 
-Two more kinds of tools are named below the searches, if there are any. Some have no description. Others have a parameter name that not every agent accepts: the tool search of Pi leaves out a tool if a name in its schema, at any depth, is not made of up to 64 of `a-z`, `A-Z`, `0-9`, `_`, `.` and `-`, because a model provider could refuse the whole request. In the MongoDB server 3.6.0, this happens to `find` and `aggregate`, because of `$meta` and `$vectorSearch`.
+Two more kinds of tools are named below the searches, if there are any. Some have no description. Others have a parameter name that not every agent accepts: the tool search of Pi leaves out a tool if a name in its schema, at any depth, is not made of up to 64 of `a-z`, `A-Z`, `0-9`, `_`, `.` and `-`, because a model provider could refuse the whole request. In the MongoDB server 3.6.0, this happens to `find`, `aggregate`, `explain` and `export`, because of `$meta` and `$vectorSearch`.
 
 ## What helps
 
