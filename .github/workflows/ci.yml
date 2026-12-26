@@ -84,6 +84,19 @@ jobs:
       - run: pip install pytest mcp "./python[${{ matrix.frameworks }}]"
       - run: pytest python/tests
 
+  gateway:
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install pytest "./python[mcp]"
+      - run: pytest python/tests/test_gateway.py python/tests/test_rank.py
+
   npm:
     strategy:
       matrix:
