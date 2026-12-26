@@ -20,7 +20,7 @@ An agent with many MCP servers cannot send every tool definition to the model on
 
 - **Lets the model do the understanding.** Told [how to search](#tell-the-model-how-to-search), a model writes a line for each tool that it needs, and `toolcue` takes them all at once. Among 1,000 MCP tools, that lifts the requests that get every needed tool from 60% to between 72% and 83% with three Claude models. For requests in another script than the tools, such as Hindi or Arabic for tools described in English, it is 55% to 71% instead of 9%. Small open models [do not gain](docs/BENCHMARK.md#small-open-models).
 - **Level with embedding models, without one.** With such words, `toolcue` finds as much as three small embedding models, and more than 16 of the 18 other projects that we measured. OpenCode and Strands Agents are level with it ([all 19 in one table](docs/TOOL-SEARCHES.md)).
-- **Fast and small.** About 25 microseconds for a few keywords among 1,000 tools, 80 for a full question. It adds about 240 KB to a size-optimized program, with no model, no network and no `unsafe`. `serde_json` is the only dependency, and it is optional.
+- **Fast and small.** About 7 microseconds for a few keywords among 1,000 tools, 26 for a full question, and 19 and 69 among 10,000. In the same language, the searches of the 18 other projects take [3 to 600 times as long](docs/TOOL-SEARCHES.md#how-long-it-takes). It adds about 230 KB to a size-optimized program, with no model, no network and no `unsafe`. `serde_json` is the only dependency, and it is optional.
 - **Made for tool names.** `mcp__github__createPullRequest` is found by "pull request", by `create_pull_request` and by its full name.
 - **Covers a request with several steps.** Near-copies of a tool already found are held back, so "check the weather and email it" gets a tool for each part.
 - **Knows what the found tools need.** `send_message` needs a `channel_id`. `list_channels` gives it but shares no word with the request, and `toolcue` adds it on demand, from names and schemas alone ([how well](#tools-that-other-tools-need)).
@@ -28,9 +28,11 @@ An agent with many MCP servers cannot send every tool definition to the model on
 - **Chinese and Arabic too.** On Chinese tools, 13 of the 18 other projects succeed for fewer than 13% of requests, and `toolcue` for 74% and 97% ([numbers](#other-languages)).
 - **Always the same answer.** The order in which servers connect, or in which it learned, never changes a result. Equal runs send equal prompts, which prompt caches need.
 - **Fits into ten frameworks, mostly with one line.** In Python, Google ADK and Strands Agents have no tool search of their own, and get one this way.
+- **Needs no programming in an MCP client.** [One command](#mcp-gateway) puts two tools in front of all your MCP servers.
 
 | You use | Start with |
 |---|---|
+| An MCP client, such as Cursor, VS Code or LM Studio | `uvx "toolcue[mcp]"`, [one server in front of all others](#mcp-gateway) |
 | Rust | `cargo add toolcue`, then the example below |
 | AI SDK | `npm install toolcue`, [one argument](#ai-sdk) |
 | TanStack AI | `npm install toolcue`, [one middleware](#tanstack-ai) |
@@ -119,7 +121,7 @@ These are means over three models. Claude Opus 5.6 wrote its searches during the
 | LangChain | `ToolSearchMiddleware(..., search_tool_description=...)` ([example](#langchain)) |
 | Pydantic AI | `ToolSearch(..., parameter_description=HOW_TO_SEARCH)` |
 | LiveKit Agents | `ToolSearchToolset(..., query_description=HOW_TO_SEARCH)` |
-| FastMCP, Google ADK, OpenAI Agents SDK, Pi, Strands Agents for Python, TanStack AI, the [MCP gateway](examples/mcp-gateway) | nothing, they do it themselves |
+| FastMCP, Google ADK, OpenAI Agents SDK, Pi, Strands Agents for Python, TanStack AI, the [MCP gateway](#mcp-gateway) | nothing, they do it themselves |
 | Strands Agents for TypeScript | not possible yet, its text is fixed. But each line counts as a search |
 
 The text asks for English words, and for some in the language of the user. With English words alone, an agent hardly finds a tool that has a Chinese name: Claude Sonnet 5.6 gets every needed tool for 5% of 155 Chinese requests, and with both for 70% ([more](docs/BENCHMARK.md#the-language-of-the-user)).
@@ -303,15 +305,27 @@ It pairs each call that worked with the search that had shown the tool. Searches
 | Pydantic AI | `ToolcueSearch().learn(request, name)` |
 | OpenAI Agents SDK, Strands Agents for Python | `ToolSearch(tools).learn(request, name)` |
 | Google ADK | `ToolSearchToolset(tools).learn(request, name)` |
+| LiveKit Agents | `ToolcueSearchStrategy().learn(request, name)` |
 | AI SDK | `createSearch().learn(request, name)` |
 | TanStack AI | `toolSearch(tools).learn(request, name)` |
 | Strands Agents for TypeScript | `createSearchStrategy().learn(request, name)` |
 | FastMCP | `ToolcueSearchTransform().learn(request, name)`, if your server knows which search a call belongs to |
-| [MCP gateway](examples/mcp-gateway) | nothing, it learns by itself |
+| [MCP gateway](#mcp-gateway) | nothing, it learns by itself |
 
-The searches for LiveKit Agents and Pi do not learn yet.
+The search for Pi does not learn yet.
 
-What it learned lives in memory. To keep it, save the pairs, and learn them again at the next start. For each tool the last 50 different requests count. Everyone who searches an index gets the results of what it learned: use one index for each user, or for a team that trusts each other.
+**From one model to another.** What the searches of a large model taught the index helps a smaller one, although it writes other searches. When a task came again, the searches of Claude Haiku 5.5 brought every needed tool for 83% instead of 72% of the requests among 1,000 tools, and for 45% instead of 31% of those for several tools ([more](docs/BENCHMARK.md#what-one-model-teaches-another)).
+
+**For the next start.** What it learned lives in memory. In Python, the searches of the frameworks can keep it in a file:
+
+```python
+search = ToolcueSearch()        # or ToolcueToolRetriever, ToolSearch and so on
+search.keep("lessons.jsonl")    # learns what the file holds, and adds what it learns from now on
+```
+
+The file has a line of JSON for each lesson, with the request and the name of the tool, so people can read it, correct it and share it. Elsewhere, save the pairs and learn them again.
+
+For each tool the last 50 different requests count. Everyone who searches an index gets the results of what it learned: use one index for each user, or for a team that trusts each other.
 
 ## When to use something else
 
@@ -540,9 +554,53 @@ With the official SDKs, the tool runner does the rest: complete examples in [Typ
 
 **OpenAI.** Add `{ "type": "tool_search", "execution": "client", ... }` to `tools`. When the model emits a `tool_search_call`, return a `tool_search_output` with the definitions of the hits ([documentation](https://developers.openai.com/api/docs/guides/tools-tool-search)).
 
-**MCP.** [examples/mcp-gateway](examples/mcp-gateway) is a complete MCP server in one file. It connects to any number of MCP servers and shows the model two tools, `search_tools` and `call_tool`. A search also returns [what the found tools need](#tools-that-other-tools-need), and every call that works [teaches it](#it-learns-from-use) something for the next search.
-
 **rig.** [examples/rig-agent](examples/rig-agent) lets `AgentBuilder::retrieved_tools` pick tools by keyword, without an embedding model.
+
+## MCP gateway
+
+One MCP server in front of all your others, for every MCP client. The model gets two tools, `search_tools` and `call_tool`, instead of hundreds. There is nothing to program:
+
+1. Move your servers to a file of their own. It has the format that most clients share:
+
+   ```json
+   {
+     "mcpServers": {
+       "files": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/home/me"] },
+       "docs": { "url": "https://example.com/mcp", "headers": { "Authorization": "Bearer ${DOCS_TOKEN}" } }
+     }
+   }
+   ```
+
+2. See in a terminal what a search finds. `uvx` comes with [uv](https://docs.astral.sh/uv/):
+
+   ```sh
+   uvx "toolcue[mcp]" /home/me/servers.json --search "read a file"
+   ```
+
+3. Give your client only this server. In VS Code, the key is `servers`:
+
+   ```json
+   {
+     "mcpServers": {
+       "tools": { "command": "uvx", "args": ["toolcue[mcp]", "/home/me/servers.json", "/home/me/lessons.jsonl"] }
+     }
+   }
+   ```
+
+It tells the model [how to search](#tell-the-model-how-to-search), and a search also brings [what the found tools need](#tools-that-other-tools-need). The 36 tools of three reference servers take 17 KB of definitions. With the gateway, the model starts with 1.2 KB, and a search brings about 3 KB.
+
+- **Local and remote servers.** If a remote server wants you to sign in, your browser opens, and the sign-in is kept in `~/.toolcue`. A server that stopped is started again, one that does not start stops no other, and new tools of a server are found at once.
+- **It learns.** When a tool that a search showed did its work, later searches with the same words find it. `lessons.jsonl` keeps [these lessons](#it-learns-from-use) for the next start, and a team can share the file. It holds what the model searched for. Without it, the gateway forgets them at the end.
+- **You decide what is there.** A server with `"disabled": true` stays off, and so do the tools in its `"disabledTools": ["delete_file"]`.
+
+What to know before:
+
+- Your client now asks you about `call_tool`, not about each tool behind it. If you allow it for good, you allow them all. So disable the tools that no model should call.
+- Only tools pass through: no resources, no prompts, and no questions of a server to you or your model.
+- The model has to write the searches, and [small ones](docs/BENCHMARK.md#small-open-models), such as Qwen2.5 3B, are not good at it.
+- Some clients search their tools themselves and do not need it, such as Claude Code, Codex, GitHub Copilot CLI, OpenCode and Pi. And below [about 30 tools](https://docs.github.com/en/copilot/concepts/agents/copilot-cli/tool-search), a search costs more than it saves.
+
+It runs on Python 3.11 or newer. If yours is older, `uvx --python 3.13 "toolcue[mcp]"` gets one. [examples/mcp-gateway](examples/mcp-gateway) is a smaller one in Rust, to build your own.
 
 ## Keep it current
 
@@ -601,7 +659,7 @@ for (const hit of index.search("open a pull request")) {
 }
 ```
 
-The package is the same ranking in TypeScript, without dependencies: 13 KB compressed, for Node 20 or newer, Bun, Deno, browsers and Cloudflare Workers.
+The package is the same ranking in TypeScript, without dependencies: 15 KB compressed, for Node 20 or newer, Bun, Deno, browsers and Cloudflare Workers.
 
 ## Good to know
 

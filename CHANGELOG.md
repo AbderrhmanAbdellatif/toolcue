@@ -2,6 +2,29 @@
 
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a change of ranking or of the minimum Rust version comes with a new minor version.
 
+## 0.7.0
+
+- **Faster, with the same results.** For 1,000 tools, 0.6.0 → 0.7.0, measured in turns on the same machine:
+
+  | | Make the index | Search, 3 words | Search, full question | Memory |
+  |---|---:|---:|---:|---:|
+  | Rust | 36 → 13 ms | 20 → 7 µs | 76 → 26 µs | 4.5 → 3.5 MB |
+  | Python | 39 → 16 ms | 18 → 6 µs | 76 → 26 µs | as in Rust |
+  | JavaScript | 101 → 25 ms | 43 → 33 µs | 238 → 107 µs | 21 → 4.4 MB |
+
+  Among 10,000 tools, a short search takes 19 µs instead of 134 in Rust, 18 instead of 150 in Python, and 112 instead of 196 in JavaScript. All numbers are in [BENCHMARK.md](docs/BENCHMARK.md#speed-memory-and-size).
+- **In the frameworks.** Each search wrote all tools as JSON to see whether they had changed. For 1,000 tools that took 3 to 33 milliseconds in Python and 1 to 3 in JavaScript. Now the tools are compared with a copy, which takes 0.2 to 0.6 milliseconds in Python and 0.3 to 1.3 in JavaScript.
+- **MCP gateway.** `uvx "toolcue[mcp]" servers.json` is an MCP server in front of all your others, for every MCP client and without programming. The model gets two tools, `search_tools` and `call_tool`. It connects to local and remote servers, also with a sign-in in the browser, learns from the calls, and starts a server again that stopped. [How to use it](README.md#mcp-gateway).
+- **Lessons in a file.** Python: `keep("lessons.jsonl")` of the searches for LangChain, Pydantic AI, FastMCP, LiveKit Agents, Strands Agents, Google ADK and the OpenAI Agents SDK reads what the file holds and adds what they learn from now on.
+- LiveKit Agents: `ToolcueSearchStrategy` can learn too.
+- [TOOL-SEARCHES.md](docs/TOOL-SEARCHES.md#how-long-it-takes) also says how long the searches of the 19 projects take, and the new `speed.mjs` and `speed.py` measure it.
+- Benchmark: [`teach.py`](benchmark/teach.py) measures what an index that learned from the searches of one model does for another one.
+- JavaScript: `add` says so when the name of a server is not a string.
+
+What each tool gives and needs is now read when `suppliers` is called for the first time, and no longer when a tool is added. So the first call for a server with 1,000 tools takes about 7 milliseconds, and the later ones microseconds.
+
+`search`, `search_all`, `suppliers`, `learn` and `explain` give the results of 0.6.0, to the last bit.
+
 ## 0.6.0
 
 - **Four more frameworks.** Each gets a tool for the searches of the model, and loads what they find for its next step:

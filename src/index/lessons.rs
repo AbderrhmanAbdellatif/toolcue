@@ -308,8 +308,8 @@ impl Index {
         if words.is_empty() {
             return false;
         }
-        let slot = self.slots.get(server).and_then(|names| names.get(name));
-        self.lessons.add(server, name, slot.copied(), &words);
+        let slot = self.slot(server, name);
+        self.lessons.add(server, name, slot, &words);
         true
     }
 
@@ -326,7 +326,7 @@ impl Index {
         }
         let request = content(request);
         let Recalled { strengths, words } = self.lessons.recall(&request, self.count);
-        let rarity = |word: &String| ranker.rarity(self.postings(word));
+        let rarity = |word: &String| ranker.rarity(self.spread(word));
         let most = (SATURATION + 1.0) * request.iter().map(rarity).sum::<f32>();
 
         let mut wholes = vec![0; strengths.len()];
@@ -364,12 +364,12 @@ fn weight(tools: usize, spread: usize) -> u64 {
 /// The words of a request that say what it is about. Numbers belong to one request alone.
 fn content(request: &str) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
-    for word in text::split(request) {
+    for word in text::split(request).iter() {
         let is_number = word.text.bytes().all(|b| b.is_ascii_digit());
-        if word.compound || is_number || text::is_stop_word(&word.text) {
+        if word.compound || is_number || text::is_stop_word(word.text) {
             continue;
         }
-        let stem = text::stem(&word.text);
+        let stem = text::stem(word.text);
         if !found.iter().any(|known| *known == stem) {
             found.push(stem.into_owned());
             if found.len() == MOST_WORDS {

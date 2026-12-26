@@ -1,6 +1,6 @@
 {
   "name": "toolcue",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Tool search for AI agents: finds the right MCP tools among hundreds in microseconds, without a model, and learns from use",
   "keywords": [
     "mcp",

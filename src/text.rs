@@ -17,6 +17,7 @@ fn kind(c: char) -> Kind {
         'A'..='Z' => Kind::Upper,
         '0'..='9' => Kind::Digit,
         _ if c.is_ascii() => Kind::Break,
+        '\u{2000}'..='\u{206F}' => Kind::Break,
         '\u{0300}'..='\u{036F}'
         | '\u{0610}'..='\u{061A}'
         | '\u{0640}'
@@ -90,103 +91,162 @@ fn fold(c: char, out: &mut String) {
 /// The letters and digits of `text`, folded and joined.
 pub(crate) fn compact(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    text.chars()
-        .filter(|c| kind(*c) != Kind::Break)
-        .for_each(|c| fold(c, &mut out));
-    out
+    let mut rest = text;
+    loop {
+        rest = take_plain(rest, &mut out);
+        let mut chars = rest.chars();
+        let Some(c) = chars.next() else {
+            return out;
+        };
+        rest = chars.as_str();
+        if kind(c) != Kind::Break {
+            fold(c, &mut out);
+        }
+    }
+}
+
+/// Moves the lower case ASCII letters at the start of a text, and returns what follows them.
+fn take_plain<'a>(text: &'a str, out: &mut String) -> &'a str {
+    let count = text.bytes().take_while(u8::is_ascii_lowercase).count();
+    let (plain, rest) = text.split_at(count);
+    out.push_str(plain);
+    rest
 }
 
 /// A word of a text, or a whole compound name such as `createevent`.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct Word {
-    pub(crate) text: String,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Word<'a> {
+    pub(crate) text: &'a str,
     pub(crate) compound: bool,
+}
+
+/// The folded words of a text. Reading the next one uses the same memory again.
+#[derive(Clone, Default)]
+pub(crate) struct Words {
+    letters: String,
+    places: Vec<Place>,
+    word_start: usize,
+    name_start: usize,
+}
+
+/// Where a word stands in the letters. A name covers the words that it is made of.
+#[derive(Clone)]
+struct Place {
+    start: usize,
+    end: usize,
+    compound: bool,
 }
 
 /// Splits a text into folded words.
 ///
 /// Names split at `_`, `-`, humps and digits, and are followed by the whole
 /// name as one compound word. Scripts without spaces split into pairs.
-pub(crate) fn split(text: &str) -> Vec<Word> {
-    let mut splitter = Splitter::default();
-    let mut chars = text.chars().peekable();
-    let mut previous = Kind::Break;
-    while let Some(c) = chars.next() {
-        let current = kind(c);
-        let next = chars.peek().map_or(Kind::Break, |n| kind(*n));
-        match current {
-            Kind::Break => {
-                let link = matches!(c, '_' | '-') && previous != Kind::Break && next != Kind::Break;
-                splitter.end_word();
-                if !link {
-                    splitter.end_name();
+pub(crate) fn split(text: &str) -> Words {
+    let mut words = Words::default();
+    words.read(text);
+    words
+}
+
+impl Words {
+    /// Forgets the words of the last text and splits this one, see [`split`].
+    pub(crate) fn read(&mut self, text: &str) -> &Self {
+        self.letters.clear();
+        self.places.clear();
+        self.word_start = 0;
+        self.name_start = 0;
+        let mut previous = Kind::Break;
+        let mut ideograph = None;
+        let mut rest = text;
+        loop {
+            if rest.starts_with(|c: char| c.is_ascii_lowercase()) {
+                if previous == Kind::Digit {
+                    self.end_word();
+                }
+                rest = take_plain(rest, &mut self.letters);
+                previous = Kind::Lower;
+            }
+            let mut chars = rest.chars();
+            let Some(c) = chars.next() else {
+                break;
+            };
+            rest = chars.as_str();
+            let current = kind(c);
+            let next = chars.next().map_or(Kind::Break, kind);
+            match current {
+                Kind::Break => {
+                    let link =
+                        matches!(c, '_' | '-') && previous != Kind::Break && next != Kind::Break;
+                    self.end_word();
+                    if !link {
+                        self.end_name();
+                    }
+                }
+                Kind::Ideograph => {
+                    let last = ideograph.replace(c);
+                    if previous != Kind::Ideograph {
+                        self.end_word();
+                        self.end_name();
+                        if next != Kind::Ideograph {
+                            self.letters.push(c);
+                        }
+                    } else if let Some(last) = last {
+                        self.letters.push(last);
+                        self.letters.push(c);
+                    }
+                    self.end_word();
+                    self.name_start = self.places.len();
+                }
+                Kind::Mark => continue,
+                _ => {
+                    let hump = current == Kind::Upper
+                        && (previous == Kind::Lower
+                            || (previous == Kind::Upper && next == Kind::Lower));
+                    if hump || (current == Kind::Digit) != (previous == Kind::Digit) {
+                        self.end_word();
+                    }
+                    fold(c, &mut self.letters);
                 }
             }
-            Kind::Ideograph => {
-                if previous != Kind::Ideograph {
-                    splitter.end_word();
-                    splitter.end_name();
-                }
-                splitter.ideograph(c, previous == Kind::Ideograph, next == Kind::Ideograph);
-            }
-            Kind::Mark => {}
-            _ => {
-                let hump = current == Kind::Upper
-                    && (previous == Kind::Lower
-                        || (previous == Kind::Upper && next == Kind::Lower));
-                if hump || (current == Kind::Digit) != (previous == Kind::Digit) {
-                    splitter.end_word();
-                }
-                fold(c, &mut splitter.word);
-            }
-        }
-        if current != Kind::Mark {
             previous = current;
         }
+        self.end_word();
+        self.end_name();
+        self
     }
-    splitter.end_word();
-    splitter.end_name();
-    splitter.words
-}
 
-#[derive(Default)]
-struct Splitter {
-    words: Vec<Word>,
-    word: String,
-    name_start: usize,
-    last_ideograph: Option<char>,
-}
+    pub(crate) fn iter(&self) -> impl Iterator<Item = Word<'_>> {
+        self.places.iter().map(|place| Word {
+            text: &self.letters[place.start..place.end],
+            compound: place.compound,
+        })
+    }
 
-impl Splitter {
-    fn push(&mut self, text: String, compound: bool) {
-        self.words.push(Word { text, compound });
+    /// Whether the text is a name of several words.
+    pub(crate) fn has_several(&self) -> bool {
+        self.places.len() > 1
     }
 
     fn end_word(&mut self) {
-        if !self.word.is_empty() {
-            let word = std::mem::take(&mut self.word);
-            self.push(word, false);
+        let (start, end) = (self.word_start, self.letters.len());
+        if start < end {
+            self.places.push(Place {
+                start,
+                end,
+                compound: false,
+            });
+            self.word_start = end;
         }
     }
 
     fn end_name(&mut self) {
-        if self.words.len() > self.name_start + 1 {
-            let name = self.words[self.name_start..]
-                .iter()
-                .map(|w| w.text.as_str())
-                .collect();
-            self.push(name, true);
+        if self.places.len() > self.name_start + 1 {
+            self.places.push(Place {
+                start: self.places[self.name_start].start,
+                end: self.letters.len(),
+                compound: true,
+            });
         }
-        self.name_start = self.words.len();
-    }
-
-    fn ideograph(&mut self, c: char, follows: bool, followed: bool) {
-        match self.last_ideograph.replace(c) {
-            Some(last) if follows => self.push([last, c].iter().collect(), false),
-            _ if !followed => self.push(c.to_string(), false),
-            _ => {}
-        }
-        self.name_start = self.words.len();
+        self.name_start = self.places.len();
     }
 }
 
@@ -198,60 +258,63 @@ pub(crate) fn stem(word: &str) -> Cow<'_, str> {
     if word.len() < 4 || !word.bytes().all(|b| b.is_ascii_lowercase()) {
         return Cow::Borrowed(word);
     }
-    let mut word = word.to_string();
-    plural(&mut word);
-    verb(&mut word);
-    noun(&mut word);
-    if word.len() > 4 && word.ends_with('e') {
-        word.pop();
+    match plural(word) {
+        Cow::Borrowed(word) => {
+            let word = noun(verb(word));
+            let is_long = word.len() > 4;
+            Cow::Borrowed(word.strip_suffix('e').filter(|_| is_long).unwrap_or(word))
+        }
+        ends_in_y => ends_in_y,
     }
-    Cow::Owned(word)
 }
 
 /// The singular of an English word, so that "queries" is "query".
-pub(crate) fn singular(mut word: String) -> String {
+pub(crate) fn singular(word: &str) -> Cow<'_, str> {
     if word.len() > 3 && word.bytes().all(|b| b.is_ascii_lowercase()) {
-        plural(&mut word);
+        plural(word)
+    } else {
+        Cow::Borrowed(word)
     }
-    word
 }
 
-fn cut(word: &mut String, count: usize) {
-    word.truncate(word.len() - count);
+/// The word without its last `count` letters.
+fn cut(word: &str, count: usize) -> &str {
+    &word[..word.len() - count]
 }
 
 fn ends(word: &str, endings: &[&str]) -> bool {
     endings.iter().any(|e| word.ends_with(e))
 }
 
-fn plural(word: &mut String) {
-    if word.ends_with("ies") && word.len() > 4 {
-        cut(word, 3);
-        word.push('y');
+fn plural(word: &str) -> Cow<'_, str> {
+    if !word.ends_with('s') {
+        Cow::Borrowed(word)
+    } else if word.ends_with("ies") && word.len() > 4 {
+        Cow::Owned([cut(word, 3), "y"].concat())
     } else if ends(word, &["sses", "xes", "ches", "shes", "zzes"]) {
-        cut(word, 2);
-    } else if word.ends_with('s') && !ends(word, &["ss", "us", "is"]) {
-        cut(word, 1);
+        Cow::Borrowed(cut(word, 2))
+    } else if !ends(word, &["ss", "us", "is"]) {
+        Cow::Borrowed(cut(word, 1))
+    } else {
+        Cow::Borrowed(word)
     }
 }
 
-fn verb(word: &mut String) {
-    let Some(ending) = ["ing", "ed"].iter().find(|e| {
-        word.strip_suffix(**e)
-            .is_some_and(|base| base.len() >= 3 && base.contains(['a', 'e', 'i', 'o', 'u', 'y']))
-    }) else {
-        return;
+fn verb(word: &str) -> &str {
+    let base = ["ing", "ed"].iter().find_map(|ending| {
+        let base = word.strip_suffix(ending)?;
+        (base.len() >= 3 && base.contains(['a', 'e', 'i', 'o', 'u', 'y'])).then_some(base)
+    });
+    let Some(base) = base else {
+        return word;
     };
-    cut(word, ending.len());
-    let mut last = word.chars().rev();
-    if let (Some(a), Some(b)) = (last.next(), last.next()) {
-        if a == b && word.len() > 3 && !"aeiouylsz".contains(a) {
-            word.pop();
-        }
+    match base.as_bytes() {
+        [.., a, b] if a == b && base.len() > 3 && !b"aeiouylsz".contains(a) => cut(base, 1),
+        _ => base,
     }
 }
 
-fn noun(word: &mut String) {
+fn noun(word: &str) -> &str {
     for (ending, kept) in [
         ("ation", 2),
         ("ition", 2),
@@ -261,12 +324,15 @@ fn noun(word: &mut String) {
     ] {
         let least = if ending == "ment" { 3 } else { 4 };
         if word.ends_with(ending) {
-            if word.len() + kept >= ending.len() + least {
-                cut(word, ending.len() - kept);
-            }
-            return;
+            let is_long = word.len() + kept >= ending.len() + least;
+            return if is_long {
+                cut(word, ending.len() - kept)
+            } else {
+                word
+            };
         }
     }
+    word
 }
 
 fn is_arabic(c: char) -> bool {
@@ -319,9 +385,35 @@ const STOP_WORDS: &[&str] = &[
     "الي", "ان", "او", "علي", "عن", "في", "مع", "من",
 ];
 
+/// The same words as numbers, which compare faster.
+const STOP_NUMBERS: [u64; STOP_WORDS.len()] = {
+    let mut numbers = [0; STOP_WORDS.len()];
+    let mut at = 0;
+    while at < numbers.len() {
+        numbers[at] = number(STOP_WORDS[at].as_bytes());
+        at += 1;
+    }
+    numbers
+};
+
+/// Up to eight letters as one number. The order of numbers is that of the words.
+const fn number(letters: &[u8]) -> u64 {
+    assert!(letters.len() <= 8);
+    let mut number = 0;
+    let mut at = 0;
+    while at < 8 {
+        let letter = if at < letters.len() { letters[at] } else { 0 };
+        number = number << 8 | letter as u64;
+        at += 1;
+    }
+    number
+}
+
 /// Whether a word says nothing about which tool is meant.
 pub(crate) fn is_stop_word(word: &str) -> bool {
-    (word.len() == 1 && word.is_ascii()) || STOP_WORDS.binary_search(&word).is_ok()
+    let letters = word.as_bytes();
+    (letters.len() == 1 && word.is_ascii())
+        || (letters.len() <= 8 && STOP_NUMBERS.binary_search(&number(letters)).is_ok())
 }
 
 #[cfg(test)]
@@ -330,14 +422,8 @@ mod tests {
 
     fn words(text: &str) -> Vec<String> {
         split(text)
-            .into_iter()
-            .map(|w| {
-                if w.compound {
-                    format!("={}", w.text)
-                } else {
-                    w.text
-                }
-            })
+            .iter()
+            .map(|w| [if w.compound { "=" } else { "" }, w.text].concat())
             .collect()
     }
 
@@ -549,6 +635,8 @@ mod tests {
     #[test]
     fn stop_words_are_sorted() {
         assert!(STOP_WORDS.windows(2).all(|p| p[0] < p[1]));
+        assert!(STOP_NUMBERS.windows(2).all(|p| p[0] < p[1]));
+        assert!(STOP_WORDS.iter().all(|word| is_stop_word(word)));
         assert!(is_stop_word("the") && is_stop_word("a") && !is_stop_word("event"));
     }
 }

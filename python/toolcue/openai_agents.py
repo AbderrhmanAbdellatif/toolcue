@@ -53,7 +53,7 @@ class ToolSearch(Learner):
         super().__init__()
         self.limit = limit
         self.suppliers = suppliers
-        self._definitions: dict[tuple[str, str], dict[str, Any]] = {}
+        self._known: dict[tuple[str, str], Any] = {}
         self._held = [self._hold(tool) for tool in tools]
         query = {"type": "string", "description": how_to_search}
         self._search = FunctionTool(
@@ -68,8 +68,7 @@ class ToolSearch(Learner):
 
     def filter(self, context: ToolFilterContext, tool: Any) -> bool:
         """Whether a run has found this tool of an MCP server."""
-        definition = tool.model_dump(mode="json", by_alias=True, exclude_none=True)
-        self._definitions[context.server_name, tool.name] = {**definition, "server": context.server_name}
+        self._known[context.server_name, tool.name] = tool
         return self._is_loaded(tool.name, context.run_context)
 
     def _hold(self, tool: FunctionTool) -> FunctionTool:
@@ -78,7 +77,7 @@ class ToolSearch(Learner):
                 return False
             return tool.is_enabled(context, agent) if callable(tool.is_enabled) else tool.is_enabled
 
-        self._definitions["", tool.name] = {
+        self._known["", tool.name] = {
             "name": tool.name,
             "description": tool.description,
             "inputSchema": tool.params_json_schema,
@@ -91,7 +90,8 @@ class ToolSearch(Learner):
     async def _run(self, context: RunContextWrapper[Any], arguments: str) -> str:
         loaded = self._loaded(context)
         is_new = lambda hit: hit.name not in loaded
-        index = self._index_of(list(self._definitions.values()))
+        known = list(self._known.items())
+        index = self._index_of(known, lambda: [_definition(*tool) for tool in known]).index
         hits = index.search_all(json.loads(arguments)["query"], self.limit, is_new)
         names = [hit.name for hit in [*hits, *index.suppliers(hits, self.suppliers, is_new)]]
         if not names:
@@ -112,6 +112,12 @@ class ToolSearch(Learner):
         if place not in kept:
             kept[place] = set(_names(context.turn_input, self._search.name))
         return kept[place]
+
+
+def _definition(place: tuple[str, str], tool: Any) -> dict[str, Any]:
+    if isinstance(tool, dict):
+        return tool
+    return {**tool.model_dump(mode="json", by_alias=True, exclude_none=True), "server": place[0]}
 
 
 def _names(messages: Sequence[Any], search: str) -> Iterator[str]:

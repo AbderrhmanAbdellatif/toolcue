@@ -12,6 +12,7 @@ cd benchmark
 cargo run --release                             # about 5 minutes on two cores
 cargo run --release -- data agent               # searches that a model wrote, 10 seconds
 cargo run --release -- data learn               # what learning adds, about 2 minutes
+cargo run --release -- data speed               # time, about 2 minutes
 cargo run --release --features ratel            # adds Ratel
 
 pip install "../python[pydantic-ai,fastmcp,langchain,livekit]" haystack-ai
@@ -20,6 +21,7 @@ pip install onnxruntime "tokenizers>=1"
 python3 embed.py data agent                     # embedding models, downloads 360 MB, 15 minutes
 python3 agent.py claude-haiku-5-5               # asks a model of your choice for its searches
 python3 suppliers.py                            # the suppliers, downloads 100 MB more
+python3 teach.py                                # what one model teaches another, half a minute
 python3 parts.py                                # a plain BM25, one part changed at a time, 10 seconds
 
 (cd ../js && npm ci && npm run build)
@@ -684,7 +686,7 @@ python3 suppliers.py judge box tools.json
 
 ### What a proposal costs
 
-A supplier is one more definition in the context, on average 0.6 to 2.9 per search above. Finding the suppliers of 5 hits takes 3 to 16 microseconds on the tools of MCP servers. In a set of 573 tools without any server, it takes 124.
+A supplier is one more definition in the context, on average 0.6 to 2.9 per search above. Finding the suppliers of 5 hits takes 3 to 16 microseconds on the tools of MCP servers. In a set of 573 tools without any server, it takes 124. The first call for a server also reads what its tools give and need, in 7 to 9 microseconds for each of them.
 
 ## Learning
 
@@ -731,6 +733,23 @@ The third to last row is what an agent can learn all by itself: it knows only of
 
 The last row needs no `learn`: it adds the earlier requests to the descriptions of the tools. For tools in use this is as good, for new ones it costs more. [DESIGN.md](DESIGN.md#what-was-tried-and-left-out) has more ways that were tried.
 
+### What one model teaches another
+
+In an agent, the index learns from the searches of a model and not from the words of a user. Does that help another model, which writes other searches for the same task? Here the searches [of three models](#searches-that-a-model-wrote) come in. One model searches for one half of the requests, drawn by lot, and the index learns each needed tool that this search had among its first five. Then another model searches.
+
+**Every needed tool in the first 5, before → after, % of requests.** Means of ten draws and of the two other models as teachers:
+
+| Who searches | OTS-MCP-1k | LiveMCPBench | ITC, other script |
+|---|---:|---:|---:|
+| For the same requests: Claude Opus 5.6 | 82.1 → 86.0 | 49.8 → 52.6 | 70.6 → 71.9 |
+| Claude Sonnet 5.6 | 83.2 → 87.5 | 48.5 → 51.8 | 70.4 → 72.7 |
+| Claude Haiku 5.5 | 71.9 → 82.8 | 30.9 → 45.3 | 56.1 → 64.1 |
+| For the other half: Claude Opus 5.6 | 81.9 → 82.5 | 48.1 → 48.3 | 71.2 → 71.1 |
+| Claude Sonnet 5.6 | 82.8 → 85.2 | 43.0 → 43.6 | 71.3 → 71.3 |
+| Claude Haiku 5.5 | 71.1 → 74.5 | 30.9 → 39.0 | 56.5 → 59.7 |
+
+So the smallest of the three gains most, 8 to 14 points when a task comes again and 3 to 8 when it is new, and most of the distance to the large ones is gone. Whoever runs a small model can let the index learn from a larger one first, and [keep the lessons in a file](../README.md#it-learns-from-use). [`teach.py`](../benchmark/teach.py) prints the table. The sets are small, 94 to 200 requests, and all three models are from one company.
+
 ### Many languages
 
 `itc_all` is International Tool Calling as its authors divided it. The training part is what was learned, the test part is new. In 103 of the 1,632 new requests, the needed tool is described in another script than the request, such as a question in Hindi for a tool with an English description. A word search finds only the few of them that also hold a word of the tool, such as a name, unless a request like them came before:
@@ -756,44 +775,49 @@ Median time in microseconds, one thread:
 
 | Method | Tools | Build the index | Search, 3 words | Search, full question |
 |---|---:|---:|---:|---:|
-| Codex, MCP tools | 100 | 2668 | 2 | 39 |
-| toolcue | 100 | 2056 | 4 | 30 |
-| Codex, MCP tools | 1000 | 24289 | 21 | 307 |
-| toolcue | 1000 | 34026 | 23 | 82 |
-| Codex, MCP tools | 10000 | 228608 | 267 | 2801 |
-| toolcue | 10000 | 372582 | 142 | 405 |
+| Codex, MCP tools | 100 | 2464 | 2 | 36 |
+| toolcue | 100 | 755 | 2 | 15 |
+| Codex, MCP tools | 1000 | 23169 | 21 | 298 |
+| toolcue 0.6.0 | 1000 | 35869 | 20 | 76 |
+| toolcue | 1000 | 13104 | 7 | 26 |
+| Codex, MCP tools | 10000 | 227971 | 317 | 2970 |
+| toolcue 0.6.0 | 10000 | 423247 | 134 | 407 |
+| toolcue | 10000 | 176463 | 19 | 69 |
 
-Measured on one core of a cloud machine (Intel Xeon, 2.1 GHz) with Rust 1.97. The short searches are five requests such as "create calendar event", the full questions 50 requests from ToolBench. The index of 1,000 tools takes 4.5 MB and that of 14,059 tools 56 MB, with names and server names but without descriptions.
+Measured on one core of a cloud machine (Intel Xeon, 2.1 GHz) with Rust 1.97. The short searches are five requests such as "create calendar event", the full questions 50 requests from ToolBench. The index of 1,000 tools takes 3.5 MB and that of 10,000 tools 30 MB, with names and server names but without descriptions. What the searches keep for the next ones adds up to 3%. 100,000 tools take 236 MB, and a short search among them 180 microseconds.
 
-Reading what a tool gives and needs is part of adding it. It takes 10 microseconds and 1.2 KB per tool: version 0.2.4, which did not do that, builds the index of 1,000 tools in 24,000 microseconds on the same machine, and the index takes 3.2 MB. Its searches are as fast.
+`search_all` runs a search for each line and one for all of them. For the searches that a model wrote for `ots_mcp_1k`, 1.6 lines on average, that takes 37 microseconds. The requests themselves take 33.
 
-`search_all` runs a search for each line and one for all of them. For the searches that a model wrote for `ots_mcp_1k`, 1.6 lines on average, that takes 133 microseconds. The requests themselves take 120, because they are longer.
+After a tool was added, replaced or removed, the first search works out again what the words are worth: to add one of 1,000 tools and to search takes 16 microseconds together.
 
 A search takes longer the more the index has [learned](#learning). Among the 3,757 tools of `itc_all`, in microseconds:
 
 | Learned requests | Rust, search | Rust, learn one | npm, search | npm, learn one |
 |---:|---:|---:|---:|---:|
-| 0 | 66 | | 130 | |
-| 1000 | 93 | 7 | 216 | 18 |
-| 14623 | 232 | 10 | 897 | 17 |
+| 0 | 34 | | 110 | |
+| 1000 | 51 | 5 | 180 | 16 |
+| 14623 | 258 | 6 | 1350 | 13 |
 
-1,000 learned requests take 1.2 MB and 14,623 take 8 MB. Without any, nothing changes: 12,923 searches give the results of version 0.4.0 in the same time, and that one gave those of 0.3.1.
+1,000 learned requests take 1.2 MB and 14,623 take 8 MB.
 
-The npm package in Node 22, on the same machine:
+The results are those of 0.6.0 to the last bit. That was compared for 15,141 requests on all datasets in Rust and for 2,956 in JavaScript, with filters, with learning, and with tools that come and go.
 
-| Tools | Build the index | Search, 3 words | Search, full question |
-|---:|---:|---:|---:|
-| 100 | 8642 | 20 | 91 |
-| 1000 | 81420 | 41 | 219 |
-| 10000 | 788458 | 178 | 573 |
+The packages for Python and npm on the same machine, 0.6.0 → 0.7.0, in Python 3.13 and Node 22:
 
-It reads what the tools of a server give and need when suppliers are asked for the first time, in about 30 microseconds per tool.
+| Package | Tools | Build the index, milliseconds | Search, 3 words | Search, full question | Memory |
+|---|---:|---:|---:|---:|---:|
+| Python | 1000 | 39 → 16 | 18 → 6 | 76 → 26 | as in Rust |
+| Python | 10000 | 445 → 202 | 150 → 18 | 449 → 71 | |
+| npm | 1000 | 101 → 25 | 43 → 33 | 238 → 107 | 21 → 4.4 MB |
+| npm | 10000 | 1058 → 284 | 196 → 112 | 635 → 337 | 167 → 34 MB |
+
+[TOOL-SEARCHES.md](TOOL-SEARCHES.md#how-long-it-takes) has the times of the other projects.
 
 A small program that already uses `serde_json` grows by this much, with everything stripped:
 
 | Added crate | Default release profile | `opt-level = "z"`, fat LTO | Crates added |
 |---|---:|---:|---:|
-| `toolcue` | 431 KB | 236 KB | 1 |
+| `toolcue` | 428 KB | 228 KB | 1 |
 | `toolcue` 0.3.1, without learning | 373 KB | 205 KB | 1 |
 | `toolcue` 0.2.4, without suppliers | 229 KB | 128 KB | 1 |
 | `bm25` 2.3.2 | 1,243 KB | 917 KB | 35 |
@@ -804,4 +828,4 @@ A small program that already uses `serde_json` grows by this much, with everythi
 - Whether an agent finishes its task more often, with the search or with suppliers. That needs runs with real models, which cost money and were not done.
 - Languages other than English, Chinese and Arabic by themselves. `itc_all` has some requests in many of them. Japanese and Korean are split like Chinese.
 - Requests in one language for tools described in another. They share no words, so no word search helps until [a model writes the search](#searches-that-a-model-wrote) or it has [learned](#learning) from such requests.
-- How much an agent learns by itself in real use. Here the requests come once each and in any order. Real ones repeat, and an agent finds some tools only with its second search. Both should help `learn`, but no public data shows how much.
+- How much an agent learns by itself in real use. Real requests repeat, and an agent finds some tools only with its second search. Both should help `learn`. For the first, [one model that searches after another](#what-one-model-teaches-another) is as close as public data comes.

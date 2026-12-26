@@ -90,10 +90,13 @@ const searchWith =
     const active = pi.getActiveTools();
     const tools = pi
       .getAllTools()
-      .filter(({ exposure }) => exposure === "codemode" || exposure === "deferred")
-      .filter(({ parameters }) => canLoad(parameters));
+      .filter(({ exposure }) => exposure === "codemode" || exposure === "deferred");
+    const byName = new Map(tools.map((tool) => [tool.name, tool]));
     const index = indexOf(tools.map(definitionOf));
-    const isNew = (tool: Name) => !active.includes(fullName(tool));
+    const isNew = (tool: Name) => {
+      const name = fullName(tool);
+      return !active.includes(name) && canLoad(byName.get(name)?.parameters);
+    };
     const hits = index.searchAll(query, limit, isNew);
     const suppliers = index.suppliers(hits, tools.length).filter(isNew).slice(0, SUPPLIERS);
     const loaded = [...hits, ...suppliers].map(fullName);
@@ -101,7 +104,7 @@ const searchWith =
 
     const line = (tool: Name, about = "") => {
       const name = fullName(tool);
-      const { description = "" } = tools.find((tool) => tool.name === name)!;
+      const { description = "" } = byName.get(name)!;
       return `\n- ${name}${about}: ${description.trim().split("\n")[0]}`;
     };
     const lines = [

@@ -94,7 +94,8 @@ class ToolSearchToolset(Learner, BaseToolset):
         tools = await self._all(context)
         place = self._place(context)
         found = context.state.get(place, {})
-        index = self._index_of([_definition(tool) for tool in tools.values()])
+        marks = [(tool.name, tool.description, tool) for tool in tools.values()]
+        index = self._index_of(marks, lambda: [_definition(tool) for tool in tools.values()]).index
         is_new = lambda hit: hit.name not in found
         hits = index.search_all(query, self.limit, is_new)
         needed = index.suppliers(hits, self.suppliers, is_new)

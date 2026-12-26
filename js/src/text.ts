@@ -79,13 +79,33 @@ function fold(char: string): string {
   return PLAIN.get(char) ?? (MARKS.test(char) ? "" : char.toLowerCase());
 }
 
+/** Whether a text has only lower case letters of ASCII. */
+export const isPlain = (text: string) => /^[a-z]*$/.test(text);
+
 /** The letters and digits of `text`, folded and joined. */
 export function compact(text: string): string {
+  if (isAscii(text)) return text.replace(/[^A-Za-z0-9]+/g, "").toLowerCase();
   let out = "";
   for (const char of text) {
     if (kindOf(char) !== BREAK) out += fold(char);
   }
   return out;
+}
+
+const isAscii = (text: string) => /^[\0-\x7F]*$/.test(text);
+
+/** The words of an ASCII text, such as `HTTP` and `Server` of `HTTPServer`. */
+const WORDS = /[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+/g;
+/** The names of an ASCII text, with all of their words. */
+const NAMES = /[A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)*/g;
+
+function wordsOf(text: string): string[] {
+  const words: string[] = text.match(WORDS) ?? [];
+  for (let at = 0; at < words.length; at++) {
+    const word = words[at]!;
+    if (word < "a") words[at] = word.toLowerCase();
+  }
+  return words;
 }
 
 /**
@@ -96,6 +116,14 @@ export function compact(text: string): string {
  */
 export function split(text: string): Word[] {
   const words: Word[] = [];
+  if (isAscii(text)) {
+    for (const name of text.match(NAMES) ?? []) {
+      const own = wordsOf(name);
+      for (const word of own) words.push({ text: word, compound: false });
+      if (own.length > 1) words.push({ text: own.join(""), compound: true });
+    }
+    return words;
+  }
   let word = "";
   let nameStart = 0;
   let lastIdeograph = "";
@@ -238,6 +266,13 @@ const STOP_WORDS = new Set(
   those to too up us ve very want was we were what when where which who why will with would you
   your الي ان او علي عن في مع من`.split(/\s+/),
 );
+
+/** The words of a text that say something about a tool. */
+export function prose(text: string): string[] {
+  if (isAscii(text)) return wordsOf(text).filter((word) => !isStopWord(word));
+  const says = split(text).filter((word) => !word.compound && !isStopWord(word.text));
+  return says.map((word) => word.text);
+}
 
 /** Whether a word says nothing about which tool is meant. */
 export function isStopWord(word: string): boolean {

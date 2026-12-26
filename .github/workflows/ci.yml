@@ -74,7 +74,7 @@ jobs:
   python:
     strategy:
       matrix:
-        frameworks: ["pydantic-ai,fastmcp,langchain,livekit", "openai-agents,google-adk", strands]
+        frameworks: ["mcp,pydantic-ai,fastmcp,langchain,livekit", "openai-agents,google-adk", strands]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

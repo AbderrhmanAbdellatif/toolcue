@@ -46,12 +46,9 @@ class ToolcueSearch(Learner):
         self._suppliers = suppliers
 
     def __call__(self, ctx: RunContext[Any], queries: Sequence[str], tools: Sequence[ToolDefinition]) -> list[str]:
-        index = self._index_of(
-            [
-                {"name": tool.name, "description": tool.description, "inputSchema": tool.parameters_json_schema}
-                for tool in tools
-            ]
-        )
+        marks = [(tool.name, tool.description, tool.parameters_json_schema) for tool in tools]
+        names_of = ("name", "description", "inputSchema")
+        index = self._index_of(marks, lambda: [dict(zip(names_of, mark)) for mark in marks]).index
         known = ctx.discovered_tool_names
         names = [hit.name for hit in index.search_all(queries, DEPTH)]
         names.sort(key=known.__contains__)

@@ -87,7 +87,7 @@ class ToolSearch(Learner, Plugin):
     def _find(self, query: str, agent: Agent) -> list[str]:
         known = set(self._found(agent.messages))
         specs = [spec for spec in agent.tool_registry.get_all_tool_specs() if spec["name"] in self._held]
-        index = self._index_of([_definition(spec) for spec in specs])
+        index = self._index_of(specs, lambda: [_definition(spec) for spec in specs]).index
         is_new = lambda hit: hit.name not in known
         hits = index.search_all(query, self.limit, is_new)
         return [hit.name for hit in [*hits, *index.suppliers(hits, self.suppliers, is_new)]]

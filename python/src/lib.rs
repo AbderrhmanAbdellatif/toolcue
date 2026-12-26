@@ -1,5 +1,6 @@
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
+use pyo3::sync::PyOnceLock;
 use pyo3::types::{PyDict, PyString};
 use serde_json::Value;
 use std::cell::RefCell;
@@ -85,13 +86,7 @@ impl Index {
     /// or the objects of the MCP Python SDK. Returns how many tools were added.
     #[pyo3(signature = (tools, server = ""))]
     fn add(&mut self, tools: &Bound<'_, PyAny>, server: &str) -> PyResult<usize> {
-        let py = tools.py();
-        let options = PyDict::new(py);
-        options.set_item("default", wrap_pyfunction!(plain, py)?)?;
-        let text: String = py
-            .import("json")?
-            .call_method("dumps", (tools,), Some(&options))?
-            .extract()?;
+        let text: String = encoder(tools.py())?.call1((tools,))?.extract()?;
         let value: Value =
             serde_json::from_str(&text).map_err(|e| PyValueError::new_err(e.to_string()))?;
         self.0
@@ -278,6 +273,20 @@ impl<'py> Ask<'py> {
     }
 }
 
+/// The function that writes Python objects as JSON.
+fn encoder(py: Python<'_>) -> PyResult<&Bound<'_, PyAny>> {
+    static ENCODE: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
+    let encode = ENCODE.get_or_try_init(py, || {
+        let options = PyDict::new(py);
+        options.set_item("default", wrap_pyfunction!(plain, py)?)?;
+        let json = py.import("json")?;
+        let encoder = json.call_method("JSONEncoder", (), Some(&options))?;
+        encoder.getattr("encode").map(Bound::unbind)
+    })?;
+    Ok(encode.bind(py))
+}
+
+/// Turns the objects of an SDK into dictionaries.
 #[pyfunction]
 fn plain<'py>(value: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
     if !value.hasattr("model_dump")? {

@@ -344,13 +344,13 @@ fn written_out(word: &str) -> Option<&'static str> {
 }
 
 /// The word in the form used for comparing: singular and written out.
-fn plain(word: String) -> String {
+fn plain(word: &str) -> String {
     let word = text::singular(word);
-    written_out(&word).map_or(word, str::to_string)
+    written_out(&word).map_or_else(|| word.into_owned(), str::to_string)
 }
 
 fn is_plural(word: &str) -> bool {
-    let one = text::singular(word.to_string());
+    let one = text::singular(word);
     one != word && written_out(&one) != Some(word)
 }
 
@@ -359,10 +359,10 @@ fn split(text: &str) -> Vec<String> {
     let end = text.char_indices().nth(MOST_CHARS);
     let start = end.map_or(text, |(at, _)| &text[..at]);
     let mut words: Vec<String> = Vec::new();
-    for word in text::split(start).into_iter().filter(|w| !w.compound) {
+    for word in text::split(start).iter().filter(|w| !w.compound) {
         match words.last_mut() {
             Some(last) if last == "i" && word.text == "ds" => *last = "ids".to_string(),
-            _ => words.push(word.text),
+            _ => words.push(word.text.to_string()),
         }
     }
     words
@@ -376,7 +376,7 @@ fn split_name(name: &str) -> Vec<String> {
 
 /// The words of a name in the form used for comparing.
 pub(crate) fn words(name: &str) -> Vec<String> {
-    split_name(name).into_iter().map(plain).collect()
+    split_name(name).iter().map(|word| plain(word)).collect()
 }
 
 fn has(words: &[String], word: &str) -> bool {
@@ -486,7 +486,7 @@ struct Asked<'a> {
 impl<'a> Asked<'a> {
     fn read(param: &'a Param) -> Self {
         let raw = split_name(&param.name);
-        let words = raw.iter().cloned().map(plain).collect();
+        let words = raw.iter().map(|word| plain(word)).collect();
         Asked { param, raw, words }
     }
 
@@ -546,7 +546,7 @@ impl Evidence {
 impl Role {
     pub(crate) fn read(tool: &Tool) -> Self {
         let raw = split_name(&tool.name);
-        let words: Vec<String> = raw.iter().cloned().map(plain).collect();
+        let words: Vec<String> = raw.iter().map(|word| plain(word)).collect();
         let any_required = tool.params.iter().any(|p| p.required && !p.nested);
         let asked = first_params(tool, any_required);
         let asked: Vec<Asked> = asked.into_iter().map(Asked::read).collect();
@@ -951,13 +951,14 @@ fn phrases(words: &[String], places: &[usize]) -> Vec<Vec<usize>> {
 fn first_word(description: &str) -> String {
     let mut words = description.split_whitespace().map(split);
     let first = words.find_map(|words| words.into_iter().next());
-    first.map_or_else(String::new, text::singular)
+    first.map_or_else(String::new, |word| text::singular(&word).into_owned())
 }
 
 /// The first words of a description.
 fn lead(description: &str) -> Vec<String> {
     let start: Vec<&str> = description.split_whitespace().take(LEAD).collect();
-    split(&start.join(" ")).into_iter().map(plain).collect()
+    let words = split(&start.join(" "));
+    words.iter().map(|word| plain(word)).collect()
 }
 
 /// The required parameters of a tool or the optional ones, by name.
@@ -1048,7 +1049,7 @@ mod tests {
         ] {
             assert!(list.windows(2).all(|pair| pair[0] < pair[1]), "{list:?}");
             for word in list.iter().filter(|word| **word != "ids") {
-                assert_eq!(plain(word.to_string()), *word);
+                assert_eq!(plain(word), *word);
             }
         }
         for list in [ALSO_NOUNS, MAKE, BEGIN] {

@@ -294,7 +294,22 @@ for (const [request, name] of lessons(messages, "search_tools")) index.learn(req
 
 It knows the messages of the Anthropic, OpenAI, Gemini and Bedrock Converse APIs, of the AI SDK, of Strands Agents and of TanStack AI. Without the name of a search tool, it pairs the messages of the user with the tools that were called next. When a chat goes on, give it only the new messages, because what it reads again counts again.
 
-On nine datasets, learning from one half of the requests raises those of the other half that get every needed tool from 48% to 64%, or to 53% when it hears only of the tools that it found itself ([where it helps and where not](https://github.com/AbderrhmanAbdellatif/toolcue#it-learns-from-use)). What an index learned lives in memory: save the pairs to keep it. Everyone who searches the index gets the results, so use one for each user, or for a team that trusts each other.
+On nine datasets, learning from one half of the requests raises those of the other half that get every needed tool from 48% to 64%, or to 53% when it hears only of the tools that it found itself ([where it helps and where not](https://github.com/AbderrhmanAbdellatif/toolcue#it-learns-from-use)). Everyone who searches the index gets the results, so use one for each user, or for a team that trusts each other.
+
+What an index learned lives in memory. To keep it, save the pairs, and learn them again at the next start. In Node, with a line of JSON for each, as the Python package and its [MCP gateway](https://github.com/AbderrhmanAbdellatif/toolcue#mcp-gateway) do it:
+
+```ts
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
+
+const file = "lessons.jsonl";
+const saved = existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean) : [];
+for (const { request, name } of saved.map((line) => JSON.parse(line))) search.learn(request, name);
+
+for (const [request, name] of lessons(messages, "search_tools")) {
+  search.learn(request, name);
+  appendFileSync(file, `${JSON.stringify({ request, name })}\n`);
+}
+```
 
 ### Tools that other tools need
 

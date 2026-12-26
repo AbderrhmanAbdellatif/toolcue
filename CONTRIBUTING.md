@@ -6,7 +6,8 @@ Bug reports with a tool list and a request that should have found something else
 cargo test
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
-cd js && npm ci && npm test
+(cd js && npm ci && npm test)
+pip install pytest "./python[mcp]" && pytest python/tests    # and the extras of the frameworks that you change
 ```
 
 A change to the ranking needs numbers. Run the benchmark before and after, tune only on the four tuning datasets, and show all of the results, also the ones that got worse:

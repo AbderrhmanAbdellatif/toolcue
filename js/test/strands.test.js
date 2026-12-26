@@ -52,6 +52,8 @@ test("sees every change of the tools", async () => {
     assert.deepEqual(await names("music", before), []);
     assert.deepEqual(await names("music", [forecast, changed]), ["create_event"]);
   }
+  before[1].toolSpec.inputSchema.properties.volume = { description: "Of the music." };
+  assert.deepEqual(await names("music", before), ["create_event"]);
 });
 
 const old = Number(process.versions.node.split(".")[0]) < 22;

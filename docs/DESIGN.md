@@ -83,7 +83,7 @@ These requests were made for their tools and share words with them, so they gain
 
 ## What a tool needs, and what gives it
 
-`suppliers` looks at the tools that were found, finds out what a call of them needs, and proposes tools of the same server that give it. It reads names and schemas only, once, when a tool is added.
+`suppliers` looks at the tools that were found, finds out what a call of them needs, and proposes tools of the same server that give it. It reads names and schemas only, once for each tool, when suppliers on its server are asked for the first time.
 
 **Reading a name.** A name is a verb and the things it speaks of: `list_pull_request_comments` lists many "pull request comment", and the last word is what it is about. About 150 known verbs say whether a tool finds, reads or does something else. A name without a verb, such as `current_organization`, is read with the first word of its description. Words count in the singular, "repo" is "repository", and a "member" is a "user". Endings that do not change the subject are left out: `get_order_details` is about an order, and `search_files_tool` about files. A first word that several names of a server share before their verb, such as `jira_`, is taken as the name of a server within the server.
 
@@ -165,6 +165,16 @@ What a tool gains is divided among the shared words by weight, and covered words
 Results depend on the set of tools and never on the order in which they were added, replaced or removed. Equal scores are ordered by name, then by server. This matters because tool definitions are part of the prompt, and a prompt that changes loses its cache.
 
 The same holds for what was learned. Likenesses are added up as whole numbers, because sums of fractions depend on their order in the last digit. The order only decides which requests are the last 50 of a tool.
+
+## Where the time goes
+
+An index has a list for each word and for each pair of words: the tools that have it, and how often in which field. A search looks only at the lists of its own words, and most tools are on none of them. Three things keep the rest small:
+
+- **Shares are kept.** `f / (1.6 + f)` of the formula above depends on the average length of all fields, so a new tool changes it for every other one. It is worked out when a word is searched for the first time, and kept until a tool is added, replaced or removed. The words of tool searches repeat: "create", "file", "list".
+- **Most tools are looked at once.** While results are chosen, words get covered, so the score of a tool can only fall. A tool that was behind the next result before the first choice is behind it now, and need not be worked out again.
+- **What suppliers need is read late.** What a tool gives and what it needs is read for a whole server, when suppliers for one of its tools are asked for the first time.
+
+None of this may change a result. The [tests](../tests/consistency.rs) compare an index that was searched between its changes with a new one, and the choice with one that takes no shortcut.
 
 ## What each part adds
 

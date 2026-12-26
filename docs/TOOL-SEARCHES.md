@@ -8,6 +8,7 @@ It is for people who build or choose a tool search, and for the question of whet
 - **A textbook BM25 is a good start.** It finds more than eight of the twelve other searches that use BM25, as long as it splits names into words, weighs rare words more and has no threshold. Getting one of these wrong [costs 4 to 40 points](#what-matters-in-a-word-search).
 - **With the words of a model, the better word searches are level with small embedding models.** Meaning finds more where one tool is enough, words where a task needs several, and [both together](#words-or-meaning) most.
 - **One lookup is not enough for a workflow.** Where a task needs several tools, the best word search brings all of them for 31% to 49% of the tasks, depending on the model.
+- **Time matters for servers only.** Among 1,000 tools, [a search takes](#how-long-it-takes) between 0.01 and 70 milliseconds, and the model takes seconds.
 
 ![For each search, how many tasks get every needed tool with the request of the user and with the words of a model](tool-searches.svg)
 
@@ -117,6 +118,7 @@ If 5 results miss a tool, an agent can load more of them. It can also open the s
 
 - A search and a group add to each other: the servers of the first 5 results have every needed tool for two thirds of the tasks, at a tenth of the tokens of the whole catalog.
 - A whole server is a coarse group. For the same tokens, more single tools find about as much.
+- A number that follows the scores is a little cheaper than a fixed one. All results of `toolcue` with at least 30% of the best score, 15 at most, have every needed tool for 74% of the tasks, the mean of the three sets, in 1,590 tokens. The first 14 need 2,010 for that. The 30% were chosen on these tasks, so expect less.
 - 46 of the 94 tasks need tools of two or three servers. A group within one server cannot hold these.
 
 The size of the catalog costs less than one may think. OTS-MCP-1k with other tools of the set drawn at random around the needed ones, the mean of the three models:
@@ -156,6 +158,43 @@ The searches differ in many parts at once, so the table above does not say which
 - **Rare words, whole descriptions and split names each bring 4 to 7 points.** Seven of the searches above count "get" as much as "calendar".
 - **The fine points bring little.** The textbook rule finds more than eight of the twelve other searches with BM25. `toolcue` is 4 points ahead of it (1.3 to 6.7), and joining `toolcue` with an embedding model brings 2 to 3 more.
 - **Other languages are the exception.** Chinese has no spaces between its words, and 13 of the 18 other projects find the tools for [fewer than 13% of the Chinese requests](BENCHMARK.md#other-languages).
+
+## How long it takes
+
+Some searches read all tools again for each query. Others make an index first. So there are two times: until the first result, in a process that has just started, and for each search after it. In milliseconds, with the lines that Claude Opus 5.6 wrote for OTS-MCP-1k:
+
+| Search | In | 1,000 tools: first result | Each other | 10,000 tools: first result | Each other |
+|---|---|---:|---:|---:|---:|
+| toolcue | Rust | 15 | 0.013 | 174 | 0.029 |
+| | Python | 19 | 0.011 | 191 | 0.030 |
+| | JavaScript | 88 | 0.17 | 477 | 0.15 |
+| Codex, MCP tools \* | Rust | 33 | 0.047 | 227 | 0.40 |
+| Codex, function tools \* | Rust | 40 | 0.099 | 336 | 0.73 |
+| Ratel, without its embedding model | Rust | 69 | 0.14 | 634 | 2.2 |
+| zeroclaw \* | Rust | 0.8 | 0.19 | 9.7 | 1.6 |
+| Mastra | JavaScript | 47 | 0.52 | 611 | 22 |
+| rig \* | Rust | 4.9 | 0.63 | 37 | 5.9 |
+| OpenCode, code mode | JavaScript | 171 | 1.4 | 511 | 3.4 |
+| Qwen Code \* | JavaScript | 9.4 | 1.6 | 66 | 18 |
+| LiveKit Agents | Python | 56 | 1.7 | 545 | 27 |
+| LangChain | Python | 15 | 1.9 | 150 | 35 |
+| Haystack | Python | 46 | 3.2 | 1,272 | 55 |
+| FastMCP | Python | 22 | 3.6 | 273 | 58 |
+| AI SDK | JavaScript | 13 | 4.3 | 61 | 35 |
+| TanStack AI | JavaScript | 8.8 | 5.8 | 56 | 46 |
+| Pydantic AI, `keywords` | Python | 7.1 | 6.7 | 65 | 59 |
+| Strands Agents, TypeScript | JavaScript | 20 | 11 | 145 | 98 |
+| Pi | JavaScript | 79 | 39 | 470 | 342 |
+| MCP adapter for Pi | JavaScript | 51 | 29 | 311 | 327 |
+| LibreChat | JavaScript | 130 | 70 | 688 | 669 |
+
+\* Its rule, written again for this benchmark.
+
+- **For one user it hardly matters.** A model takes seconds to write the query and to read the answer. Even the slowest search here is a small part of that among 1,000 tools.
+- **For a server it does.** Python and JavaScript do one thing at a time, so a search of 50 milliseconds holds up everyone else in the process. Twenty of them in a second, and there is no time left for anything else.
+- **An index has to pay for itself.** In JavaScript, the first result of `toolcue` comes later than that of the searches without an index. Against the AI SDK it has caught up after 20 searches among 1,000 tools.
+
+These are single searches, one after the other, on one core of a cloud machine (Intel Xeon, 2.1 GHz), the median of three to five runs. In a framework, more is added: an integration of `toolcue` compares the tools with those of the last search, which takes 0.2 to 0.6 milliseconds for 1,000 tools in Python and 0.3 to 1.3 in JavaScript. [`speed.py`](../benchmark/speed.py), [`speed.mjs`](../benchmark/speed.mjs) and the `speed` command of the [Rust benchmark](../benchmark/src/speed.rs) measure it.
 
 ## What this does not show
 
@@ -200,6 +239,10 @@ node agents.mjs data agent                           # OpenCode, TanStack AI, Li
 python3 intervals.py opus.jsonl sonnet.jsonl haiku.jsonl
 node lookups.mjs data data-sonnet data-haiku         # more tools, whole servers, catalog size
 python3 parts.py data data-sonnet data-haiku         # a plain BM25, one part changed at a time
+
+cargo run --release --features ratel -- data speed   # how long the searches take, 2 minutes
+python3 speed.py                                     # 3 minutes
+node speed.mjs                                       # 40 minutes
 ```
 
 A search is missing, or a number is wrong? Please [open an issue](https://github.com/AbderrhmanAbdellatif/toolcue/issues).

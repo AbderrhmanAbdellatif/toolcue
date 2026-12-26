@@ -47,6 +47,7 @@ const first = (object: Json, keys: readonly string[]) =>
 
 /** Reads tools in the MCP, OpenAI, Anthropic or Gemini format. */
 export function read(server: string, value: unknown): Tool[] {
+  if (typeof server !== "string") throw new TypeError("the name of the server is not a text");
   const found: Tool[] = [];
   collect(server, value, found, 0);
   return found;
@@ -95,8 +96,10 @@ function paramsOf(root: unknown): Param[] {
 
   const visit = (schema: unknown, depth: number) => {
     if (!isPart(schema, depth)) return;
-    const required = new Set(Array.isArray(schema.required) ? schema.required : []);
-    for (const [name, value] of entries(schema.properties)) {
+    const fields = entries(schema.properties);
+    const needed = fields.length > 0 && Array.isArray(schema.required) ? schema.required : [];
+    const required = new Set(needed);
+    for (const [name, value] of fields) {
       const values = allowedValues(value, depth);
       params.push({
         name,
@@ -122,10 +125,13 @@ function paramsOf(root: unknown): Param[] {
   };
   const allowedValues = (schema: unknown, depth: number): string[] => {
     if (!isPart(schema, depth)) return [];
-    const listed = Array.isArray(schema.enum) ? schema.enum : [];
-    return [...listed, schema.const]
-      .filter((value): value is string => typeof value === "string")
-      .concat(nested(schema).flatMap((inner) => allowedValues(inner, depth + 1)));
+    const listed: unknown[] = Array.isArray(schema.enum) ? schema.enum : [];
+    const own = "const" in schema ? [...listed, schema.const] : listed;
+    const texts = own.filter((value): value is string => typeof value === "string");
+    const others = nested(schema);
+    return others.length > 0
+      ? texts.concat(others.flatMap((inner) => allowedValues(inner, depth + 1)))
+      : texts;
   };
   visit(root, 0);
   return params;
@@ -199,8 +205,11 @@ const entries = (value: unknown) => (isObject(value) ? Object.entries(value) : [
 
 const fieldsOf = (schema: unknown) => (isObject(schema) ? entries(schema.properties) : []);
 
-const nested = (schema: Json): unknown[] => [
-  ...[schema.anyOf, schema.oneOf, schema.allOf, schema.prefixItems].filter(Array.isArray).flat(),
-  schema.items,
-  schema.additionalProperties,
-];
+function nested(schema: Json): unknown[] {
+  const found: unknown[] = [];
+  for (const several of [schema.anyOf, schema.oneOf, schema.allOf, schema.prefixItems]) {
+    if (Array.isArray(several)) for (const one of several) found.push(one);
+  }
+  for (const one of [schema.items, schema.additionalProperties]) if (isObject(one)) found.push(one);
+  return found;
+}

@@ -1,4 +1,4 @@
-import type { Hit } from "./index.js";
+import type { Candidate } from "./index.js";
 
 /**
  * How a model should write its searches, for the description of a search tool or of its
@@ -36,23 +36,22 @@ export function linesOf(searches: string | readonly string[]): string[] {
 }
 
 /** The scores as shares of the best one. */
-export function shares(hits: readonly Hit[]): Hit[] {
-  const best = hits.reduce((best, { score }) => Math.max(best, score), 0);
-  return hits.map((hit) => ({ ...hit, score: best > 0 ? f(hit.score / best) : hit.score }));
+export function shares(found: readonly Candidate[]): Candidate[] {
+  const best = found.reduce((best, { score }) => Math.max(best, score), 0);
+  return found.map((tool) => ({ ...tool, score: best > 0 ? f(tool.score / best) : tool.score }));
 }
 
 /** Joins what the searches found one by one and together. */
-export function joined(single: readonly Hit[], together: readonly Hit[]): Hit[] {
-  const found = new Map<string, Hit>();
-  const place = ({ server, name }: Hit) => JSON.stringify([server, name]);
-  for (const hit of single) {
-    const known = found.get(place(hit)) ?? hit;
-    const exact = known.exact || hit.exact;
-    found.set(place(hit), { ...hit, score: Math.max(known.score, hit.score), exact });
+export function joined(single: readonly Candidate[], together: readonly Candidate[]): Candidate[] {
+  const found = new Map<number, Candidate>();
+  for (const tool of single) {
+    const known = found.get(tool.slot) ?? tool;
+    const exact = known.exact || tool.exact;
+    found.set(tool.slot, { ...tool, score: Math.max(known.score, tool.score), exact });
   }
-  for (const hit of together) {
-    const known = found.get(place(hit)) ?? { ...hit, score: 0 };
-    found.set(place(hit), { ...known, score: f(known.score + f(TOGETHER * hit.score)) });
+  for (const tool of together) {
+    const known = found.get(tool.slot) ?? { ...tool, score: 0 };
+    found.set(tool.slot, { ...known, score: f(known.score + f(TOGETHER * tool.score)) });
   }
-  return [...found.values()].map((hit) => ({ ...hit, score: f(hit.score / (TOGETHER + 1)) }));
+  return [...found.values()].map((tool) => ({ ...tool, score: f(tool.score / (TOGETHER + 1)) }));
 }

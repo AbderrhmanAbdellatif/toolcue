@@ -1,3 +1,4 @@
+use std::collections::{BTreeMap, BTreeSet};
 use toolcue::{Index, Tool};
 
 const WORDS: &[&str] = &[
@@ -202,6 +203,11 @@ fn a_changed_index_equals_a_new_one() {
                 }
             }
             assert_eq!(index.len(), tools.len());
+            if random.next(4) == 0 {
+                let request = [random.words(8, " ")];
+                results(&index, &request);
+                suppliers(&index, &request);
+            }
         }
         let requests: Vec<String> = (0..40).map(|_| random.words(8, " ")).collect();
         let mut fresh: Index = tools.into_iter().collect();
@@ -213,6 +219,45 @@ fn a_changed_index_equals_a_new_one() {
         assert_eq!(suppliers(&index, &requests), suppliers(&fresh, &requests));
     }
     assert!(changed > 10, "{changed}");
+}
+
+/// What a search keeps for the next one is made by the first thread that needs it.
+#[test]
+fn searches_at_the_same_time_give_the_same() {
+    let mut random = Random(67);
+    let requests: Vec<String> = (0..60).map(|_| random.words(8, " ")).collect();
+    for _ in 0..10 {
+        let index: Index = (0..200).map(|_| random.tool()).collect();
+        let copy = index.clone();
+        let expected = (results(&copy, &requests), suppliers(&copy, &requests));
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    assert_eq!(results(&index, &requests), expected.0);
+                    assert_eq!(suppliers(&index, &requests), expected.1);
+                });
+            }
+        });
+    }
+}
+
+#[test]
+fn a_copy_goes_its_own_way() {
+    let mut random = Random(71);
+    let requests: Vec<String> = (0..60).map(|_| random.words(8, " ")).collect();
+    let tools: Vec<Tool> = (0..80).map(|_| random.tool()).collect();
+    let index: Index = tools.iter().cloned().collect();
+    let before = (results(&index, &requests), suppliers(&index, &requests));
+    let mut copy = index.clone();
+    results(&copy, &requests);
+    let more: Vec<Tool> = (0..40).map(|_| random.tool()).collect();
+    copy.extend(more.iter().cloned());
+    let fresh: Index = tools.into_iter().chain(more).collect();
+    assert_eq!(results(&copy, &requests), results(&fresh, &requests));
+    assert_eq!(suppliers(&copy, &requests), suppliers(&fresh, &requests));
+    assert_ne!(results(&copy, &requests), before.0);
+    assert_eq!(results(&index, &requests), before.0);
+    assert_eq!(suppliers(&index, &requests), before.1);
 }
 
 /// A tool keeps its last 50 requests. The others must not count in any way.
@@ -318,6 +363,64 @@ fn reasons_add_up_to_the_score() {
         }
     }
     assert!(checked > 300);
+}
+
+/// Picks the tools one by one as the documentation says, without the shortcuts of the crate.
+#[test]
+fn each_result_is_the_best_of_those_that_are_left() {
+    let mut random = Random(83);
+    let mut checked = 0;
+    for _ in 0..10 {
+        let tools: Vec<Tool> = (0..85).map(|_| random.tool()).collect();
+        let index: Index = tools.iter().cloned().collect();
+        for _ in 0..30 {
+            let request = random.words(9, " ");
+            let hits = index.search(&request, 50);
+            if hits.iter().any(|hit| hit.exact) {
+                continue;
+            }
+            let places: BTreeSet<_> = tools.iter().map(|t| (t.server_name(), t.name())).collect();
+            let mut left = Vec::new();
+            for (server, name) in places {
+                let mut words: BTreeMap<String, f32> = BTreeMap::new();
+                for reason in index.explain(&request, server, name) {
+                    *words.entry(reason.word.to_string()).or_default() += reason.score;
+                }
+                if !words.is_empty() {
+                    left.push(((server, name), words));
+                }
+            }
+            assert_eq!(hits.len(), left.len().min(50), "{request}");
+            let mut covered: BTreeMap<String, f32> = BTreeMap::new();
+            for hit in hits {
+                let value = |words: &BTreeMap<String, f32>| -> f32 {
+                    let done = |word| covered.get(word).copied().unwrap_or_default();
+                    let fresh = words.iter().map(|(w, gain)| gain - 0.3 * gain.min(done(w)));
+                    fresh.sum()
+                };
+                let best = left
+                    .iter()
+                    .map(|(_, words)| value(words))
+                    .fold(0.0, f32::max);
+                let at = left
+                    .iter()
+                    .position(|(place, _)| *place == (hit.server, hit.name));
+                let (_, words) = left.swap_remove(at.unwrap());
+                let close = |a: f32, b: f32| (a - b).abs() < 1e-4 * (1.0 + b);
+                assert!(close(hit.score, value(&words)), "{request}: {hit:?}");
+                assert!(
+                    close(hit.score, best),
+                    "{request}: {hit:?}, but one has {best}"
+                );
+                for (word, gain) in words {
+                    let done = covered.entry(word).or_default();
+                    *done = done.max(gain);
+                }
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 5_000, "{checked}");
 }
 
 #[test]

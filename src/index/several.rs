@@ -1,5 +1,4 @@
-use super::{best_first, Hit, Index, EXTRA_CANDIDATES};
-use std::collections::BTreeMap;
+use super::{Candidate, Hit, Index, EXTRA_CANDIDATES};
 
 /// How a model should write its searches, for the description of a search tool or of its
 /// parameter.
@@ -56,38 +55,44 @@ impl Index {
         F: Fn(&Hit<'_>) -> bool,
     {
         let shares = |search: &str, limit: usize| {
-            let mut hits = self.search_where(search, limit, &allowed);
-            let best = hits.iter().map(|hit| hit.score).fold(0.0, f32::max);
+            let mut found = self.find(search, limit, &allowed);
+            let best = found.iter().map(|tool| tool.score).fold(0.0, f32::max);
             if best > 0.0 {
-                hits.iter_mut().for_each(|hit| hit.score /= best);
+                found.iter_mut().for_each(|tool| tool.score /= best);
             }
-            hits
+            found
         };
         let lines = lines(searches);
         let text = lines.join("\n");
         if lines.len() < 2 {
-            return shares(&text, limit);
+            return self.hits(shares(&text, limit));
         }
 
         let depth = limit.saturating_add(EXTRA_CANDIDATES);
-        let mut found: BTreeMap<(&str, &str), Hit<'_>> = BTreeMap::new();
-        for hit in lines.iter().flat_map(|line| shares(line, depth)) {
-            let known = found.entry((hit.server, hit.name)).or_insert(hit);
-            known.score = known.score.max(hit.score);
-            known.exact |= hit.exact;
+        let mut found: Vec<Candidate> = lines.iter().flat_map(|l| shares(l, depth)).collect();
+        found.sort_unstable_by_key(|tool| tool.slot);
+        found.dedup_by(|same, tool| {
+            let is_same = same.slot == tool.slot;
+            if is_same {
+                tool.score = tool.score.max(same.score);
+                tool.exact |= same.exact;
+            }
+            is_same
+        });
+        let singles = found.len();
+        for mut tool in shares(&text, depth) {
+            tool.score *= TOGETHER;
+            match found[..singles].binary_search_by_key(&tool.slot, |known| known.slot) {
+                Ok(at) => found[at].score += tool.score,
+                Err(_) => found.push(tool),
+            }
         }
-        for hit in shares(&text, depth) {
-            let new = Hit { score: 0.0, ..hit };
-            let known = found.entry((hit.server, hit.name)).or_insert(new);
-            known.score += TOGETHER * hit.score;
+        for tool in &mut found {
+            tool.score /= TOGETHER + 1.0;
         }
-        let mut hits: Vec<Hit<'_>> = found.into_values().collect();
-        for hit in &mut hits {
-            hit.score /= TOGETHER + 1.0;
-        }
-        hits.sort_unstable_by(best_first);
-        hits.truncate(limit);
-        hits
+        found.sort_unstable_by(|a, b| self.best_first(a, b));
+        found.truncate(limit);
+        self.hits(found)
     }
 }
 

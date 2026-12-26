@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "toolcue"
-version = "0.6.0"
+version = "0.7.0"
 description = "Tool search for AI agents: finds the right MCP tools among hundreds in microseconds, without a model, and learns from use"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -20,7 +20,11 @@ classifiers = [
     "Typing :: Typed",
 ]
 
+[project.scripts]
+toolcue = "toolcue.gateway:main"
+
 [project.optional-dependencies]
+mcp = ["mcp>=2.4"]
 pydantic-ai = ["pydantic-ai-slim>=1.105"]
 fastmcp = ["fastmcp>=3.1"]
 langchain = ["langchain>=1.6"]

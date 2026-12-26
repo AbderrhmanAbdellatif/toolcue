@@ -104,13 +104,15 @@ const STOP_WORDS = new Set(
 );
 const ENDINGS = ["cancel", "clear", "delete", "remove", "stop"];
 
-export async function qwenCode(tools, texts) {
+export const qwenCode = async (tools, texts) => texts.map(qwenSearch(tools));
+
+export function qwenSearch(tools) {
   const own = tools.map(({ name, own, server, description }) => ({
     name,
     title: (server ? `mcp__${server}__${own}` : own).toLowerCase(),
     description: (description ?? "").toLowerCase(),
   }));
-  return texts.map((text) => {
+  return (text) => {
     const words = text
       .toLowerCase()
       .split(/\s+/g)
@@ -131,7 +133,7 @@ export async function qwenCode(tools, texts) {
       return total;
     };
     return best(own.map((tool) => [tool.name, score(tool)]));
-  });
+  };
 }
 
 function best(scored) {

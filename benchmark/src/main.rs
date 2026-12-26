@@ -64,6 +64,11 @@ fn main() {
         Some("agent") => {
             return agent::report(&read(&["livemcp_agent"])[0], &read(WRITTEN), &VIEWS[..2])
         }
+        Some("speed") => {
+            let sets = read(&["ots_mcp_1k", "toolret_toolbench"]);
+            speed::first_results(&sets, &read(&WRITTEN[..1])[0]);
+            return speed::report(&sets[1]);
+        }
         _ => {}
     }
     for (title, names) in [

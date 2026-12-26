@@ -1,17 +1,21 @@
 use crate::supply::Role;
-use crate::text;
+use crate::text::{self, Words};
 use crate::tool::Tool;
+use std::borrow::Cow;
 use std::cmp::Ordering;
+use std::collections::hash_map::Entry as Place;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::ops::Bound;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 mod lessons;
+mod postings;
 mod several;
 mod suppliers;
 
 use lessons::Lessons;
+use postings::{PairHash, Posting, Postings, Shared, Shares};
 pub use several::HOW_TO_SEARCH;
 pub use suppliers::Supplier;
 use suppliers::Supply;
@@ -169,31 +173,25 @@ pub struct Reason {
 type Counts = [u16; FIELDS];
 
 #[derive(Clone)]
-struct Posting {
-    slot: u32,
-    counts: Counts,
-}
-
-#[derive(Clone)]
 struct Term {
     text: Arc<str>,
-    postings: Vec<Posting>,
+    postings: Postings,
+    shares: Shares,
 }
 
 #[derive(Clone)]
 struct Entry {
-    name: String,
-    server: String,
+    tool: Tool,
     lengths: [u32; FIELDS],
-    terms: Vec<u32>,
-    pairs: Vec<(u32, u32)>,
-    role: Box<Role>,
+    terms: Box<[u32]>,
+    pairs: Box<[(u32, u32)]>,
+    role: OnceLock<Box<Role>>,
 }
 
 impl Entry {
     fn keys(&self) -> Vec<String> {
-        let name = text::compact(&self.name);
-        let full = text::compact(&self.server) + &name;
+        let name = text::compact(&self.tool.name);
+        let full = text::compact(&self.tool.server) + &name;
         let mut keys = vec![name, full];
         keys.dedup();
         keys.retain(|k| !k.is_empty());
@@ -202,12 +200,24 @@ impl Entry {
 
     fn hit(&self, score: f32, exact: bool) -> Hit<'_> {
         Hit {
-            name: &self.name,
-            server: &self.server,
+            name: &self.tool.name,
+            server: &self.tool.server,
             score,
             exact,
         }
     }
+
+    /// What the tool gives and needs. Read when suppliers are asked for.
+    fn role(&self) -> &Role {
+        self.role.get_or_init(|| Box::new(Role::read(&self.tool)))
+    }
+}
+
+/// The tools of a server.
+#[derive(Clone, Default)]
+struct Server {
+    slots: BTreeMap<String, u32>,
+    supply: OnceLock<Supply>,
 }
 
 #[derive(Clone, Copy)]
@@ -218,8 +228,29 @@ enum Mark {
 
 struct Clue<'a> {
     mark: Mark,
-    postings: &'a [Posting],
+    postings: &'a Postings,
     weight: f32,
+}
+
+/// What the tools gain from one word of a request: their share of it, times a factor.
+struct Gains<'a> {
+    shares: Cow<'a, [(u32, f32)]>,
+    factor: f32,
+}
+
+impl Gains<'_> {
+    fn of(gains: Vec<(u32, f32)>) -> Self {
+        Gains {
+            shares: Cow::Owned(gains),
+            factor: 1.0,
+        }
+    }
+
+    fn each(&self, mut take: impl FnMut(usize, f32)) {
+        for (slot, share) in self.shares.iter() {
+            take(*slot as usize, self.factor * share);
+        }
+    }
 }
 
 struct Ranker {
@@ -229,9 +260,13 @@ struct Ranker {
 }
 
 impl Ranker {
-    fn rarity(&self, postings: &[Posting]) -> f32 {
-        let found = postings.len() as f32;
+    fn rarity(&self, tools: usize) -> f32 {
+        let found = tools as f32;
         (1.0 + (self.count - found + 0.5) / (found + 0.5)).ln()
+    }
+
+    fn factor(&self, clue: &Clue<'_>) -> f32 {
+        clue.weight * self.rarity(clue.postings.all().len())
     }
 
     fn parts(&self, counts: &Counts, lengths: &[u32; FIELDS]) -> [f32; FIELDS] {
@@ -247,10 +282,9 @@ impl Ranker {
         parts
     }
 
-    fn gain(&self, clue: &Clue<'_>, parts: &[f32; FIELDS]) -> f32 {
+    fn share(parts: &[f32; FIELDS]) -> f32 {
         let sum: f32 = parts.iter().sum();
-        let share = sum * (SATURATION + 1.0) / (SATURATION + sum);
-        clue.weight * self.rarity(clue.postings) * share
+        sum * (SATURATION + 1.0) / (SATURATION + sum)
     }
 }
 
@@ -264,17 +298,18 @@ pub struct Index {
     weights: Weights,
     entries: Vec<Option<Entry>>,
     free_slots: Vec<u32>,
-    slots: BTreeMap<String, BTreeMap<String, u32>>,
+    servers: BTreeMap<String, Server>,
     names: HashMap<String, Vec<u32>>,
     vocabulary: HashMap<Arc<str>, u32>,
     sorted: BTreeMap<Arc<str>, u32>,
     terms: Vec<Term>,
     free_terms: Vec<u32>,
-    pairs: HashMap<(u32, u32), Vec<Posting>>,
+    shared: Shared,
+    pairs: HashMap<(u32, u32), Postings, PairHash>,
     totals: [u64; FIELDS],
     count: usize,
-    supply: Supply,
     lessons: Lessons,
+    notes: Notes,
 }
 
 impl Index {
@@ -298,6 +333,7 @@ impl Index {
     /// Returns whether the tool is new.
     pub fn add(&mut self, tool: Tool) -> bool {
         let new = !self.remove(&tool.server, &tool.name);
+        self.forget_shares();
         let slot = self.free_slots.pop().unwrap_or_else(|| {
             self.entries.push(None);
             self.entries.len() as u32 - 1
@@ -309,11 +345,17 @@ impl Index {
         for (total, length) in self.totals.iter_mut().zip(entry.lengths) {
             *total += u64::from(length);
         }
-        self.slots
-            .entry(entry.server.clone())
-            .or_default()
-            .insert(entry.name.clone(), slot);
-        self.lessons.moved(&entry.server, &entry.name, Some(slot));
+        let Tool { server, name, .. } = &entry.tool;
+        if !self.servers.contains_key(server) {
+            self.servers.insert(server.clone(), Server::default());
+        }
+        if let Some(server) = self.servers.get_mut(server) {
+            server.slots.insert(name.clone(), slot);
+            if let Some(supply) = server.supply.get_mut() {
+                supply.add(slot, entry.role());
+            }
+        }
+        self.lessons.moved(server, name, Some(slot));
         self.entries[slot as usize] = Some(entry);
         self.count += 1;
         new
@@ -321,16 +363,20 @@ impl Index {
 
     /// Removes a tool. Returns whether it was there.
     pub fn remove(&mut self, server: &str, name: &str) -> bool {
-        let Some(names) = self.slots.get_mut(server) else {
+        let Some(tools) = self.servers.get_mut(server) else {
             return false;
         };
-        let Some(slot) = names.remove(name) else {
+        let Some(slot) = tools.slots.remove(name) else {
             return false;
         };
-        if names.is_empty() {
-            self.slots.remove(server);
-        }
         if let Some(entry) = self.entries[slot as usize].take() {
+            if let Some(supply) = tools.supply.get_mut() {
+                supply.remove(slot, entry.role());
+            }
+            if tools.slots.is_empty() {
+                self.servers.remove(server);
+            }
+            self.forget_shares();
             self.forget(slot, &entry);
         }
         self.lessons.moved(server, name, None);
@@ -344,8 +390,8 @@ impl Index {
     /// Together with [`add`](Index::add), this keeps the index current when an
     /// MCP server reports that its tool list changed.
     pub fn remove_server(&mut self, server: &str) -> usize {
-        let names: Vec<String> = match self.slots.get(server) {
-            Some(names) => names.keys().cloned().collect(),
+        let names: Vec<String> = match self.servers.get(server) {
+            Some(tools) => tools.slots.keys().cloned().collect(),
             None => return 0,
         };
         names.iter().filter(|n| self.remove(server, n)).count()
@@ -354,9 +400,11 @@ impl Index {
     /// Whether the index holds this tool.
     #[must_use]
     pub fn contains(&self, server: &str, name: &str) -> bool {
-        self.slots
-            .get(server)
-            .is_some_and(|names| names.contains_key(name))
+        self.slot(server, name).is_some()
+    }
+
+    fn slot(&self, server: &str, name: &str) -> Option<u32> {
+        self.servers.get(server)?.slots.get(name).copied()
     }
 
     /// The number of tools.
@@ -401,52 +449,59 @@ impl Index {
     where
         F: Fn(&Hit<'_>) -> bool,
     {
+        self.hits(self.find(request, limit, &allowed))
+    }
+
+    /// Does the work of [`search_where`](Index::search_where).
+    fn find<F>(&self, request: &str, limit: usize, allowed: &F) -> Vec<Candidate>
+    where
+        F: Fn(&Hit<'_>) -> bool,
+    {
         if limit == 0 || self.is_empty() {
             return Vec::new();
         }
         let ranker = self.ranker();
-        let mut gains: Vec<Vec<(u32, f32)>> = self
-            .clues(request)
-            .iter()
-            .map(|clues| self.gains(&ranker, clues))
-            .collect();
+        let clues = self.clues(request);
+        let mut gains: Vec<Gains<'_>> = clues.iter().map(|c| self.gains(&ranker, c)).collect();
         let mut scores = vec![0.0_f32; self.entries.len()];
-        let mut found: Vec<u32> = Vec::new();
-        let mut count = |scores: &mut [f32], gains: &[Vec<(u32, f32)>]| {
-            for &(slot, gain) in gains.iter().flatten() {
-                let score = &mut scores[slot as usize];
-                if *score == 0.0 {
-                    found.push(slot);
-                }
-                *score += gain;
+        let most = gains.iter().map(|gains| gains.shares.len()).sum();
+        let mut found: Vec<u32> = Vec::with_capacity(scores.len().min(most));
+        let mut count = |scores: &mut [f32], gains: &[Gains<'_>]| {
+            for gains in gains {
+                gains.each(|slot, gain| {
+                    if scores[slot] == 0.0 {
+                        found.push(slot as u32);
+                    }
+                    scores[slot] += gain;
+                });
             }
         };
         count(&mut scores, &gains);
-        let learned = self.learned(&ranker, request, &scores);
-        let learned: Vec<_> = learned.into_iter().map(|(_, tools)| tools).collect();
+        let learned = self.learned(&ranker, request, &scores).into_iter();
+        let learned: Vec<Gains<'_>> = learned.map(|(_, tools)| Gains::of(tools)).collect();
         count(&mut scores, &learned);
         gains.extend(learned);
         let exact = self.named_in(request);
         found.extend(exact.iter().filter(|s| scores[**s as usize] == 0.0));
 
-        let mut hits: Vec<(u32, Hit<'_>)> = found
-            .into_iter()
-            .filter_map(|slot| {
-                let entry = self.entries[slot as usize].as_ref()?;
-                Some((
-                    slot,
-                    entry.hit(scores[slot as usize], exact.contains(&slot)),
-                ))
-            })
-            .filter(|(_, hit)| allowed(hit))
-            .collect();
-        let keep = limit.saturating_add(EXTRA_CANDIDATES);
-        if hits.len() > keep {
-            hits.select_nth_unstable_by(keep, |a, b| best_first(&a.1, &b.1));
-            hits.truncate(keep);
+        let mut best = Best::new(self, limit.saturating_add(EXTRA_CANDIDATES));
+        for slot in found {
+            let score = scores[slot as usize];
+            let exact = !exact.is_empty() && exact.binary_search(&slot).is_ok();
+            if !exact && score < best.least {
+                continue;
+            }
+            let entry = self.entry(slot);
+            if entry.is_some_and(|entry| allowed(&entry.hit(score, exact))) {
+                best.add(Candidate { slot, score, exact });
+            }
         }
-        hits.sort_unstable_by(|a, b| best_first(&a.1, &b.1));
-        cover(hits, &gains, limit)
+        self.cover(&best.sorted(), &gains, limit)
+    }
+
+    fn hits(&self, found: Vec<Candidate>) -> Vec<Hit<'_>> {
+        let hit = |c: Candidate| Some(self.entry(c.slot)?.hit(c.score, c.exact));
+        found.into_iter().filter_map(hit).collect()
     }
 
     /// Why a tool fits a request, strongest reason first.
@@ -465,10 +520,10 @@ impl Index {
     /// ```
     #[must_use]
     pub fn explain(&self, request: &str, server: &str, name: &str) -> Vec<Reason> {
-        let Some(&slot) = self.slots.get(server).and_then(|names| names.get(name)) else {
+        let Some(slot) = self.slot(server, name) else {
             return Vec::new();
         };
-        let Some(entry) = &self.entries[slot as usize] else {
+        let Some(entry) = self.entry(slot) else {
             return Vec::new();
         };
         let ranker = self.ranker();
@@ -478,9 +533,10 @@ impl Index {
             let best = clues
                 .iter()
                 .filter_map(|clue| {
-                    let posting = clue.postings.iter().find(|p| p.slot == slot)?;
+                    let posting = clue.postings.of(slot)?;
                     let parts = ranker.parts(&posting.counts, &entry.lengths);
-                    Some((ranker.gain(clue, &parts), parts, clue))
+                    let gain = ranker.factor(clue) * Ranker::share(&parts);
+                    Some((gain, parts, clue))
                 })
                 .max_by(|a, b| a.0.total_cmp(&b.0));
             if let Some((gain, parts, clue)) = best {
@@ -513,44 +569,36 @@ impl Index {
         reasons
     }
 
+    /// Reads the words of a tool into the index.
     fn read(&mut self, slot: u32, tool: Tool) -> Entry {
-        let mut reader = Reader::default();
-        reader.name(self, Field::Name, &tool.name);
-        reader.prose(self, Field::Name, &tool.title);
-        reader.name(self, Field::Server, &tool.server);
-        reader.prose(self, Field::Description, &tool.description);
-        for param in &tool.params {
-            reader.name(self, Field::ParamName, &param.name);
-            reader.prose(self, Field::ParamDescription, &param.description);
-            for value in &param.values {
-                reader.prose(self, Field::ParamValue, value);
-            }
-        }
-        for (&term, &counts) in &reader.terms {
-            self.terms[term as usize]
-                .postings
-                .push(Posting { slot, counts });
-        }
-        for (&pair, &counts) in &reader.pairs {
-            self.pairs
-                .entry(pair)
-                .or_insert_with(|| Vec::with_capacity(1))
-                .push(Posting { slot, counts });
-        }
-        let role = Box::new(Role::read(&tool));
-        self.supply.add(slot, &tool.server, &role);
-        Entry {
-            role,
-            name: tool.name,
-            server: tool.server,
-            lengths: reader.lengths,
-            terms: reader.terms.into_keys().collect(),
-            pairs: reader.pairs.into_keys().collect(),
+        let notes = std::mem::take(&mut self.notes);
+        let mut reader = Reader {
+            index: self,
+            slot,
+            lengths: [0; FIELDS],
+            notes,
+        };
+        reader.read(&tool);
+        let Reader { lengths, notes, .. } = reader;
+        let entry = Entry {
+            tool,
+            lengths,
+            terms: notes.terms.as_slice().into(),
+            pairs: notes.pairs.as_slice().into(),
+            role: OnceLock::new(),
+        };
+        self.notes = notes;
+        entry
+    }
+
+    /// What the searches kept for the next ones is wrong as soon as a tool comes or goes.
+    fn forget_shares(&mut self) {
+        for id in self.shared.take() {
+            self.terms[id as usize].shares = Shares::default();
         }
     }
 
     fn forget(&mut self, slot: u32, entry: &Entry) {
-        self.supply.remove(slot, &entry.server, &entry.role);
         for key in entry.keys() {
             if let Some(slots) = self.names.get_mut(&key) {
                 slots.retain(|s| *s != slot);
@@ -559,18 +607,16 @@ impl Index {
                 }
             }
         }
-        for pair in &entry.pairs {
-            if let Some(postings) = self.pairs.get_mut(pair) {
-                postings.retain(|p| p.slot != slot);
-                if postings.is_empty() {
-                    self.pairs.remove(pair);
+        for pair in entry.pairs.iter() {
+            if let Place::Occupied(mut postings) = self.pairs.entry(*pair) {
+                if postings.get_mut().remove(slot) {
+                    postings.remove();
                 }
             }
         }
-        for &id in &entry.terms {
+        for &id in entry.terms.iter() {
             let term = &mut self.terms[id as usize];
-            term.postings.retain(|p| p.slot != slot);
-            if term.postings.is_empty() {
+            if term.postings.remove(slot) {
                 self.vocabulary.remove(&term.text);
                 self.sorted.remove(&term.text);
                 self.free_terms.push(id);
@@ -581,14 +627,13 @@ impl Index {
         }
     }
 
-    fn term(&mut self, text: &str) -> u32 {
-        if let Some(&id) = self.vocabulary.get(text) {
-            return id;
-        }
+    /// Puts a new word into the vocabulary and returns its number.
+    fn name_term(&mut self, text: &str, postings: Postings) -> u32 {
         let text: Arc<str> = text.into();
         let term = Term {
             text: Arc::clone(&text),
-            postings: Vec::new(),
+            postings,
+            shares: Shares::default(),
         };
         let id = match self.free_terms.pop() {
             Some(id) => {
@@ -618,25 +663,25 @@ impl Index {
         let words = text::split(request);
         let only_stop_words = words
             .iter()
-            .all(|w| w.compound || text::is_stop_word(&w.text));
+            .all(|w| w.compound || text::is_stop_word(w.text));
         let mut seen = HashSet::new();
         let mut seen_pairs = HashSet::new();
         let mut unknown = HashSet::new();
         let mut previous = None;
         let mut clues = Vec::new();
-        for word in &words {
+        for word in words.iter() {
             if word.compound {
-                if let Some(&id) = self.vocabulary.get(word.text.as_str()) {
+                if let Some(&id) = self.vocabulary.get(word.text) {
                     if seen.insert(id) {
                         clues.push(vec![self.clue(id, 1.0)]);
                     }
                 }
                 continue;
             }
-            if !only_stop_words && text::is_stop_word(&word.text) {
+            if !only_stop_words && text::is_stop_word(word.text) {
                 continue;
             }
-            let stem = text::stem(&word.text);
+            let stem = text::stem(word.text);
             let known = self.vocabulary.get(stem.as_ref()).copied();
             if let Some((a, b)) = previous.zip(known) {
                 if let Some(postings) = self.pairs.get(&(a, b)) {
@@ -667,10 +712,10 @@ impl Index {
         clues
     }
 
-    /// The tools that hold a word in the form used for matching.
-    fn postings(&self, word: &str) -> &[Posting] {
+    /// How many tools hold a word in the form used for matching.
+    fn spread(&self, word: &str) -> usize {
         let id = self.vocabulary.get(word);
-        id.map_or(&[], |id| &self.terms[*id as usize].postings)
+        id.map_or(0, |id| self.terms[*id as usize].postings.all().len())
     }
 
     fn clue(&self, id: u32, weight: f32) -> Clue<'_> {
@@ -716,25 +761,115 @@ impl Index {
         longer.chain(shorter).chain(root).collect()
     }
 
-    fn gains(&self, ranker: &Ranker, clues: &[Clue<'_>]) -> Vec<(u32, f32)> {
-        let mut gains: Vec<(u32, f32)> = clues
-            .iter()
-            .flat_map(|clue| clue.postings.iter().map(move |p| (clue, p)))
-            .filter_map(|(clue, posting)| {
-                let entry = self.entries[posting.slot as usize].as_ref()?;
-                let parts = ranker.parts(&posting.counts, &entry.lengths);
-                Some((posting.slot, ranker.gain(clue, &parts)))
-            })
-            .filter(|(_, gain)| *gain > 0.0)
-            .collect();
-        if clues.len() > 1 {
-            gains.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(b.1.total_cmp(&a.1)));
-            gains.dedup_by_key(|(slot, _)| *slot);
+    /// What each of these tools gets for having a word, without those that get nothing.
+    fn shares<'a>(
+        &'a self,
+        ranker: &'a Ranker,
+        postings: &'a [Posting],
+    ) -> impl Iterator<Item = (u32, f32)> + 'a {
+        postings.iter().filter_map(|posting| {
+            let entry = self.entry(posting.slot)?;
+            let share = Ranker::share(&ranker.parts(&posting.counts, &entry.lengths));
+            (share > 0.0).then_some((posting.slot, share))
+        })
+    }
+
+    fn gains(&self, ranker: &Ranker, clues: &[Clue<'_>]) -> Gains<'_> {
+        if let [clue] = clues {
+            let postings = clue.postings.all();
+            let shares = match clue.mark {
+                Mark::Word(id) => {
+                    let term = &self.terms[id as usize];
+                    let make = || self.shares(ranker, postings).collect();
+                    Cow::Borrowed(self.shared.get(id, &term.shares, make))
+                }
+                Mark::Pair(..) => Cow::Owned(self.shares(ranker, postings).collect()),
+            };
+            let factor = ranker.factor(clue);
+            return Gains { shares, factor };
         }
-        gains
+        let mut gains = Vec::new();
+        for clue in clues {
+            let factor = ranker.factor(clue);
+            let shares = self.shares(ranker, clue.postings.all());
+            gains.extend(shares.map(|(slot, share)| (slot, factor * share)));
+        }
+        gains.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(b.1.total_cmp(&a.1)));
+        gains.dedup_by_key(|(slot, _)| *slot);
+        Gains::of(gains)
+    }
+
+    fn entry(&self, slot: u32) -> Option<&Entry> {
+        self.entries[slot as usize].as_ref()
+    }
+
+    fn best_first(&self, a: &Candidate, b: &Candidate) -> Ordering {
+        let name = |c: &Candidate| self.entry(c.slot).map(|e| (&e.tool.name, &e.tool.server));
+        b.exact
+            .cmp(&a.exact)
+            .then(b.score.total_cmp(&a.score))
+            .then_with(|| name(a).cmp(&name(b)))
+    }
+
+    /// Picks one tool after the other, and counts less what earlier ones already cover.
+    fn cover(&self, found: &[Candidate], gains: &[Gains<'_>], limit: usize) -> Vec<Candidate> {
+        let mut places = vec![u32::MAX; self.entries.len()];
+        for (place, candidate) in (0..).zip(found) {
+            places[candidate.slot as usize] = place;
+        }
+        let words = gains.len();
+        let mut parts = vec![0.0_f32; found.len() * words];
+        for (word, gains) in gains.iter().enumerate() {
+            gains.each(|slot, gain| {
+                if places[slot] != u32::MAX {
+                    parts[places[slot] as usize * words + word] = gain;
+                }
+            });
+        }
+        let of = |place: usize| &parts[place * words..(place + 1) * words];
+
+        let mut covered = vec![0.0_f32; words];
+        // The score of a tool only falls while others are picked, so its last one says whether it
+        // can still be the best.
+        let mut left: Vec<(usize, f32)> = found.iter().map(|c| c.score).enumerate().collect();
+        let mut chosen = Vec::with_capacity(limit.min(found.len()));
+        let pick = |place: usize, score: f32| Candidate {
+            score,
+            ..found[place]
+        };
+        while chosen.len() < limit.min(COVERED_RESULTS) && !left.is_empty() {
+            let first = left[0].0;
+            let mut best = (0, fresh(of(first), &covered));
+            if !found[first].exact {
+                for (at, (place, most)) in left.iter_mut().enumerate().skip(1) {
+                    if *most > best.1 {
+                        *most = fresh(of(*place), &covered);
+                        if *most > best.1 {
+                            best = (at, *most);
+                        }
+                    }
+                }
+            }
+            let (place, _) = left.remove(best.0);
+            for (done, part) in covered.iter_mut().zip(of(place)) {
+                *done = done.max(*part);
+            }
+            chosen.push(pick(place, best.1));
+        }
+        if chosen.len() < limit {
+            let rest = left.into_iter();
+            let mut rest: Vec<Candidate> = rest
+                .map(|(place, _)| pick(place, fresh(of(place), &covered)))
+                .collect();
+            rest.sort_unstable_by(|a, b| self.best_first(a, b));
+            rest.truncate(limit - chosen.len());
+            chosen.extend(rest);
+        }
+        chosen
     }
 
     fn named_in(&self, request: &str) -> Vec<u32> {
+        let mut words = Words::default();
         let mut found = Vec::new();
         let mut look = |text: &str| {
             let key = text::compact(text);
@@ -748,8 +883,12 @@ impl Index {
         };
         look(request);
         request
-            .split(|c: char| c.is_whitespace() || ",;\"'`()[]{}<>?!".contains(c))
-            .filter(|token| text::split(token).len() > 1)
+            .split(|c: char| {
+                let ends = matches!(c, ',' | ';' | '"' | '\'' | '`' | '<' | '>' | '?' | '!')
+                    || matches!(c, '(' | ')' | '[' | ']' | '{' | '}');
+                ends || c.is_whitespace()
+            })
+            .filter(|token| words.read(token).has_several())
             .for_each(&mut look);
         found.sort_unstable();
         found.dedup();
@@ -757,52 +896,59 @@ impl Index {
     }
 }
 
-fn best_first(a: &Hit<'_>, b: &Hit<'_>) -> Ordering {
-    b.exact
-        .cmp(&a.exact)
-        .then_with(|| b.score.total_cmp(&a.score))
-        .then_with(|| a.name.cmp(b.name))
-        .then_with(|| a.server.cmp(b.server))
+/// A tool that may be among the results.
+#[derive(Clone, Copy)]
+struct Candidate {
+    slot: u32,
+    score: f32,
+    exact: bool,
 }
 
-fn cover<'a>(hits: Vec<(u32, Hit<'a>)>, gains: &[Vec<(u32, f32)>], limit: usize) -> Vec<Hit<'a>> {
-    let places: HashMap<u32, usize> = hits.iter().enumerate().map(|(i, h)| (h.0, i)).collect();
-    let mut parts = vec![vec![0.0_f32; gains.len()]; hits.len()];
-    for (g, list) in gains.iter().enumerate() {
-        for (slot, gain) in list {
-            if let Some(&i) = places.get(slot) {
-                parts[i][g] = *gain;
-            }
+/// The best candidates of a search, at most `most` of them.
+struct Best<'a> {
+    index: &'a Index,
+    most: usize,
+    found: Vec<Candidate>,
+    /// With a lower score than this, a tool is none of the best, unless it is exact.
+    least: f32,
+}
+
+impl<'a> Best<'a> {
+    fn new(index: &'a Index, most: usize) -> Self {
+        Best {
+            index,
+            most,
+            found: Vec::new(),
+            least: 0.0,
         }
     }
-    let mut covered = vec![0.0_f32; gains.len()];
-    let mut left: Vec<usize> = (0..hits.len()).collect();
-    let mut chosen = Vec::with_capacity(limit.min(hits.len()));
-    let pick = |i: usize, score: f32| Hit { score, ..hits[i].1 };
-    while chosen.len() < limit.min(COVERED_RESULTS) && !left.is_empty() {
-        let mut best = (0, fresh(&parts[left[0]], &covered));
-        if !hits[left[0]].1.exact {
-            for (at, &i) in left.iter().enumerate().skip(1) {
-                let score = fresh(&parts[i], &covered);
-                if score > best.1 {
-                    best = (at, score);
-                }
-            }
+
+    fn add(&mut self, new: Candidate) {
+        self.found.push(new);
+        if self.found.len() >= self.most.saturating_mul(2) {
+            self.cut();
         }
-        let i = left.remove(best.0);
-        for (done, part) in covered.iter_mut().zip(&parts[i]) {
-            *done = done.max(*part);
-        }
-        chosen.push(pick(i, best.1));
     }
-    let mut rest: Vec<Hit<'a>> = left
-        .into_iter()
-        .map(|i| pick(i, fresh(&parts[i], &covered)))
-        .collect();
-    rest.sort_unstable_by(best_first);
-    rest.truncate(limit - chosen.len());
-    chosen.extend(rest);
-    chosen
+
+    fn cut(&mut self) {
+        if self.found.len() > self.most {
+            let by_rank = |a: &Candidate, b: &Candidate| self.index.best_first(a, b);
+            let (_, last, _) = self.found.select_nth_unstable_by(self.most - 1, by_rank);
+            self.least = if last.exact {
+                f32::INFINITY
+            } else {
+                last.score
+            };
+            self.found.truncate(self.most);
+        }
+    }
+
+    fn sorted(mut self) -> Vec<Candidate> {
+        self.cut();
+        self.found
+            .sort_unstable_by(|a, b| self.index.best_first(a, b));
+        self.found
+    }
 }
 
 fn fresh(parts: &[f32], covered: &[f32]) -> f32 {
@@ -813,49 +959,98 @@ fn fresh(parts: &[f32], covered: &[f32]) -> f32 {
         .sum()
 }
 
-#[derive(Default)]
-struct Reader {
-    terms: BTreeMap<u32, Counts>,
-    pairs: BTreeMap<(u32, u32), Counts>,
-    lengths: [u32; FIELDS],
+/// What is written down while a tool is read. The next one uses the same memory again.
+#[derive(Clone, Default)]
+struct Notes {
+    terms: Vec<u32>,
+    pairs: Vec<(u32, u32)>,
+    words: Words,
 }
 
-impl Reader {
-    fn name(&mut self, index: &mut Index, field: Field, text: &str) {
-        self.words(index, field, text::split(text));
-    }
+struct Reader<'a> {
+    index: &'a mut Index,
+    slot: u32,
+    lengths: [u32; FIELDS],
+    notes: Notes,
+}
 
-    fn prose(&mut self, index: &mut Index, field: Field, text: &str) {
-        let mut words = text::split(text);
-        words.retain(|w| !w.compound && !text::is_stop_word(&w.text));
-        self.words(index, field, words);
-    }
-
-    fn words(&mut self, index: &mut Index, field: Field, words: Vec<text::Word>) {
-        let at = field as usize;
-        let mut previous = None;
-        for word in words {
-            if word.compound {
-                let term = index.term(&word.text);
-                bump(self.terms.entry(term).or_default(), at);
-                continue;
-            }
-            let stem = text::stem(&word.text);
-            if let Some(root) = text::root(&stem) {
-                bump(self.terms.entry(index.term(&root)).or_default(), at);
-            }
-            let term = index.term(&stem);
-            bump(self.terms.entry(term).or_default(), at);
-            self.lengths[at] += 1;
-            if let Some(last) = previous.replace(term) {
-                bump(self.pairs.entry((last, term)).or_default(), at);
+impl Reader<'_> {
+    fn read(&mut self, tool: &Tool) {
+        self.notes.terms.clear();
+        self.notes.pairs.clear();
+        self.name(Field::Name, &tool.name);
+        self.prose(Field::Name, &tool.title);
+        self.name(Field::Server, &tool.server);
+        self.prose(Field::Description, &tool.description);
+        for param in &tool.params {
+            self.name(Field::ParamName, &param.name);
+            self.prose(Field::ParamDescription, &param.description);
+            for value in &param.values {
+                self.prose(Field::ParamValue, value);
             }
         }
     }
-}
 
-fn bump(counts: &mut Counts, at: usize) {
-    counts[at] = counts[at].saturating_add(1);
+    fn name(&mut self, field: Field, text: &str) {
+        self.text(field, text, |_| true);
+    }
+
+    fn prose(&mut self, field: Field, text: &str) {
+        self.text(field, text, |w| !w.compound && !text::is_stop_word(w.text));
+    }
+
+    fn text(&mut self, field: Field, text: &str, counts: impl Fn(&text::Word<'_>) -> bool) {
+        let at = field as usize;
+        let mut words = std::mem::take(&mut self.notes.words);
+        let mut previous = None;
+        for word in words.read(text).iter().filter(counts) {
+            if word.compound {
+                self.count(word.text, at);
+                continue;
+            }
+            let stem = text::stem(word.text);
+            if let Some(root) = text::root(&stem) {
+                self.count(&root, at);
+            }
+            let term = self.count(&stem, at);
+            self.lengths[at] += 1;
+            if let Some(last) = previous.replace(term) {
+                self.count_pair((last, term), at);
+            }
+        }
+        self.notes.words = words;
+    }
+
+    fn count(&mut self, word: &str, field: usize) -> u32 {
+        let known = self.index.vocabulary.get(word).copied();
+        let (id, new) = match known {
+            Some(id) => {
+                let postings = &mut self.index.terms[id as usize].postings;
+                (id, postings.count(self.slot, field))
+            }
+            None => {
+                let postings = Postings::new(self.slot, field);
+                (self.index.name_term(word, postings), true)
+            }
+        };
+        if new {
+            self.notes.terms.push(id);
+        }
+        id
+    }
+
+    fn count_pair(&mut self, pair: (u32, u32), field: usize) {
+        let new = match self.index.pairs.entry(pair) {
+            Place::Occupied(mut postings) => postings.get_mut().count(self.slot, field),
+            Place::Vacant(place) => {
+                place.insert(Postings::new(self.slot, field));
+                true
+            }
+        };
+        if new {
+            self.notes.pairs.push(pair);
+        }
+    }
 }
 
 impl Extend<Tool> for Index {

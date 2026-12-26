@@ -58,3 +58,24 @@ pub fn report(set: &Dataset) {
         }
     }
 }
+
+/// How long an agent that has just started waits for its first result, and for each other one.
+/// `speed.mjs` and `speed.py` measure the same.
+pub fn first_results(sets: &[Dataset], written: &Dataset) {
+    let texts = written.requests.iter().flat_map(|r| r.text.lines());
+    let lines: Vec<&str> = texts.filter(|l| !l.is_empty()).take(100).collect();
+    println!("\n### Speed, milliseconds\n");
+    println!("| Method | Tools | First search | Each other |");
+    println!("|---|---:|---:|---:|");
+    for (name, build) in methods::all() {
+        for (set, size) in sets.iter().zip([1_000, 10_000]) {
+            let tools = &set.tools[..size];
+            let first = median(5, || drop(black_box(build(tools)(lines[0])))) / 1e3;
+            let search = build(tools);
+            let all = || lines.iter().for_each(|line| drop(black_box(search(line))));
+            all();
+            let each = median(5, all) / 1e3 / lines.len() as f64;
+            println!("| {name} | {size} | {first:.1} | {each:.3} |");
+        }
+    }
+}

@@ -4,6 +4,7 @@ Tool search for AI agents. Give it hundreds of tools and a short request, and it
 
 | You use | Install |
 |---|---|
+| [An MCP client](#mcp-gateway), such as Cursor, VS Code or LM Studio | nothing, `uvx` starts it |
 | [Strands Agents](#strands-agents) | `pip install "toolcue[strands]"` |
 | [OpenAI Agents SDK](#openai-agents-sdk) | `pip install "toolcue[openai-agents]"` |
 | [Google ADK](#google-adk) | `pip install "toolcue[google-adk]"` |
@@ -12,6 +13,26 @@ Tool search for AI agents. Give it hundreds of tools and a short request, and it
 | [FastMCP](#fastmcp) | `pip install "toolcue[fastmcp]"` |
 | [LiveKit Agents](#livekit-agents) | `pip install "toolcue[livekit]"` |
 | [The Claude API](#claude-api) or [none of them](#on-its-own) | `pip install toolcue` |
+
+## MCP gateway
+
+One MCP server in front of all your others. The model gets two tools, `search_tools` and `call_tool`, instead of hundreds:
+
+```json
+{
+  "mcpServers": {
+    "tools": { "command": "uvx", "args": ["toolcue[mcp]", "/home/me/servers.json", "/home/me/lessons.jsonl"] }
+  }
+}
+```
+
+`servers.json` holds your other servers, in the same format. The gateway connects to local and remote ones, and learns from the calls. `lessons.jsonl` keeps what it learned for the next start. To see in a terminal what a search finds:
+
+```sh
+uvx "toolcue[mcp]" /home/me/servers.json --search "read a file"
+```
+
+[What it does, and what to know before](https://github.com/AbderrhmanAbdellatif/toolcue#mcp-gateway). It needs Python 3.11.
 
 ## Strands Agents
 
@@ -333,7 +354,15 @@ for request, name in lessons(messages, search="search_tools"):
 
 It knows the messages of the Anthropic, OpenAI, Gemini and Bedrock Converse APIs, of LangChain and of Pydantic AI, and the events of Google ADK, as dictionaries or objects. Without `search`, it pairs the messages of the user with the tools that were called next. When a chat goes on, give it only the new messages, because what it reads again counts again.
 
-On nine datasets, learning from one half of the requests raises those of the other half that get every needed tool from 48% to 64%, or to 53% when it hears only of the tools that it found itself ([where it helps and where not](https://github.com/AbderrhmanAbdellatif/toolcue#it-learns-from-use)). What an index learned lives in memory: save the pairs to keep it. Everyone who searches the index gets the results, so use one for each user, or for a team that trusts each other.
+On nine datasets, learning from one half of the requests raises those of the other half that get every needed tool from 48% to 64%, or to 53% when it hears only of the tools that it found itself ([where it helps and where not](https://github.com/AbderrhmanAbdellatif/toolcue#it-learns-from-use)). Everyone who searches the index gets the results, so use one for each user, or for a team that trusts each other.
+
+What an index learned lives in memory. The searches of the frameworks can keep it in a file:
+
+```python
+search.keep("lessons.jsonl")  # learns what the file holds, and adds what it learns from now on
+```
+
+The file has a line of JSON for each lesson, with the request and the name of the tool, so people can read it, correct it and share it. With an `Index` of your own, save the pairs and learn them again.
 
 ### Tools that other tools need
 

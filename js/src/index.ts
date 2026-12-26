@@ -1,7 +1,9 @@
 import { content, Lessons, onTop } from "./lessons.js";
+import { Pairs } from "./pairs.js";
+import { FIELDS as WIDTH, NONE, Postings } from "./postings.js";
 import { joined, linesOf, shares } from "./several.js";
 import { suppliersOf, Supply, type Supplier } from "./supply.js";
-import { compact, isStopWord, root, split, stem, type Word } from "./text.js";
+import { compact, isPlain, isStopWord, prose, root, split, stem } from "./text.js";
 import { read, type Tool } from "./tool.js";
 
 export { lessons } from "./chat.js";
@@ -78,43 +80,50 @@ const LONGEST_PREFIX = 128;
 const OVERLAP_PENALTY = f(0.3);
 const EXTRA_CANDIDATES = 40;
 const COVERED_RESULTS = 50;
-const MAX_COUNT = 65535;
+const SCORE_GROUPS = 64;
 
-/** How often a word stands in each field of a tool. */
-type Counts = number[];
-
-/** The tools that hold a word, or two neighboring words. */
-interface Postings {
-  readonly key: string;
+/** A word of the index, in the form used for matching. */
+interface Term {
+  readonly id: number;
   readonly text: string;
-  slots: number[];
-  counts: Counts[];
-  shares: Float32Array;
-  version: number;
+  /** What `root` gives for it. */
+  readonly letters: string | undefined;
+  /** The tools that have it, see `Postings`. */
+  list: number;
 }
 
 interface Entry {
   readonly tool: Tool;
   readonly lengths: number[];
-  readonly terms: Map<Postings, Counts>;
-  readonly pairs: Map<Postings, Counts>;
+  readonly terms: Term[];
+  /** The numbers of two words for each pair. */
+  readonly pairs: number[];
 }
 
-/** One word of a request, as an indexed word that can stand for it. */
+/** One word of a request, as an indexed word or pair of words that can stand for it. */
 interface Clue {
-  readonly postings: Postings;
+  readonly words: readonly Term[];
+  readonly list: number;
   readonly weight: number;
 }
 
-/** What each tool gains from one word of a request. */
+/** What each tool gains from one word of a request: its share of the word, times a factor. */
 interface Gains {
-  readonly slots: readonly number[];
-  readonly values: Float32Array;
+  readonly slots: Int32Array;
+  readonly shares: Float32Array;
+  readonly factor: number;
 }
 
 /** What each tool gains because earlier requests had this word too. */
 interface Learned extends Gains {
   readonly word: string;
+}
+
+/** A tool that may be among the results. */
+export interface Candidate {
+  readonly slot: number;
+  readonly score: number;
+  readonly exact: boolean;
 }
 
 /**
@@ -129,8 +138,13 @@ export class Index {
   #freeSlots: number[] = [];
   #servers = new Map<string, Map<string, number>>();
   #names = new Map<string, number[]>();
-  #terms = new Map<string, Postings>();
-  #pairs = new Map<string, Postings>();
+  #postings = new Postings();
+  #terms = new Map<string, Term>();
+  /** The words of texts as they stand, each with the one that it is indexed as. */
+  #forms = new Map<string, Term>();
+  #pairs = new Pairs();
+  /** What the tools get for a word, by its list. Kept until the tools change. */
+  #shares = new Map<number, Omit<Gains, "factor">>();
   #sorted: string[] | undefined;
   #totals = FIELDS.map(() => 0);
   #averages = FIELDS.map(() => 1);
@@ -139,7 +153,6 @@ export class Index {
   #lessons = new Lessons();
   #size = 0;
   #made = 0;
-  #version = 0;
 
   /** The number of tools. */
   get size(): number {
@@ -188,36 +201,7 @@ export class Index {
    * before the list is cut to `limit`.
    */
   search(request: string, limit = 5, allowed?: (hit: Hit) => boolean): Hit[] {
-    if (!(limit > 0) || this.#size === 0) return [];
-    const gains = this.#clues(request).map((clues) => this.#gains(clues));
-    const scores = new Float32Array(this.#entries.length);
-    const found: number[] = [];
-    const count = (gains: readonly Gains[]) => {
-      for (const { slots, values } of gains) {
-        for (let at = 0; at < slots.length; at++) {
-          const slot = slots[at]!;
-          if (scores[slot] === 0) found.push(slot);
-          scores[slot]! += values[at]!;
-        }
-      }
-    };
-    count(gains);
-    const learned = this.#learned(request, scores);
-    count(learned);
-    gains.push(...learned);
-    const exact = this.#namedIn(request);
-    for (const slot of exact) if (scores[slot] === 0) found.push(slot);
-
-    const best = new Best(limit + EXTRA_CANDIDATES);
-    for (const slot of found) {
-      const score = scores[slot]!;
-      const named = exact.has(slot);
-      if (!named && !best.takes(score)) continue;
-      const { name, server } = this.#entries[slot]!.tool;
-      const hit = { name, server, score, exact: named };
-      if (!allowed || allowed(hit)) best.add(slot, hit);
-    }
-    return this.#cover(best, gains, limit);
+    return this.#hits(this.#find(request, limit, allowed));
   }
 
   /**
@@ -240,10 +224,11 @@ export class Index {
     if (!(limit > 0)) return [];
     const lines = linesOf(searches);
     const text = lines.join("\n");
-    if (lines.length < 2) return shares(this.search(text, limit, allowed));
+    if (lines.length < 2) return this.#hits(shares(this.#find(text, limit, allowed)));
     const sharesOf = (search: string) =>
-      shares(this.search(search, limit + EXTRA_CANDIDATES, allowed));
-    return joined(lines.flatMap(sharesOf), sharesOf(text)).sort(bestFirst).slice(0, limit);
+      shares(this.#find(search, limit + EXTRA_CANDIDATES, allowed));
+    const found = joined(lines.flatMap(sharesOf), sharesOf(text));
+    return this.#hits(found.sort(this.#bestFirst).slice(0, limit));
   }
 
   /**
@@ -310,14 +295,17 @@ export class Index {
       let gain = 0;
       let parts: number[] = [];
       let word = "";
-      for (const { postings, weight } of clues) {
-        const at = postings.slots.indexOf(slot);
+      for (const { words, list, weight } of clues) {
+        const { slots, places } = this.#postings.read(list);
+        const at = slots.indexOf(slot);
         if (at < 0) continue;
-        const own = f(f(weight * this.#rarity(postings)) * this.#shares(postings)[at]!);
-        if (own < gain) continue;
-        gain = own;
-        parts = this.#parts(slot, postings.counts[at]!);
-        word = postings.text;
+        const own = this.#parts(slot, places[at]!);
+        const factor = f(weight * this.#rarity(slots.length));
+        const other = f(factor * share(own.reduce((a, b) => f(a + b), 0)));
+        if (other < gain) continue;
+        gain = other;
+        parts = own;
+        word = words.map(({ text }) => text).join(" ");
       }
       scores[slot]! += gain;
       const sum = parts.reduce((a, b) => f(a + b), 0);
@@ -325,35 +313,78 @@ export class Index {
         if (part > 0) reasons.push({ word, field: FIELDS[at]!, score: f(f(gain * part) / sum) });
       });
     }
-    for (const { word, slots, values } of this.#learned(request, scores)) {
+    for (const { word, slots, shares } of this.#learned(request, scores)) {
       const at = slots.indexOf(slot);
-      if (at >= 0) reasons.push({ word, field: "request", score: values[at]! });
+      if (at >= 0) reasons.push({ word, field: "request", score: shares[at]! });
     }
     return reasons.sort((a, b) => b.score - a.score || compare(a.word, b.word));
   }
 
+  /** Does the work of `search`. */
+  #find(request: string, limit: number, allowed?: (hit: Hit) => boolean): Candidate[] {
+    if (!(limit > 0) || this.#size === 0) return [];
+    const gains = this.#clues(request).map((clues) => this.#gains(clues));
+    const scores = new Float32Array(this.#entries.length);
+    const found: number[] = [];
+    const count = (gains: readonly Gains[]) => {
+      for (const { slots, shares, factor } of gains) {
+        for (let at = 0; at < slots.length; at++) {
+          const slot = slots[at]!;
+          if (scores[slot] === 0) found.push(slot);
+          scores[slot]! += f(factor * shares[at]!);
+        }
+      }
+    };
+    count(gains);
+    const learned = this.#learned(request, scores);
+    count(learned);
+    gains.push(...learned);
+    const named = this.#namedIn(request);
+    const best: Candidate[] = [];
+    const take = (slot: number, exact: boolean) => {
+      const tool = { slot, score: scores[slot]!, exact };
+      if (!allowed || allowed(this.#hit(tool))) best.push(tool);
+    };
+    for (const slot of named) take(slot, true);
+    const others = named.size > 0 ? found.filter((slot) => !named.has(slot)) : found;
+    const most = limit + EXTRA_CANDIDATES;
+    for (const group of byScore(others, scores)) {
+      if (best.length >= most) break;
+      for (const slot of group ?? []) take(slot, false);
+    }
+    return this.#cover(best.sort(this.#bestFirst).slice(0, most), gains, limit);
+  }
+
+  #hit({ slot, score, exact }: Candidate): Hit {
+    const { name, server } = this.#entries[slot]!.tool;
+    return { name, server, score, exact };
+  }
+
+  #hits(found: readonly Candidate[]): Hit[] {
+    return found.map((tool) => this.#hit(tool));
+  }
+
+  #bestFirst = (a: Candidate, b: Candidate): number => {
+    const order = Number(b.exact) - Number(a.exact) || b.score - a.score;
+    if (order !== 0) return order;
+    const [one, other] = [this.#entries[a.slot]!.tool, this.#entries[b.slot]!.tool];
+    return compare(one.name, other.name) || compare(one.server, other.server);
+  };
+
   #insert(tool: Tool): void {
     this.remove(tool.name, tool.server);
     const { name, server } = tool;
-    const lengths = FIELDS.map(() => 0);
-    const entry: Entry = { tool, lengths, terms: new Map(), pairs: new Map() };
-    this.#read(entry, NAME, split(name));
-    this.#read(entry, NAME, prose(tool.title));
-    this.#read(entry, SERVER, split(server));
-    this.#read(entry, DESCRIPTION, prose(tool.description));
-    for (const param of tool.params) {
-      this.#read(entry, PARAM_NAME, split(param.name));
-      this.#read(entry, PARAM_DESCRIPTION, prose(param.description));
-      for (const value of param.values) this.#read(entry, PARAM_VALUE, prose(value));
-    }
-
     const slot = this.#freeSlots.pop() ?? this.#entries.length;
+    const entry: Entry = { tool, lengths: FIELDS.map(() => 0), terms: [], pairs: [] };
     this.#entries[slot] = entry;
-    for (const found of [entry.terms, entry.pairs]) {
-      for (const [postings, counts] of found) {
-        postings.slots.push(slot);
-        postings.counts.push(counts);
-      }
+    this.#readName(slot, NAME, name);
+    this.#read(slot, NAME, prose(tool.title));
+    this.#readName(slot, SERVER, server);
+    this.#read(slot, DESCRIPTION, prose(tool.description));
+    for (const param of tool.params) {
+      this.#readName(slot, PARAM_NAME, param.name);
+      this.#read(slot, PARAM_DESCRIPTION, prose(param.description));
+      for (const value of param.values) this.#read(slot, PARAM_VALUE, prose(value));
     }
     for (const key of keysOf(entry)) {
       const slots = this.#names.get(key);
@@ -367,39 +398,51 @@ export class Index {
     this.#count(entry, 1);
   }
 
-  #read(entry: Entry, field: number, words: readonly Word[]): void {
-    let previous: Postings | undefined;
-    for (const { text, compound } of words) {
-      if (compound) {
-        bump(entry.terms, this.#term(text), field);
-        continue;
+  #readName(slot: number, field: number, name: string): void {
+    const single: string[] = [];
+    for (const { text, compound } of split(name)) {
+      if (compound) this.#countTerm(slot, field, this.#term(text));
+      else single.push(text);
+    }
+    this.#read(slot, field, single);
+  }
+
+  #read(slot: number, field: number, words: readonly string[]): void {
+    const { lengths, pairs } = this.#entries[slot]!;
+    let previous: Term | undefined;
+    for (const word of words) {
+      let term = this.#forms.get(word);
+      if (!term) this.#forms.set(word, (term = this.#term(stem(word))));
+      if (term.letters) this.#countTerm(slot, field, this.#term(term.letters));
+      this.#countTerm(slot, field, term);
+      lengths[field]! += 1;
+      if (previous) {
+        const known = this.#pairs.get(previous.id, term.id);
+        const list = this.#postings.count(known, slot, field);
+        if (list !== known) {
+          this.#pairs.set(previous.id, term.id, list);
+          pairs.push(previous.id, term.id);
+        }
       }
-      const short = stem(text);
-      const letters = root(short);
-      if (letters) bump(entry.terms, this.#term(letters), field);
-      const term = this.#term(short);
-      bump(entry.terms, term, field);
-      entry.lengths[field]! += 1;
-      if (previous) bump(entry.pairs, this.#pair(previous, term), field);
       previous = term;
     }
   }
 
-  #term(text: string): Postings {
+  #countTerm(slot: number, field: number, term: Term): void {
+    const list = this.#postings.count(term.list, slot, field);
+    if (list === term.list) return;
+    term.list = list;
+    this.#entries[slot]!.terms.push(term);
+  }
+
+  #term(text: string): Term {
     let term = this.#terms.get(text);
     if (!term) {
-      term = noPostings(String(this.#made++), text);
+      term = { id: this.#made++, text, letters: root(text), list: NONE };
       this.#terms.set(text, term);
       this.#sorted = undefined;
     }
     return term;
-  }
-
-  #pair(a: Postings, b: Postings): Postings {
-    const key = `${a.key} ${b.key}`;
-    let pair = this.#pairs.get(key);
-    if (!pair) this.#pairs.set(key, (pair = noPostings(key, `${a.text} ${b.text}`)));
-    return pair;
   }
 
   #forget(slot: number, entry: Entry): void {
@@ -410,12 +453,18 @@ export class Index {
       if (slots.length > 0) this.#names.set(key, slots);
       else this.#names.delete(key);
     }
-    for (const pair of entry.pairs.keys()) {
-      if (isEmptyWithout(pair, slot)) this.#pairs.delete(pair.key);
+    for (let at = 0; at < entry.pairs.length; at += 2) {
+      const [first, second] = [entry.pairs[at]!, entry.pairs[at + 1]!];
+      const list = this.#postings.without(this.#pairs.get(first, second), slot);
+      this.#pairs.set(first, second, list);
     }
-    for (const term of entry.terms.keys()) {
-      if (!isEmptyWithout(term, slot)) continue;
-      this.#terms.delete(term.text);
+    const words = this.#terms.size;
+    for (const term of entry.terms) {
+      term.list = this.#postings.without(term.list, slot);
+      if (term.list === NONE) this.#terms.delete(term.text);
+    }
+    if (this.#terms.size < words) {
+      this.#forms.clear();
       this.#sorted = undefined;
     }
     this.#count(entry, -1);
@@ -433,55 +482,62 @@ export class Index {
 
   #count(entry: Entry, change: 1 | -1): void {
     this.#supplies.delete(entry.tool.server);
+    if (this.#shares.size > 0) this.#shares.clear();
     this.#size += change;
-    this.#version += 1;
     entry.lengths.forEach((length, at) => {
       this.#totals[at]! += change * length;
       this.#averages[at] = Math.max(f(f(this.#totals[at]!) / this.#size), 1);
     });
   }
 
-  #part(slot: number, counts: Counts, at: number): number {
-    if (counts[at] === 0) return 0;
-    const effect = LENGTH_EFFECTS[at]!;
-    const length = f(this.#entries[slot]!.lengths[at]! / this.#averages[at]!);
-    return f((WEIGHTS[at]! * counts[at]!) / f(1 - effect + f(effect * length)));
-  }
-
-  #parts(slot: number, counts: Counts): number[] {
-    return FIELDS.map((_, at) => this.#part(slot, counts, at));
-  }
-
-  /** How strongly each tool holds the word. Kept until the tools change. */
-  #shares(postings: Postings): Float32Array {
-    if (postings.version !== this.#version) {
-      postings.version = this.#version;
-      postings.shares = Float32Array.from(postings.slots, (slot, place) => {
-        const counts = postings.counts[place]!;
-        let sum = 0;
-        for (let at = 0; at < FIELDS.length; at++) sum = f(sum + this.#part(slot, counts, at));
-        return f(sum * f(SATURATION + 1)) / f(SATURATION + sum);
-      });
+  /** What a tool gets for a word in each field. */
+  #parts(slot: number, place: number): number[] {
+    const { lengths } = this.#entries[slot]!;
+    const parts = [0, 0, 0, 0, 0, 0];
+    for (let at = 0; at < WIDTH; at++) {
+      const count = this.#postings.counted(place, at);
+      if (count === 0) continue;
+      const effect = LENGTH_EFFECTS[at]!;
+      const length = f(lengths[at]! / this.#averages[at]!);
+      parts[at] = f((WEIGHTS[at]! * count) / f(1 - effect + f(effect * length)));
     }
-    return postings.shares;
+    return parts;
   }
 
-  #rarity({ slots }: { readonly slots: readonly number[] }): number {
-    const found = slots.length;
+  #sharesOf(list: number): Omit<Gains, "factor"> {
+    let known = this.#shares.get(list);
+    if (!known) {
+      const { slots, places } = this.#postings.read(list);
+      const shares = new Float32Array(slots.length);
+      for (let at = 0; at < slots.length; at++) {
+        const parts = this.#parts(slots[at]!, places[at]!);
+        shares[at] = share(parts.reduce((a, b) => f(a + b), 0));
+      }
+      this.#shares.set(list, (known = { slots, shares }));
+    }
+    return known;
+  }
+
+  /** How much a word counts that so many tools have. */
+  #rarity(found: number): number {
     return f(Math.log(f(1 + f(f(this.#size - found + 0.5) / f(found + 0.5)))));
   }
 
   #gains(clues: readonly Clue[]): Gains {
-    const all = clues.map(({ postings, weight }) => {
-      const factor = f(weight * this.#rarity(postings));
-      return { slots: postings.slots, values: this.#shares(postings).map((s) => factor * s) };
+    const all = clues.map(({ list, weight }) => {
+      const { slots, shares } = this.#sharesOf(list);
+      return { slots, shares, factor: f(weight * this.#rarity(slots.length)) };
     });
     if (all.length === 1) return all[0]!;
     const best = new Map<number, number>();
-    for (const { slots, values } of all) {
-      slots.forEach((slot, at) => best.set(slot, Math.max(best.get(slot) ?? 0, values[at]!)));
+    for (const { slots, shares, factor } of all) {
+      for (let at = 0; at < slots.length; at++) {
+        const gain = f(factor * shares[at]!);
+        if (gain > (best.get(slots[at]!) ?? 0)) best.set(slots[at]!, gain);
+      }
     }
-    return { slots: [...best.keys()], values: Float32Array.from(best.values()) };
+    const slots = Int32Array.from(best.keys());
+    return { slots, shares: Float32Array.from(best.values()), factor: 1 };
   }
 
   /** What earlier requests add to these scores. */
@@ -489,8 +545,10 @@ export class Index {
     if (this.#lessons.size === 0) return [];
     const texts = content(request);
     const { strengths, words } = this.#lessons.recall(texts, this.#size);
-    const none = { slots: [] };
-    const rarity = (text: string) => this.#rarity(this.#terms.get(text) ?? none);
+    const rarity = (text: string) => {
+      const term = this.#terms.get(text);
+      return this.#rarity(term ? this.#sharesOf(term.list).slots.length : 0);
+    };
     const most = f(f(SATURATION + 1) * texts.reduce((sum, text) => f(sum + rarity(text)), 0));
 
     const wholes = new Map<object, number>();
@@ -500,40 +558,46 @@ export class Index {
     // Each word gets its part, so that a word which better tools cover counts less.
     return words.flatMap(({ weight, tools }, at) => {
       const slots: number[] = [];
-      const values: number[] = [];
+      const shares: number[] = [];
       for (const tool of tools) {
         const slot = this.#servers.get(tool.server)?.get(tool.name);
         if (slot === undefined) continue;
         const more = onTop(f(most * strengths.get(tool)!), scores[slot]!);
         if (!(more > 0)) continue;
         slots.push(slot);
-        values.push(f(more * f(weight)) / f(wholes.get(tool)!));
+        shares.push(f(more * f(weight)) / f(wholes.get(tool)!));
       }
-      return slots.length ? [{ word: texts[at]!, slots, values: Float32Array.from(values) }] : [];
+      if (slots.length === 0) return [];
+      const own = { slots: Int32Array.from(slots), shares: Float32Array.from(shares) };
+      return [{ word: texts[at]!, ...own, factor: 1 }];
     });
   }
 
   #clues(request: string): Clue[][] {
     const words = split(request);
     const onlyStopWords = words.every((w) => w.compound || isStopWord(w.text));
-    const seen = new Set<Postings | string>();
-    const isNew = (item: Postings | string) => !seen.has(item) && !!seen.add(item);
+    const seen = new Set<Term | number | string>();
+    const isNew = (item: Term | number | string) => !seen.has(item) && !!seen.add(item);
     const clues: Clue[][] = [];
-    let previous: Postings | undefined;
+    let previous: Term | undefined;
     for (const { text, compound } of words) {
       if (compound) {
-        const postings = this.#terms.get(text);
-        if (postings && isNew(postings)) clues.push([{ postings, weight: 1 }]);
+        const term = this.#terms.get(text);
+        if (term && isNew(term)) clues.push([clueOf(term, 1)]);
         continue;
       }
       if (!onlyStopWords && isStopWord(text)) continue;
       const short = stem(text);
       const known = this.#terms.get(short);
-      const pair = previous && known && this.#pairs.get(`${previous.key} ${known.key}`);
-      if (pair && isNew(pair)) clues.push([{ postings: pair, weight: PAIR_WEIGHT }]);
+      if (previous && known) {
+        const list = this.#pairs.get(previous.id, known.id);
+        if (list !== NONE && isNew(list)) {
+          clues.push([{ words: [previous, known], list, weight: PAIR_WEIGHT }]);
+        }
+      }
       previous = known;
       if (known) {
-        if (isNew(known)) clues.push([{ postings: known, weight: 1 }]);
+        if (isNew(known)) clues.push([clueOf(known, 1)]);
         continue;
       }
       const related = this.#related(short);
@@ -547,10 +611,10 @@ export class Index {
     const letters = [...word];
     if (letters.length < 3 || /^[0-9]/.test(word)) return [];
     const found: Clue[] = [];
-    const near = (postings: Postings) => {
-      const length = [...postings.text].length;
+    const near = (term: Term) => {
+      const length = [...term.text].length;
       const [least, most] = [Math.min(letters.length, length), Math.max(letters.length, length)];
-      found.push({ postings, weight: f(PREFIX_WEIGHT * f(least / most)) });
+      found.push(clueOf(term, f(PREFIX_WEIGHT * f(least / most))));
     };
     const sorted = (this.#sorted ??= [...this.#terms.keys()].sort());
     for (let at = firstFrom(sorted, word); sorted[at]?.startsWith(word); at++) {
@@ -561,7 +625,7 @@ export class Index {
       if (shorter) near(shorter);
     }
     const shared = this.#terms.get(root(word) ?? "");
-    if (shared) found.push({ postings: shared, weight: PREFIX_WEIGHT });
+    if (shared) found.push(clueOf(shared, PREFIX_WEIGHT));
     return found;
   }
 
@@ -576,111 +640,80 @@ export class Index {
     };
     look(request);
     for (const token of request.split(/[\p{White_Space},;"'`()[\]{}<>?!]+/u)) {
-      if (split(token).length > 1) look(token);
+      if (!isPlain(token) && split(token).length > 1) look(token);
     }
     return found;
   }
 
   /** Picks one tool after the other, and counts less what earlier ones already cover. */
-  #cover({ slots, hits }: Best, gains: readonly Gains[], limit: number): Hit[] {
-    const places = new Int32Array(this.#entries.length).fill(-1);
-    slots.forEach((slot, place) => (places[slot] = place));
-    const parts = slots.map(() => new Float32Array(gains.length));
-    gains.forEach(({ slots, values }, word) => {
+  #cover(found: readonly Candidate[], gains: readonly Gains[], limit: number): Candidate[] {
+    const width = gains.length;
+    const places = new Int32Array(this.#entries.length);
+    found.forEach(({ slot }, place) => (places[slot] = place + 1));
+    const parts = new Float32Array(found.length * width);
+    gains.forEach(({ slots, shares, factor }, word) => {
       for (let at = 0; at < slots.length; at++) {
-        const place = places[slots[at]!]!;
-        if (place >= 0) parts[place]![word] = values[at]!;
+        const place = places[slots[at]!]! - 1;
+        if (place >= 0) parts[place * width + word] = factor * shares[at]!;
       }
     });
 
-    const covered = new Float32Array(gains.length);
+    const covered = new Float32Array(width);
     const fresh = (place: number) => {
-      const own = parts[place]!;
       let sum = 0;
-      for (let at = 0; at < own.length; at++) {
-        const twice = f(OVERLAP_PENALTY * Math.min(own[at]!, covered[at]!));
-        sum = f(sum + f(own[at]! - twice));
+      for (let word = 0; word < width; word++) {
+        const part = parts[place * width + word]!;
+        sum = f(sum + f(part - f(OVERLAP_PENALTY * Math.min(part, covered[word]!))));
       }
       return sum;
     };
-    const left = slots.map((_, place) => place);
-    const chosen: Hit[] = [];
+    // The score of a tool only falls while others are picked, so its last one says whether it can
+    // still be the best.
+    const scores = found.map(({ score }) => score);
+    const left = found.map((_, place) => place);
+    const chosen: Candidate[] = [];
     while (chosen.length < Math.min(limit, COVERED_RESULTS) && left.length > 0) {
       let best = 0;
       let score = fresh(left[0]!);
-      for (let at = 1; at < left.length && !hits[left[0]!]!.exact; at++) {
-        const other = fresh(left[at]!);
+      for (let at = 1; at < left.length && !found[left[0]!]!.exact; at++) {
+        const place = left[at]!;
+        if (scores[place]! <= score) continue;
+        const other = (scores[place] = fresh(place));
         if (other > score) [best, score] = [at, other];
       }
       const place = left.splice(best, 1)[0]!;
-      parts[place]!.forEach((part, at) => (covered[at] = Math.max(covered[at]!, part)));
-      chosen.push({ ...hits[place]!, score });
+      for (let word = 0; word < width; word++) {
+        covered[word] = Math.max(covered[word]!, parts[place * width + word]!);
+      }
+      chosen.push({ ...found[place]!, score });
     }
-    const rest = left.map((place) => ({ ...hits[place]!, score: fresh(place) }));
-    return chosen.concat(rest.sort(bestFirst).slice(0, limit - chosen.length));
+    if (chosen.length === limit) return chosen;
+    const rest = left.map((place) => ({ ...found[place]!, score: fresh(place) }));
+    return chosen.concat(rest.sort(this.#bestFirst).slice(0, limit - chosen.length));
   }
 }
 
-/** The best hits so far, best first, at most `most` of them. */
-class Best {
-  readonly slots: number[] = [];
-  readonly hits: Hit[] = [];
-
-  constructor(readonly most: number) {}
-
-  takes(score: number): boolean {
-    const last = this.hits[this.most - 1];
-    return !last || (!last.exact && score >= last.score);
+/**
+ * Tools in groups, the ones with the highest scores first. A search needs only the first groups,
+ * and to sort all tools would take longer. Some groups have no tool.
+ */
+function byScore(slots: readonly number[], scores: Float32Array): (number[] | undefined)[] {
+  let best = 0;
+  for (const slot of slots) best = Math.max(best, scores[slot]!);
+  const groups: (number[] | undefined)[] = [];
+  for (const slot of slots) {
+    const below = 1 - scores[slot]! / best;
+    (groups[Math.floor(below * SCORE_GROUPS)] ??= []).push(slot);
   }
-
-  add(slot: number, hit: Hit): void {
-    let low = 0;
-    let high = this.hits.length;
-    while (low < high) {
-      const middle = (low + high) >> 1;
-      if (bestFirst(this.hits[middle]!, hit) < 0) low = middle + 1;
-      else high = middle;
-    }
-    this.slots.splice(low, 0, slot);
-    this.hits.splice(low, 0, hit);
-    if (this.hits.length > this.most) {
-      this.slots.pop();
-      this.hits.pop();
-    }
-  }
+  return groups;
 }
 
-const noPostings = (key: string, text: string): Postings => ({
-  key,
-  text,
-  slots: [],
-  counts: [],
-  shares: new Float32Array(),
-  version: -1,
-});
+const clueOf = (term: Term, weight: number): Clue => ({ words: [term], list: term.list, weight });
 
-function isEmptyWithout(postings: Postings, slot: number): boolean {
-  const at = postings.slots.indexOf(slot);
-  postings.slots = postings.slots.toSpliced(at, 1);
-  postings.counts = postings.counts.toSpliced(at, 1);
-  return postings.slots.length === 0;
-}
-
-function bump(all: Map<Postings, Counts>, key: Postings, field: number): void {
-  let counts = all.get(key);
-  if (!counts) all.set(key, (counts = [0, 0, 0, 0, 0, 0]));
-  counts[field] = Math.min(counts[field]! + 1, MAX_COUNT);
-}
-
-const prose = (text: string) => split(text).filter((w) => !w.compound && !isStopWord(w.text));
+/** The share of a word that a tool gets for what its fields add up to. */
+const share = (sum: number) => f(f(sum * f(SATURATION + 1)) / f(SATURATION + sum));
 
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-
-const bestFirst = (a: Hit, b: Hit) =>
-  Number(b.exact) - Number(a.exact) ||
-  b.score - a.score ||
-  compare(a.name, b.name) ||
-  compare(a.server, b.server);
 
 function keysOf({ tool: { name, server } }: Entry): string[] {
   const short = compact(name);

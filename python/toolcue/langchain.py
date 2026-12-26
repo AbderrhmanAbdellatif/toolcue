@@ -59,10 +59,10 @@ class ToolcueToolRetriever(Learner):
 
     def retrieve(self, query: str, tools: Sequence[BaseTool], runtime: ToolRuntime) -> list[SearchHit]:
         """The tools that fit the query, best first, and then their suppliers."""
-        definitions = [_definition(tool) for tool in tools]
-        by_name = {(found["server"], found["name"]): tool for found, tool in zip(definitions, tools)}
-        index = self._index_of(definitions)
-        hits = index.search_all(query, self.k)
-        return [SearchHit(by_name[hit.server, hit.name], hit.score) for hit in hits] + [
-            SearchHit(by_name[tool.server, tool.name]) for tool in index.suppliers(hits, self.suppliers)
+        marks = [(tool.name, tool.description, tool.args_schema, _server(tool)) for tool in tools]
+        kept = self._index_of(marks, lambda: [_definition(tool) for tool in tools])
+        found = lambda tool: tools[kept.places[tool.server, tool.name]]
+        hits = kept.index.search_all(query, self.k)
+        return [SearchHit(found(hit), hit.score) for hit in hits] + [
+            SearchHit(found(tool)) for tool in kept.index.suppliers(hits, self.suppliers)
         ]

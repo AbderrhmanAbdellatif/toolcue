@@ -1,43 +1,96 @@
+from __future__ import annotations
+
 import json
-from collections import OrderedDict, deque
-from functools import lru_cache
+from collections import deque
+from collections.abc import Callable, Iterator, Sequence
+from itertools import groupby
+from os import SEEK_END, PathLike
+from pathlib import Path
 from threading import Lock
 from typing import Any
 
 from ._toolcue import Index
 
+# How many indexes are kept.
 KEPT = 8
+# How many lessons are kept. An index keeps fewer for each tool.
+LESSONS = 10_000
+
+Definition = dict[str, Any]
 
 
-def _new(definitions: str) -> tuple[Index, list[tuple[str, str]]]:
-    """An index of these tools, and the server and name of each."""
-    index, places = Index(), []
-    for tool in json.loads(definitions, parse_constant=str):
-        places.append((tool.pop("server", ""), tool["name"]))
-        index.add(tool, server=places[-1][0])
-    return index, places
+class Kept:
+    """An index of a list of tools, and where each of them stands in the list."""
+
+    def __init__(self, marks: Sequence[Any], definitions: list[Definition]) -> None:
+        self.marks = marks
+        self.definitions = definitions
+        self.index = Index()
+        self.places = {(tool.get("server", ""), tool["name"]): at for at, tool in enumerate(definitions)}
+        for server, tools in groupby(definitions, lambda tool: tool.get("server", "")):
+            _add(self.index, [{key: tool[key] for key in tool if key != "server"} for tool in tools], server)
+
+    def learn(self, request: str, name: str) -> None:
+        for server, known in self.places:
+            if known == name:
+                self.index.learn(request, name, server)
 
 
-@lru_cache(maxsize=KEPT)
-def _build(definitions: str) -> Index:
-    return _new(definitions)[0]
+class Shelf:
+    """The indexes of the last lists of tools. Making one takes longer than hundreds of searches."""
+
+    def __init__(self) -> None:
+        self.kept: list[Kept] = []
+
+    def find(self, marks: Sequence[Any], define: Callable[[], list[Definition]]) -> tuple[Kept, bool]:
+        """The index of these tools, and whether it is new.
+
+        `marks` are what the definitions are made of. To compare them with those of the last
+        search is much faster than to read all definitions again.
+        """
+        kept = self._take(lambda kept: kept.marks == marks)
+        if kept is None:
+            # Some frameworks make new objects for every step, and the definitions are the same.
+            definitions = define()
+            kept = self._take(lambda kept: kept.definitions == definitions)
+            if kept is None:
+                kept = Kept(_copy(marks), _copy(definitions))
+                self.kept.insert(0, kept)
+                del self.kept[KEPT:]
+                return kept, True
+            kept.marks = _copy(marks)
+        return kept, False
+
+    def _take(self, fits: Callable[[Kept], bool]) -> Kept | None:
+        for at, kept in enumerate(self.kept):
+            if fits(kept):
+                self.kept.insert(0, self.kept.pop(at))
+                return kept
+        return None
 
 
-def index_of(tools: list[dict[str, Any]]) -> Index:
-    """An index of these tools, by `server` if they name one. It is kept while they stay the same.
+_shared = Shelf()
+_lock = Lock()
 
-    A value that JSON does not have, such as a date or infinity, becomes a string.
+
+def index_of(marks: Sequence[Any], define: Callable[[], list[Definition]]) -> Kept:
+    """An index of tools for every integration that has learned nothing, see `Shelf.find`.
+
+    The definitions name their `server`, if they have one. A value that JSON does not have, such
+    as a date or infinity, becomes a string.
     """
-    return _build(json.dumps(tools, default=str))
+    with _lock:
+        return _shared.find(marks, define)[0]
 
 
 class Learner:
     """What an integration learned, and indexes of its own that know it."""
 
     def __init__(self) -> None:
-        self._lessons: deque[tuple[str, str]] = deque(maxlen=10_000)
-        self._indexes: OrderedDict[str, tuple[Index, list[tuple[str, str]]]] = OrderedDict()
+        self._lessons: deque[tuple[str, str]] = deque(maxlen=LESSONS)
+        self._shelf = Shelf()
         self._lock = Lock()
+        self._file: Path | None = None
 
     def learn(self, request: str, name: str) -> None:
         """Learns that the tool of this name answered a request, for the searches to come.
@@ -45,29 +98,75 @@ class Learner:
         See `Index.learn`. `toolcue.lessons` finds the requests and names in a finished chat.
         """
         with self._lock:
-            self._lessons.append((request, name))
-            for kept in self._indexes.values():
-                _teach(kept, request, name)
+            self._learn(request, name)
+            if self._file:
+                write_lesson(self._file, request, name)
 
-    def _index_of(self, tools: list[dict[str, Any]]) -> Index:
+    def keep(self, file: str | PathLike[str]) -> None:
+        """Learns what a file holds, and adds to it what is learned from now on.
+
+        The file has a line of JSON for each lesson, with the request and the name of the tool.
+        So people can read it, correct it and share it.
+        """
+        with self._lock:
+            self._file = Path(file)
+            for request, name, _ in read_lessons(self._file):
+                self._learn(request, name)
+
+    def _learn(self, request: str, name: str) -> None:
+        self._lessons.append((request, name))
+        for kept in self._shelf.kept:
+            kept.learn(request, name)
+
+    def _index_of(self, marks: Sequence[Any], define: Callable[[], list[Definition]]) -> Kept:
         """Like `index_of`, with what was learned."""
         if not self._lessons:
-            return index_of(tools)
-        definitions = json.dumps(tools, default=str)
+            return index_of(marks, define)
         with self._lock:
-            kept = self._indexes.pop(definitions, None)
-            if kept is None:
-                kept = _new(definitions)
+            kept, is_new = self._shelf.find(marks, define)
+            if is_new:
                 for request, name in self._lessons:
-                    _teach(kept, request, name)
-            self._indexes[definitions] = kept
-            if len(self._indexes) > KEPT:
-                self._indexes.popitem(last=False)
-            return kept[0]
+                    kept.learn(request, name)
+            return kept
 
 
-def _teach(kept: tuple[Index, list[tuple[str, str]]], request: str, name: str) -> None:
-    index, places = kept
-    for server, known in places:
-        if known == name:
-            index.learn(request, name, server)
+def read_lessons(file: Path) -> Iterator[tuple[str, str, str]]:
+    """The last lessons of a file, each with its request, name and server. Leaves out what is no lesson."""
+    if not file.exists():
+        return
+    with file.open(encoding="utf-8") as lines:
+        for line in deque(lines, LESSONS):
+            try:
+                lesson = json.loads(line)
+                yield str(lesson["request"]), str(lesson["name"]), str(lesson.get("server", ""))
+            except (ValueError, TypeError, KeyError, AttributeError):  # such as a line that was cut
+                pass
+
+
+def write_lesson(file: Path, request: str, name: str, server: str = "") -> None:
+    lesson = {"request": request, **({"server": server} if server else {}), "name": name}
+    line = json.dumps(lesson, ensure_ascii=False).encode() + b"\n"
+    with file.open("ab+") as lines:
+        if end := lines.seek(0, SEEK_END):
+            lines.seek(end - 1)
+            if lines.read(1) != b"\n":  # such as after somebody has edited the file
+                line = b"\n" + line
+        lines.write(line)
+
+
+def _copy(value: Any) -> Any:
+    """A copy, so that a change inside of a schema makes a difference."""
+    if isinstance(value, dict):
+        return {key: _copy(inner) for key, inner in value.items()}
+    if isinstance(value, list):
+        return [_copy(inner) for inner in value]
+    if isinstance(value, tuple):
+        return tuple(_copy(inner) for inner in value)
+    return value
+
+
+def _add(index: Index, tools: list[Definition], server: str) -> None:
+    try:
+        index.add(tools, server)
+    except (TypeError, ValueError):
+        index.add(json.loads(json.dumps(tools, default=str), parse_constant=str), server)

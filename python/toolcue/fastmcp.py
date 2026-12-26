@@ -6,8 +6,11 @@
     mcp = FastMCP("Server", transforms=[ToolcueSearchTransform()])
 """
 
+from __future__ import annotations
+
 from collections.abc import Sequence
 from copy import deepcopy
+from os import PathLike
 from typing import Any
 
 from fastmcp.server.transforms.search import BM25SearchTransform
@@ -42,6 +45,10 @@ class ToolcueSearchTransform(BM25SearchTransform):
         """Learns that the tool of this name answered a request, for the searches of all clients."""
         self._learner.learn(request, name)
 
+    def keep(self, file: str | PathLike[str]) -> None:
+        """Learns what a file holds, and adds to it what is learned from now on. See `Learner.keep`."""
+        self._learner.keep(file)
+
     def _make_search_tool(self) -> Tool:
         tool = super()._make_search_tool()
         parameters = deepcopy(tool.parameters)
@@ -50,19 +57,9 @@ class ToolcueSearchTransform(BM25SearchTransform):
         return tool.model_copy(update={"description": about, "parameters": parameters})
 
     async def _search(self, tools: Sequence[Tool], query: str) -> Sequence[Tool]:
-        index = self._learner._index_of(
-            [
-                {
-                    "name": tool.name,
-                    "title": tool.title,
-                    "description": tool.description,
-                    "inputSchema": tool.parameters,
-                    "outputSchema": tool.output_schema,
-                }
-                for tool in tools
-            ]
-        )
-        names = [hit.name for hit in index.search_all(query, self._max_results)]
-        names += [tool.name for tool in index.suppliers(names, self._suppliers)]
-        by_name = {tool.name: tool for tool in tools}
-        return [by_name[name] for name in names]
+        marks = [(tool.name, tool.title, tool.description, tool.parameters, tool.output_schema) for tool in tools]
+        names_of = ("name", "title", "description", "inputSchema", "outputSchema")
+        kept = self._learner._index_of(marks, lambda: [dict(zip(names_of, mark)) for mark in marks])
+        names = [hit.name for hit in kept.index.search_all(query, self._max_results)]
+        names += [tool.name for tool in kept.index.suppliers(names, self._suppliers)]
+        return [tools[kept.places["", name]] for name in names]
