@@ -1,70 +1,31 @@
 {
-  "mcpServers": {
-    "postman": {
-      "command": "npx",
-      "args": ["-y", "@postman/postman-mcp-server@2.15.0"],
-      "env": {
-        "POSTMAN_API_KEY": "none"
-      }
-    }
-  },
+  "about": "https://github.com/postmanlabs/postman-mcp-server",
+  "mcpServers": {"postman": {"command": "npx", "args": ["-y", "@postman/postman-mcp-server@2.15.0"], "env": {"POSTMAN_API_KEY": "none"}}},
   "searches": {
     "createCollection": ["create postman collection", "new collection", "make api collection"],
-    "createCollectionRequest": [
-      "add request to collection",
-      "new request",
-      "save request in collection"
-    ],
-    "createCollectionResponse": [
-      "save example response",
-      "add response to request",
-      "new response example"
-    ],
-    "createEnvironment": [
-      "create environment",
-      "new environment variables",
-      "add staging environment"
-    ],
+    "createCollectionRequest": ["add request to collection", "new request", "save request in collection"],
+    "createCollectionResponse": ["save example response", "add response to request", "new response example"],
+    "createEnvironment": ["create environment", "new environment variables", "add staging environment"],
     "createMock": ["create mock server", "mock api", "new mock"],
     "createSpec": ["create api spec", "new openapi definition", "add specification"],
     "createSpecFile": ["add file to spec", "new spec file", "create schema file"],
     "createWorkspace": ["create workspace", "new team workspace", "make workspace"],
     "duplicateCollection": ["copy collection", "duplicate collection", "clone collection"],
-    "generateCollection": [
-      "generate collection from openapi",
-      "collection from spec",
-      "turn spec into requests"
-    ],
-    "generateSpecFromCollection": [
-      "generate openapi from collection",
-      "spec from collection",
-      "export collection as openapi"
-    ],
+    "generateCollection": ["generate collection from openapi", "collection from spec", "turn spec into requests"],
+    "generateSpecFromCollection": ["generate openapi from collection", "spec from collection", "export collection as openapi"],
     "getAllSpecs": ["list specs", "all api definitions", "show specifications"],
     "getAuthenticatedUser": ["who am i", "current user", "my postman account"],
     "getCollection": ["open collection", "collection details", "show requests in collection"],
     "getCollections": ["list collections", "show my collections", "all collections in workspace"],
-    "getDuplicateCollectionTaskStatus": [
-      "is copy finished",
-      "duplicate status",
-      "collection copy progress"
-    ],
+    "getDuplicateCollectionTaskStatus": ["is copy finished", "duplicate status", "collection copy progress"],
     "getEnabledTools": ["which tools are enabled", "list tools", "available tools"],
     "getEnvironment": ["show environment variables", "environment details", "get environment"],
     "getEnvironments": ["list environments", "show environments", "all environments"],
-    "getGeneratedCollectionSpecs": [
-      "spec generated from collection",
-      "openapi of collection",
-      "get generated spec"
-    ],
+    "getGeneratedCollectionSpecs": ["spec generated from collection", "openapi of collection", "get generated spec"],
     "getMock": ["mock server details", "mock url", "show mock"],
     "getMocks": ["list mock servers", "show mocks", "all mocks"],
     "getSpec": ["spec details", "show api spec", "get specification"],
-    "getSpecCollections": [
-      "collections of spec",
-      "collections generated from spec",
-      "linked collections"
-    ],
+    "getSpecCollections": ["collections of spec", "collections generated from spec", "linked collections"],
     "getSpecDefinition": ["read openapi definition", "full spec content", "show api definition"],
     "getSpecFile": ["read spec file", "open schema file", "spec file content"],
     "getSpecFiles": ["list spec files", "files in specification", "show spec files"],
@@ -76,21 +37,9 @@
     "putEnvironment": ["update environment variables", "change environment", "set variable value"],
     "runCollection": ["run collection tests", "execute api tests", "run requests"],
     "searchPostmanElements": ["search postman", "find api in public network", "search requests"],
-    "syncCollectionWithSpec": [
-      "update collection from spec",
-      "sync collection with openapi",
-      "collection out of date"
-    ],
-    "syncSpecWithCollection": [
-      "update spec from collection",
-      "sync openapi with collection",
-      "spec out of date"
-    ],
-    "updateCollectionRequest": [
-      "change request",
-      "edit request url",
-      "update request in collection"
-    ],
+    "syncCollectionWithSpec": ["update collection from spec", "sync collection with openapi", "collection out of date"],
+    "syncSpecWithCollection": ["update spec from collection", "sync openapi with collection", "spec out of date"],
+    "updateCollectionRequest": ["change request", "edit request url", "update request in collection"],
     "updateMock": ["change mock server", "edit mock", "update mock settings"],
     "updateSpecFile": ["edit spec file", "change openapi file", "update schema file"],
     "updateSpecProperties": ["rename spec", "change spec name", "update specification properties"],

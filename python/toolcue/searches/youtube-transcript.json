@@ -1,0 +1,6 @@
+{
+  "about": "https://github.com/kimtaeyoon83/mcp-server-youtube-transcript",
+  "searches": {
+    "get_transcript": ["subtitles of video", "what is said in youtube video", "captions from video", "summarize youtube video", "text of video", "video to text"]
+  }
+}

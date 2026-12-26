@@ -1,0 +1,7 @@
+{
+  "about": "https://github.com/hetaoBackend/mcp-github-trending",
+  "searches": {
+    "get_github_trending_repositories": ["popular github projects today", "hot open source repos", "most starred this week", "trending python projects", "new popular repos", "what is trending on github"],
+    "get_github_trending_developers": ["popular developers on github", "top coders this week", "trending programmers", "who is trending on github", "influential open source developers", "developer ranking"]
+  }
+}

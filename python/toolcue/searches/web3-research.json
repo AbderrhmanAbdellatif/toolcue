@@ -1,0 +1,14 @@
+{
+  "about": "https://github.com/aaronjmars/web3-research-mcp",
+  "searches": {
+    "search": ["crypto web search", "find information about token", "blockchain news search", "look up web3 project", "search crypto articles", "defi information"],
+    "create-research-plan": ["plan token analysis", "start crypto due diligence", "research steps for coin", "structure token report", "how to evaluate cryptocurrency", "investigate new token"],
+    "research-with-keywords": ["search token with specific words", "crypto research by topic", "find tokenomics information", "keyword search for coin", "look up team and roadmap", "token deep search"],
+    "update-status": ["mark research section as done", "progress of token research", "set section status", "track research progress", "section finished", "change state of report part"],
+    "fetch-content": ["get web page about token", "download article text", "read crypto whitepaper page", "open url as markdown", "load website of project", "page content"],
+    "search-source": ["look up token on coinmarketcap", "search coingecko for coin", "token on specific site", "find coin on platform", "check source for token", "query one crypto site"],
+    "list-resources": ["which research files are saved", "stored crypto findings", "show collected sources", "saved token data", "available research material", "list gathered documents"],
+    "research-source": ["collect token data from site", "get coingecko page of coin", "gather information from one platform", "read token details on dexscreener", "source data for report", "pull data on coin"],
+    "research-token": ["full analysis of cryptocurrency", "is this token a good investment", "coin due diligence", "token report", "tokenomics and team analysis", "investigate crypto project"]
+  }
+}

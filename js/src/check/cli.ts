@@ -1,18 +1,20 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
-import { check, strangers } from "./check.js";
+import { check, strangers, type Wanted } from "./check.js";
 import { list, VERSION, type Server } from "./client.js";
 import { definitions, publicTools, readSetup, type Setup } from "./files.js";
+import { more } from "./known.js";
 import { print, prompt } from "./report.js";
 import type { Definition } from "./searches.js";
+import { wrap } from "./wrap.js";
 
-const HELP = `Do agents find the tools of your MCP server?
+const HELP = `Do agents find the tools of an MCP server?
 
   toolcue check toolcue.json
   toolcue check https://example.com/mcp
   toolcue check -- node server.js
 
-It lists the tools and tries searches for them in the tool searches of 18 open agents and
+This lists the tools and tries searches for them in the tool searches of 18 open agents and
 frameworks, among 525 tools of other servers. The file has the servers as MCP clients
 write them, and what agents may search for:
 
@@ -21,24 +23,35 @@ write them, and what agents may search for:
     "searches": {"create_ticket": ["report a bug", "open a support request"]}
   }
 
-Without searches, it prints a prompt that lets a model write them.
+For popular servers, toolcue has searches. For others without any, it prints a prompt that
+lets a model write them.
 
   --min PERCENT   fail if the tools are shown less often than this
   --prompt        print only the prompt, for the tools without searches
   --alone         leave out the tools of other servers
   --json          print the result as JSON
   --version
+
+Does your agent not find them? In its settings, start the server like this:
+
+  npx -y toolcue wrap -- npx -y @sentry/mcp-server
+  npx -y toolcue wrap /home/me/toolcue.json tickets
+
+It passes everything on, but the descriptions get searches as examples: for popular servers
+those that toolcue knows, and for a server from a file those in the file.
 `;
 
 /** For `npx`, which may have to install the server first. */
 const PATIENCE = 120_000;
 
+/** The server that a command starts. It gets all variables, because the user started it. */
+function started([command = "", ...args]: readonly string[]): Server {
+  return { command, args, env: process.env as Record<string, string> };
+}
+
 function setupOf(target: string | undefined, command: readonly string[]): Setup {
   const only = (server: Server) => ({ servers: { "": server }, tools: [], searches: {} });
-  if (command.length > 0) {
-    const [program, ...args] = command;
-    return only({ command: program!, args, env: process.env as Record<string, string> });
-  }
+  if (command.length > 0) return only(started(command));
   if (target === undefined) throw new Error("name a file, a URL, or a command after --");
   return /^https?:\/\//.test(target) ? only({ url: target }) : readSetup(target);
 }
@@ -46,10 +59,34 @@ function setupOf(target: string | undefined, command: readonly string[]): Setup 
 async function toolsOf([name, server]: [string, Server]): Promise<Definition[]> {
   try {
     const listing = await list(server, PATIENCE);
-    return definitions(name || listing.name, listing);
+    const { instructions = listing.instructions } = server;
+    return definitions(name || listing.name, { ...listing, instructions });
   } catch (error) {
     throw new Error(`${name || server.url || server.command}: ${(error as Error).message}`);
   }
+}
+
+/** What a file can call these tools. */
+const keysOf = (tools: readonly Definition[]) =>
+  new Set(tools.flatMap(({ server, name }) => [name, `${server}/${name}`]));
+
+function wrapped(names: readonly string[], command: readonly string[]): Promise<number> {
+  const [file, name, ...rest] = names;
+  if (rest.length > 0 || (file === undefined) === (command.length === 0)) {
+    throw new Error("wrap needs either a command after --, or a file and the name of a server");
+  }
+  if (file === undefined) return wrap("", started(command), {});
+  const { servers, searches } = readSetup(file);
+  const [only = "", ...others] = Object.keys(servers);
+  const chosen = name ?? only;
+  const server = servers[chosen];
+  if (server === undefined || (name === undefined && others.length > 0)) {
+    throw new Error(`name one of the servers in ${file}: ${Object.keys(servers).join(", ")}`);
+  }
+  if (server.command === undefined) {
+    throw new Error(`"${chosen}" has no "command". For a URL, "npx -y mcp-remote URL" is one`);
+  }
+  return wrap(chosen, server, searches);
 }
 
 function say(text: string): number {
@@ -72,19 +109,35 @@ async function main(): Promise<number> {
     },
   });
   if (values.version) return say(VERSION);
-  const [action, target, ...more] = positionals;
+  const [action, ...names] = positionals;
   if (values.help || action === undefined) return say(HELP);
-  if (action !== "check" || more.length > 0) throw new Error("see toolcue --help");
+  const command = end < 0 ? [] : process.argv.slice(end + 1);
+  if (action === "wrap") return wrapped(names, command);
+  if (action !== "check" || names.length > 1) throw new Error("see toolcue --help");
   const least = values.min === undefined ? 0 : Number(values.min);
   if (!(least >= 0 && least <= 100)) throw new Error("--min is a number from 0 to 100");
 
-  const setup = setupOf(target, end < 0 ? [] : process.argv.slice(end + 1));
+  const setup = setupOf(names[0], command);
   const listed = await Promise.all(Object.entries(setup.servers).map(toolsOf));
-  const tools = [...setup.tools, ...listed.flat()];
+  const all = [...setup.tools, ...listed.flat()];
+  const tools = all.filter(({ server, name }) => {
+    return !setup.servers[server]?.disabledTools?.includes(name);
+  });
   if (tools.length === 0) throw new Error("the servers have no tools");
-  const report = check(tools, setup.searches, values.alone ? [] : strangers(tools, publicTools()));
+  const on = keysOf(tools);
+  const off = keysOf(all.filter((tool) => !tools.includes(tool)));
+  const kept = (searches: Wanted): Wanted =>
+    Object.fromEntries(Object.entries(searches).filter(([key]) => on.has(key) || !off.has(key)));
+  // Also the disabled tools say which server it is.
+  const popular = more(all, setup.searches).map((known) => ({
+    ...known,
+    searches: kept(known.searches),
+  }));
+  const searches = Object.assign({}, kept(setup.searches), ...popular.map((own) => own.searches));
+  const report = check(tools, searches, values.alone ? [] : strangers(tools, publicTools()));
   if (values.prompt) return say(prompt(report, tools) || "Every tool has searches.");
-  say(values.json ? JSON.stringify(report, undefined, 2) : print(report, tools, setup.file));
+  if (values.json) say(JSON.stringify(report, undefined, 2));
+  else say(print(report, tools, { file: setup.file, popular }));
   if (values.min === undefined) return 0;
   if (report.found === null) throw new Error("without searches that count, --min says nothing");
   if (100 * report.found >= least) return 0;

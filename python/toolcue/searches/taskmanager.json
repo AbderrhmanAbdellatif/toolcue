@@ -1,0 +1,15 @@
+{
+  "about": "https://github.com/kazuph/mcp-taskmanager",
+  "searches": {
+    "request_planning": ["make a plan with steps", "break project into tasks", "start new todo list", "plan work", "create task breakdown", "organize project steps"],
+    "get_next_task": ["what should i do next", "next todo item", "continue with work", "pending task", "what comes after this", "next step in plan"],
+    "mark_task_done": ["finish task", "check off todo", "complete step", "set task as finished", "done with this task", "tick off item"],
+    "approve_task_completion": ["confirm finished task", "accept work", "user approves step", "sign off task", "verify task result", "approve todo"],
+    "approve_request_completion": ["close whole project", "confirm everything is finished", "final sign off", "finish plan", "all work accepted", "complete request"],
+    "open_task_details": ["show task description", "look at one todo", "what is this task about", "task information", "view step details", "read task"],
+    "list_requests": ["show all projects", "overview of plans", "open todo lists", "which requests exist", "progress of all work", "my task lists"],
+    "add_tasks_to_request": ["add more steps to plan", "extend todo list", "new item in project", "additional tasks", "append work to plan", "one more task"],
+    "update_task": ["rename task", "change todo text", "edit task description", "modify step", "correct task title", "rewrite todo"],
+    "delete_task": ["remove todo", "cancel step", "drop task from plan", "task no longer needed", "erase item", "take task off list"]
+  }
+}

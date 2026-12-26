@@ -5,7 +5,7 @@
 [![npm](https://img.shields.io/npm/v/toolcue.svg)](https://www.npmjs.com/package/toolcue)
 [![docs.rs](https://docs.rs/toolcue/badge.svg)](https://docs.rs/toolcue)
 
-Tool search for AI agents. Give it hundreds of MCP or function tools and a short request, and it returns the few that fit. If you make an MCP server, [one command](#do-agents-find-your-tools) shows whether agents find its tools.
+Tool search for AI agents. Give it hundreds of MCP or function tools and a short request, and it returns the few that fit. If you use MCP servers, [one line](#your-agent-does-not-find-a-tool) lets your agent find more of their tools. If you make one, [one command](#do-agents-find-your-tools) shows whether agents find yours.
 
 ```python
 from toolcue import Index
@@ -32,6 +32,7 @@ An agent with many MCP servers cannot send every tool definition to the model on
 
 | You use | Start with |
 |---|---|
+| MCP servers in an agent with a tool search, such as Codex | `npx -y toolcue wrap --` [before the command of a server](#your-agent-does-not-find-a-tool) |
 | Your own MCP server, which agents should find | `npx toolcue check`, [a check without a model](#do-agents-find-your-tools) |
 | An MCP client without a tool search, such as LM Studio | `uvx "toolcue[mcp]"`, [one server in front of all others](#mcp-gateway) |
 | Rust | `cargo add toolcue`, then the example below |
@@ -72,9 +73,30 @@ assert_eq!(hits[0].server, "github");
 
 `add_json` reads an MCP `tools/list` result and the tool formats of the OpenAI, Anthropic and Gemini APIs. Without the feature, build tools with `Tool::new("name").description("...")`.
 
+## Your agent does not find a tool?
+
+Agents such as Codex and OpenCode do not show all tools of your MCP servers to the model. The model searches for them, mostly by words, and the descriptions often lack these words. Put `npx -y toolcue wrap --` before the command of a server, and your agent gets better descriptions:
+
+```json
+{
+  "mcpServers": {
+    "sentry": {
+      "command": "npx",
+      "args": ["-y", "toolcue", "wrap", "--", "npx", "-y", "@sentry/mcp-server"]
+    }
+  }
+}
+```
+
+They have examples of what agents search for, such as "uncommitted changes" for `git_status`. `toolcue` knows them for 1,212 tools of [88 popular servers](docs/WRAP.md#popular-servers), among them GitHub, Slack, Jira, Notion, Supabase, Playwright and Sentry, and [helps with all others](docs/WRAP.md#all-other-servers). It needs no model and no key, and passes everything else on as it is.
+
+[![For each of 18 tool searches, how often it shows a needed tool: between 19 and 72% with the descriptions as they are, and between 53 and 79% with examples](docs/examples.svg)](docs/WRAP.md#what-it-brings)
+
+This is with the examples in all 525 tools at once, and with the searches of three models that had not seen them. [WRAP.md](docs/WRAP.md) has all numbers, what they do not say, and how to add a server.
+
 ## Do agents find your tools?
 
-An agent with many MCP servers no longer shows all tools to its model. The model searches for them, mostly by words. So a tool can work well and never be used, because its description says "entity" where agents look for "note". For the maker of a server, this shows it:
+An agent with many MCP servers no longer shows all tools to its model. So a tool can work well and never be used, because its description says "entity" where agents look for "note". For the maker of a server, this shows it:
 
 ```sh
 npx toolcue check -- node server.js
@@ -93,7 +115,7 @@ memory: 9 tools, among 516 tools of other servers.
 The searches of 18 agents and frameworks show the right tool 24% of the time.
 ```
 
-This is the memory server of the MCP project, which never says "remember". Eight more servers, among them those of Notion, MongoDB, Supabase and Sentry, [are between 38 and 76%](docs/CHECK.md#what-helps). A model wrote the searches.
+This is the memory server of the MCP project, which never says "remember". Sixteen more servers, among them those of Notion, MongoDB, Supabase and Sentry, [are between 26 and 76%](docs/WRAP.md#what-it-brings). A model wrote the searches.
 
 **What helps is simple: end each description with three examples of searches.** With them, a tool was shown for 91% of the tasks that need it, instead of 70%, in a test with 76 tools among 1,000. The searches for the tasks came from two models that had not seen the tools. Three embedding models, which had no part in choosing the examples, gained 6 to 9 points as well.
 
@@ -626,7 +648,7 @@ It tells the model [how to search](#tell-the-model-how-to-search), and a search 
 
 - **Local and remote servers.** If a remote server wants you to sign in, your browser opens, and the sign-in is kept in `~/.toolcue`. A server that stopped is started again, one that does not start stops no other, and new tools of a server are found at once.
 - **It learns.** When a tool that a search showed did its work, later searches with the same words find it. `lessons.jsonl` keeps [these lessons](#it-learns-from-use) for the next start, and a team can share the file. It holds what the model searched for. Without it, the gateway forgets them at the end.
-- **It can know more than the definitions.** Put `"searches"` into the file, [as for the check](docs/CHECK.md#if-the-server-is-not-yours), and a search finds the tools by these words too. So you can help the tools of others to be found, and the model reads no word more.
+- **It knows more than the definitions.** For [popular servers](docs/WRAP.md#popular-servers), a search also finds the tools by what agents usually search for, and the model reads no word more. In the [test with 69 of them](docs/WRAP.md#what-it-brings), its search then showed a needed tool for 73% instead of 63% of the searches of a recorded agent. For other servers, put your own `"searches"` into the file, [as for the check](docs/CHECK.md#start).
 - **You decide what is there.** A server with `"disabled": true` stays off, and so do the tools in its `"disabledTools": ["delete_file"]`.
 
 What to know before:
@@ -634,7 +656,7 @@ What to know before:
 - Your client now asks you about `call_tool`, not about each tool behind it. If you allow it for good, you allow them all. So disable the tools that no model should call.
 - Only tools pass through: no resources, no prompts, and no questions of a server to you or your model.
 - The model has to write the searches, and [small ones](docs/BENCHMARK.md#small-open-models), such as Qwen2.5 3B, are not good at it.
-- Some clients find their tools themselves and do not need it, such as Claude Code, Codex, [Cursor](https://cursor.com/blog/dynamic-context-discovery), GitHub Copilot in its CLI and [in VS Code](https://code.visualstudio.com/updates/v1_118), OpenCode and Pi. And below [about 30 tools](https://docs.github.com/en/copilot/concepts/agents/copilot-cli/tool-search), a search costs more than it saves.
+- Some clients find their tools themselves and do not need it, but [better descriptions](#your-agent-does-not-find-a-tool) can help them too. Such clients are Claude Code, Codex, [Cursor](https://cursor.com/blog/dynamic-context-discovery), GitHub Copilot in its CLI and [in VS Code](https://code.visualstudio.com/updates/v1_118), OpenCode and Pi. And below [about 30 tools](https://docs.github.com/en/copilot/concepts/agents/copilot-cli/tool-search), a search costs more than it saves.
 
 It runs on Python 3.11 or newer. [examples/mcp-gateway](examples/mcp-gateway) is a smaller one in Rust, to build your own.
 

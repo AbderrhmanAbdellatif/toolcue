@@ -4,6 +4,8 @@ An agent with many MCP servers does not show all their tools to its model. The m
 
 `toolcue check` shows whether that happens to your MCP server. It repeats the tool searches of 18 open agents and frameworks, puts your tools among 525 tools of 69 other public servers, and counts who finds them. It needs Node 20 or newer, no model and no key, and takes a few seconds.
 
+Do you use a server that somebody else makes? Then [`toolcue wrap`](WRAP.md) helps your agent to find its tools.
+
 - [Start](#start)
 - [Read the result](#read-the-result)
 - [What helps](#what-helps)
@@ -20,7 +22,7 @@ npx toolcue check -- node server.js
 npx toolcue check https://example.com/mcp
 ```
 
-This lists the tools and prints a prompt. Give the prompt to a model, and it writes what agents would search for. A coding agent can do all of it: "Run `npx toolcue check -- node server.js` and follow what it says."
+This lists the tools. For [popular servers](WRAP.md#popular-servers), `toolcue` knows what agents would search for, and the result comes at once. For all others, it prints a prompt. Give the prompt to a model, and it writes the searches. A coding agent can do all of it: "Run `npx toolcue check -- node server.js` and follow what it says."
 
 Then put the answer into a file, next to how MCP clients start your server:
 
@@ -44,6 +46,7 @@ npx toolcue check toolcue.json
 - `${NAME}` and `${NAME:-default}` are environment variables. A server from a file gets the variables in its `"env"` and the usual ones, such as `PATH`. A server after `--` gets all of yours.
 - Instead of `"mcpServers"`, the file can have `"tools"`, the list from an answer to `tools/list`. The name and the instructions of the server can be there as `"server"` and `"instructions"`.
 - The same text for two tools means that either of them is right.
+- `"instructions"` and `"disabledTools"` in the entry of a server show the result with other instructions and without some tools.
 - Write searches in every language in which your users write. Two of the 18 searches read only the letters a to z.
 
 Real searches are better than those of a model. If your server or client has logs of them, use these.
@@ -62,8 +65,12 @@ create_entities: 25%
   13 of 18  add new contact to memory  (first: basic-memory/create_memory_project)
   Not in its definition: save, information, remember, user, preference, store, note, person, entry, fact
 ...
+By agent: Pydantic AI 46% (57%), TanStack AI 44% (57%), OpenCode 37% (44%), Codex 35% (43%), ...
+In brackets: if the descriptions had the other searches as examples.
+
 memory: 9 tools, among 516 tools of other servers.
 The searches of 18 agents and frameworks show the right tool 24% of the time.
+If the descriptions had the other searches as examples, it would be 33%.
 ```
 
 - **`14 of 18`** is the number of searches that show the tool. Each gives the model as many tools as it does by default, between 3 and 12.
@@ -72,7 +79,7 @@ The searches of 18 agents and frameworks show the right tool 24% of the time.
 
 The server keeps what a user wants to be remembered. Its definitions speak of entities, relations and observations, and never say "remember", "forget" or "memory".
 
-To repeat it, save [`memory.json`](../examples/check/memory.json) and run `npx toolcue check memory.json`. The [folder](../examples/check) has eight more servers.
+To repeat it, run `npx toolcue check -- npx -y @modelcontextprotocol/server-memory@2.2.4`.
 
 Two more kinds of tools are named below the searches, if there are any. Some have no description. Others have a parameter name that not every agent accepts: the tool search of Pi leaves out a tool if a name in its schema, at any depth, is not made of up to 64 of `a-z`, `A-Z`, `0-9`, `_`, `.` and `-`, because a model provider could refuse the whole request. In the MongoDB server 3.6.0, this happens to `find`, `aggregate`, `explain` and `export`, because of `$meta` and `$vectorSearch`.
 
@@ -107,34 +114,20 @@ The tools are the first right one of each task that needs a single tool. Six of 
 
 ### All tools of a server
 
-The tools of one server are alike, so with new words they also compete with each other. In nine servers, every tool got the examples that the command proposes: three of its six searches, or two of three for Firecrawl, Postman and Sentry. All searches are those of Claude Opus 5.6, which had also read the requests in Sentry's own evals. Only those count that are not in a description:
+The tools of one server are alike, so with new words they also compete with each other. In the largest test, all 525 tools of 69 servers got six searches as examples at once. Three others, who had not seen them, searched for what 94 tasks need, and were shown a right tool for 66% instead of 55%, 78% instead of 64% and 65% instead of 53% of their searches ([all numbers](WRAP.md#what-it-brings)).
 
-| Server | Tools | Without examples | With examples | Tools with more, with less |
-|---|---:|---:|---:|---:|
-| Notion 2.7.0 | 24 | 46% | 56% | 14, 8 |
-| Playwright 0.0.88 | 25 | 58% | 67% | 19, 1 |
-| Supabase 0.23.0 | 37 | 61% | 69% | 25, 8 |
-| Sentry 4.9.0 | 86 | 82% | 88% | 28, 6 |
-| Memory 2.2.4, of the MCP project | 9 | 31% | 37% | 7, 1 |
-| Postman 2.15.0 | 42 | 79% | 84% | 13, 6 |
-| MongoDB 3.6.0 | 27 | 64% | 69% | 15, 9 |
-| Firecrawl 3.47.0 | 41 | 74% | 78% | 12, 4 |
-| Filesystem 2.6.0, of the MCP project | 18 | 54% | 58% | 9, 5 |
-
-This is less than in the first test, but so is the measure: there, the other searches of the file rose only from 57 to 66%, while the tool was shown for 91% of the tasks instead of 70%. Whether whole servers gain as much for real tasks has not been measured.
+For your server, the command says what to expect. It tries each search of the file while the others of its tool are examples in the description. In 17 popular servers, that brings 0 to 17 points, and 8 on average. The searches of the file are more different from each other than those for real tasks: in the test with 76 tools, half of them as examples raised the other half from 57 to 66%, and the searches for the tasks by more than twice as much.
 
 Where the examples of two tools say the same, such as "save" and "memory" in all nine tools of the memory server, they do not tell the tools apart. Give each tool examples that only this one can serve.
 
-The [files](../examples/check) and [`whole.mjs`](../benchmark/whole.mjs) repeat it. The table does not say which server is best: one model wrote all searches, and some of the 525 other tools do the same as those of a server.
-
 ### Keep the instructions short
 
-An MCP server can send [instructions](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle) about how to use it. Codex adds them to the text of every tool of the server, and searches there. So a long text makes these tools look alike: a word such as "issue" is then in all of them. And a tool with many words counts less than a short one of another server. Four of the nine servers send instructions. How often Codex shows the right tool:
+An MCP server can send [instructions](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle) about how to use it. Codex adds them to the text of every tool of the server, and searches there. So a long text makes these tools look alike: a word such as "issue" is then in all of them. And a tool with many words counts less than a short one of another server. Five of [17 popular servers](WRAP.md#what-it-brings) send instructions. For the two tools of Context7, they help: it is 67% with its 302 words, and 58% without. In the others, they hide tools. How often Codex shows the right one:
 
 | Server | Words | Without them | First 25 words | First 50 | All | As many other words |
 |---|---:|---:|---:|---:|---:|---:|
 | Firecrawl | 414 | 83% | 82% | 80% | 65% | 46% |
-| Supabase | 186 | 58% | 55% | 53% | 44% | 27% |
+| Supabase | 186 | 59% | 56% | 52% | 44% | 26% |
 | Sentry | 169 | 88% | 84% | 78% | 76% | 72% |
 | Postman | 25 | 85% | 83% | 83% | 83% | 82% |
 
@@ -144,11 +137,10 @@ So say in one or two sentences what the server is for and when to use it, since 
 
 ### If the server is not yours
 
-You cannot change the descriptions of a server that somebody else makes. But the [MCP gateway](../README.md#mcp-gateway) of `toolcue` reads the same file, and with `"searches"` in it, it finds the tools by these words too. The model does not see them, so they cost no tokens. With [`memory.json`](../examples/check/memory.json) from above, this finds `add_observations`, and without its searches nothing:
+You cannot change the descriptions of a server that somebody else makes, but there are two ways to use examples all the same:
 
-```sh
-uvx --python 3.13 "toolcue[mcp]" memory.json --search "remember that I like tea"
-```
+- **[`toolcue wrap`](WRAP.md)** adds them on the way to your agent. For popular servers it takes one line in the settings of the agent, and for all others a file with your searches.
+- **The [MCP gateway](../README.md#mcp-gateway)** of `toolcue`, for clients without a tool search, puts them only into its own index. The model does not see them, so they cost no tokens. It knows the popular servers too, and reads the `"searches"` of the same file.
 
 With the six searches for each of the 76 tools, the five results of the gateway had the tool for 97% of the tasks that need it, instead of 90%. That is a gain of 6.9 points (2.6 to 11.9), with 14 tools better and 2 worse. For the tasks of the other tools, it stays at 94%. [`findable.mjs`](../benchmark/findable.mjs) prints this as well.
 
@@ -175,7 +167,7 @@ npx toolcue check toolcue.json --min 60
 As a GitHub Action, with the result in the summary of the run:
 
 ```yaml
-- uses: AbderrhmanAbdellatif/toolcue@v0.9.0
+- uses: AbderrhmanAbdellatif/toolcue@v0.10.0
   with:
     file: toolcue.json
     min: 60

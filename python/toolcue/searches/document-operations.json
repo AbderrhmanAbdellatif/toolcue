@@ -1,0 +1,21 @@
+{
+  "about": "https://github.com/cablate/mcp-doc-forge",
+  "searches": {
+    "document_reader": ["open word document", "extract text from docx", "read csv file", "what is in this document", "read local pdf", "load file text"],
+    "pdf_merger": ["combine pdfs", "join pdf files into one", "put pdf documents together", "append pdf", "concatenate pdfs", "single pdf from several"],
+    "pdf_splitter": ["extract pages from pdf", "divide pdf by pages", "separate pdf chapters", "cut pdf into parts", "save page range as pdf", "break up large pdf"],
+    "docx_to_pdf": ["word to pdf", "export word document as pdf", "save docx as pdf", "turn document into pdf", "convert word file", "make pdf from docx"],
+    "docx_to_html": ["word to web page", "convert word document to html", "export docx for website", "docx as html", "publish word document online", "word file to html"],
+    "html_cleaner": ["strip unwanted html tags", "remove scripts and styles from html", "sanitize html", "simplify web page code", "tidy html file", "delete inline attributes"],
+    "html_to_text": ["extract text from web page file", "strip tags from html", "html as plain text", "readable text from html", "remove markup", "get text of html file"],
+    "html_to_markdown": ["web page to markdown", "convert html file to md", "turn html into markdown", "html article as markdown", "markdown from website file", "export html to md"],
+    "html_extract_resources": ["get images from html file", "list links in web page file", "collect media from html", "download assets of page", "extract video urls", "find all links in html"],
+    "html_formatter": ["pretty print html", "indent html code", "beautify markup", "fix html indentation", "make html readable", "reformat html file"],
+    "text_diff": ["differences between two files", "compare documents", "what changed between versions", "diff text files", "spot changes in file", "file comparison"],
+    "text_splitter": ["break text file into parts", "split large file by lines", "divide text into chunks", "cut file by separator", "chunk document", "separate text file"],
+    "text_formatter": ["fix indentation in text file", "clean up line spacing", "tidy text layout", "reformat plain text", "normalize whitespace", "adjust line spacing"],
+    "text_encoding_converter": ["change file encoding to utf-8", "fix garbled characters", "convert latin1 to utf8", "gbk to utf-8", "wrong charset in file", "encoding conversion"],
+    "excel_read": ["read spreadsheet", "open xlsx file", "excel to json", "get data from excel sheet", "load workbook rows", "parse spreadsheet"],
+    "format_convert": ["markdown to html", "json to xml", "convert file format", "change document type", "xml to json", "transform markdown file"]
+  }
+}

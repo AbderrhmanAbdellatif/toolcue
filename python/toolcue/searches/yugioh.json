@@ -1,0 +1,8 @@
+{
+  "about": "https://github.com/lieyanqzu/ygocdb-mcp",
+  "searches": {
+    "search_cards": ["find yugioh card", "search yu-gi-oh cards by name", "card effect text lookup", "blue eyes dragon card", "trading card game search", "yugioh monsters"],
+    "get_card_by_id": ["yugioh card details", "yu-gi-oh card by number", "card stats attack defense", "look up card id", "card effect details", "single card information"],
+    "get_card_image": ["picture of yugioh card", "yu-gi-oh card artwork", "download card image", "show card picture", "card art", "image of trading card"]
+  }
+}

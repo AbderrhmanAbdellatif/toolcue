@@ -1,0 +1,9 @@
+{
+  "about": "https://github.com/ymadd/shadcn-ui-mcp-server",
+  "searches": {
+    "list_shadcn_components": ["which shadcn components exist", "react ui component list", "available ui elements", "shadcn overview", "component library", "all ui widgets"],
+    "get_component_details": ["how to install shadcn button", "props of dialog component", "shadcn component docs", "component source code", "use dropdown menu", "component api"],
+    "get_component_examples": ["sample code shadcn form", "example of data table", "how to use card component", "demo code ui component", "usage snippet", "shadcn example code"],
+    "search_components": ["find ui component for dates", "look for modal component", "shadcn date picker", "which component for menu", "search react widgets", "component by keyword"]
+  }
+}

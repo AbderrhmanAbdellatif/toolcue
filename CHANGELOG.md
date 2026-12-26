@@ -2,11 +2,23 @@
 
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a change of ranking or of the minimum Rust version comes with a new minor version.
 
+## 0.10.0
+
+- **Your agent finds more tools of the servers that others make.** Put `npx -y toolcue wrap --` before the command of an MCP server, in the settings of your agent. It starts the server and passes everything on, but the descriptions get examples of what agents search for. With examples in all 525 tools of 69 servers, the tool searches of 18 agents and frameworks showed a needed tool more often in each of three tests: 66% instead of 55%, 78% instead of 64%, and 65% instead of 53%. The searches there were those of three models that had not seen the examples. [How to use it, and what the numbers do not say](docs/WRAP.md).
+- **It knows 88 popular servers**, with 6,772 searches for 1,212 tools, among them those of GitHub, GitLab, Slack, Jira and Confluence, Notion, Supabase, Kubernetes, Playwright, Chrome DevTools and Sentry. For all others, `toolcue check` helps to write searches. Each server has [a file](python/toolcue/searches), and new ones are welcome.
+- **The MCP gateway knows them too**, in its index only, so the model reads no word more. In the same tests, its search showed a needed tool for 73% instead of 63%, 81% instead of 72%, and 66% instead of 58%.
+- **`toolcue check` says what examples would change.** It tries each search while the others of its tool are examples in the description, for the mean and for each agent. For the popular servers it needs no file any more. It also takes `"instructions"` and `"disabledTools"` from the entry of a server.
+- `toolcue wrap` also helps with parameter names that make some agents leave out a tool, such as `$meta` in four tools of the MongoDB server.
+- The files of `examples/check` are now in [python/toolcue/searches](python/toolcue/searches).
+- Benchmark: [`known.mjs`](benchmark/known.mjs) and [`known.py`](benchmark/known.py) are new, and `whole.mjs` has 17 servers of today.
+
+The library is that of 0.7.0, in all three languages. The npm package grows by the searches, from 140 to 200 KB. Nothing of it gets into a bundle.
+
 ## 0.9.0
 
 - **Instructions can hide tools, and `toolcue check` now says so.** Codex adds the instructions that an MCP server sends to the text of each of its tools, and searches there. In four servers, 25 words of them cost 1 to 4 points, and 169 to 414 words cost 12 to 18. The command compares the result with and without them, also with `--json`. [What to do about it](docs/CHECK.md#keep-the-instructions-short).
 - **The MCP gateway finds tools by your words too.** It reads the `"searches"` that `toolcue check` uses from the same file. So the tools of servers that you cannot change are found better, and the model reads no word more. With six searches for each of 76 tools among 1,000, the tool was shown for 97% of the tasks that need it, instead of 90%. [How](docs/CHECK.md#if-the-server-is-not-yours).
-- The servers of Sentry, Firecrawl and Postman are new in [examples/check](examples/check), and `"instructions"` can be in a file with `"tools"`.
+- The servers of Sentry, Firecrawl and Postman are new in `examples/check`, and `"instructions"` can be in a file with `"tools"`.
 - `toolcue check` showed Codex too good for servers that have the titles of their tools in `annotations` only, as Supabase's does: Codex reads `title` alone. There, it finds the right tool for 44% of the searches, not for 53%.
 - Benchmark: [`instructions.mjs`](benchmark/instructions.mjs) is new, `whole.mjs` has nine servers, and `findable.mjs` also measures the search of the gateway.
 

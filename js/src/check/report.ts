@@ -1,4 +1,5 @@
 import type { Report, SearchReport, ToolReport } from "./check.js";
+import type { Known } from "./known.js";
 import { hasPlainParameters, type Definition } from "./searches.js";
 
 /** So many searches of a tool go into its description, and the others stay for the check. */
@@ -29,8 +30,18 @@ function listed(names: readonly string[]): string {
   return more > 0 ? `${names.slice(0, LISTED).join(", ")} and ${more} more` : names.join(", ");
 }
 
+/** Where the searches are from: the file of the user, and those of popular servers. */
+export interface Sources {
+  readonly file?: string | undefined;
+  readonly popular?: readonly Known[];
+}
+
 /** The result for people. What matters most is at the end, where a terminal stops. */
-export function print(report: Report, tools: readonly Definition[], file = "toolcue.json"): string {
+export function print(
+  report: Report,
+  tools: readonly Definition[],
+  { file = "toolcue.json", popular = [] }: Sources = {},
+): string {
   const label = labels(tools);
   const checked = report.tools.filter(({ found }) => found !== null);
   const parts = [
@@ -39,6 +50,10 @@ export function print(report: Report, tools: readonly Definition[], file = "tool
     checked.length > 0 && byAgent(report),
     instructions(report),
     summary(report, tools),
+    ...popular.map(({ server, searches }) => {
+      const some = count(Object.keys(searches).length, "tool");
+      return `The searches for ${some} come with toolcue (${server}). Your own in a file take their place.`;
+    }),
     advice(checked, label),
     checked.length === 0 && start(report, tools, file),
   ];
@@ -81,7 +96,10 @@ function problems(report: Report, tools: readonly Definition[], label: (tool: Na
 
 function byAgent({ agents }: Report): string {
   const sorted = [...agents].sort((a, b) => b.found! - a.found!);
-  return `By agent: ${sorted.map(({ name, found }) => `${name} ${percent(found)}`).join(", ")}`;
+  const all = sorted.map(
+    (one) => `${one.name} ${percent(one.found)} (${percent(one.withExamples)})`,
+  );
+  return `By agent: ${all.join(", ")}. In brackets: if the descriptions had the other searches as examples.`;
 }
 
 /** Where the instructions of a server hide its tools. */
@@ -94,6 +112,8 @@ function instructions({ instructions }: Report): string {
   return `The server instructions have ${words}, and some agents search them with every tool. Without them, the right tool would be shown more often: by ${change.join(", by ")} of the time. A few words do little harm.`;
 }
 
+const THEN = "If the descriptions had the other searches as examples, it would be";
+
 function summary(report: Report, tools: readonly Definition[]): string {
   const { found, among, agents } = report;
   const servers = [...new Set(tools.map(({ server }) => server))].filter(Boolean).join(", ");
@@ -103,7 +123,8 @@ function summary(report: Report, tools: readonly Definition[]): string {
   const before = report.tools.some(hasExamples)
     ? ` Without the examples in the descriptions, it would be ${percent(report.withoutExamples)}.`
     : "";
-  return `${first}\nThe searches of ${agents.length} agents and frameworks show the right tool ${percent(found)} of the time.${before}`;
+  const then = report.withExamples! > found ? ` ${THEN} ${percent(report.withExamples)}.` : "";
+  return `${first}\nThe searches of ${agents.length} agents and frameworks show the right tool ${percent(found)} of the time.${before}${then}`;
 }
 
 const counts = ({ isExample }: SearchReport) => !isExample;
@@ -130,7 +151,7 @@ function advice(checked: readonly ToolReport[], label: (tool: Named) => string):
     return `  ${label(tool)}: For example: ${examples(tool).join("; ")}.`;
   });
   const more = weak.length > ADVISED ? `\n  and ${count(weak.length - ADVISED, "more tool")}` : "";
-  return `What helps: end the description with some of the searches, as examples. They no longer count here, and the others show what it changed.\n${lines.join("\n")}${more}`;
+  return `What helps: some of the searches in the description, as examples. They no longer count here, and the others show what it changed.\n${lines.join("\n")}${more}\nIf the server is not yours, "toolcue wrap" gives your agent such descriptions: see toolcue --help`;
 }
 
 function start(report: Report, tools: readonly Definition[], file: string): string {

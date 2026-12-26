@@ -1,4 +1,5 @@
 import { prose, stem } from "../text.js";
+import { withExamples } from "./better.js";
 import { SEARCHES, type Definition, type Search } from "./searches.js";
 
 /** What the agents find for one text. */
@@ -27,12 +28,22 @@ export interface ToolReport {
 export interface Report {
   readonly found: number | null;
   readonly withoutExamples: number | null;
+  /** The same if the descriptions had examples: for each search, the others of its tool. */
+  readonly withExamples: number | null;
   /** How many tools of other servers were there. */
   readonly among: number;
-  readonly agents: readonly { name: string; shows: number; found: number | null }[];
+  readonly agents: readonly AgentReport[];
   /** What the instructions of the servers change, if there are any. */
   readonly instructions: InstructionsReport | null;
   readonly tools: readonly ToolReport[];
+}
+
+export interface AgentReport {
+  readonly name: string;
+  /** How many tools it gives the model. */
+  readonly shows: number;
+  readonly found: number | null;
+  readonly withExamples: number | null;
 }
 
 export interface InstructionsReport {
@@ -43,6 +54,9 @@ export interface InstructionsReport {
 
 /** For each tool, by its name or by `server/name`, what an agent may search for to find it. */
 export type Wanted = Readonly<Record<string, readonly string[]>>;
+
+/** Each round leaves out one search of every tool, to try it with the others as examples. */
+const ROUNDS = 6;
 
 const average = (values: readonly number[]) =>
   values.length === 0 ? null : values.reduce((sum, value) => sum + value, 0) / values.length;
@@ -200,11 +214,31 @@ export function check(
       })),
     };
   };
+  const improved = (): Trial[] => {
+    const rounds = Math.min(ROUNDS, Math.max(0, ...tried.map(({ length }) => length)));
+    return Array.from({ length: rounds }, (_, round) => {
+      const tested = tried.flatMap((own) => own.filter((_, at) => at % rounds === round));
+      const hidden = new Set(tested.map(({ text }) => text));
+      const better = tools.map((tool) => {
+        const texts = (asked.get(tool) ?? []).filter((text) => !hidden.has(text));
+        return { ...tool, description: withExamples(tool.description, texts) };
+      });
+      const find = over([...better, ...others]);
+      return tested.map((trial) => ({ ...trial, now: find(trial.text) }));
+    }).flat();
+  };
+  const then = improved();
   return {
     found: share(trials, "now"),
     withoutExamples: share(trials, "before"),
+    withExamples: share(then, "now"),
     among: others.length,
-    agents: agents.map(({ name, shows }, at) => ({ name, shows, found: shareOf(trials, at) })),
+    agents: agents.map(({ name, shows }, at) => ({
+      name,
+      shows,
+      found: shareOf(trials, at),
+      withExamples: shareOf(then, at),
+    })),
     instructions: [...said].some((text) => text.trim() !== "") ? instructions() : null,
     tools: tools.map((tool, at): ToolReport => {
       const own = tried[at]!;

@@ -1,0 +1,6 @@
+{
+  "about": "https://github.com/modelcontextprotocol/servers/tree/main/src/fetch",
+  "searches": {
+    "fetch": ["read web page", "download website content", "open link", "get text of article url", "scrape page", "load url as markdown"]
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "about": "https://github.com/andybrandt/mcp-simple-arxiv",
+  "searches": {
+    "search_papers": ["find research papers", "scientific articles on topic", "latest preprints about llm", "academic literature search", "papers by title", "studies in physics"],
+    "get_paper_data": ["abstract of paper", "authors of arxiv article", "paper details by id", "pdf link of preprint", "summary of study", "publication date"],
+    "list_categories": ["arxiv subject areas", "which fields does arxiv have", "category code for machine learning", "cs.ai meaning", "research areas", "topic codes"],
+    "update_categories": ["refresh arxiv subject list", "new categories arxiv", "reload taxonomy", "category list outdated", "get newest field codes", "renew subject areas"]
+  }
+}

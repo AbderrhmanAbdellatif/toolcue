@@ -1,0 +1,30 @@
+{
+  "about": "https://github.com/antvis/mcp-server-chart",
+  "searches": {
+    "generate_area_chart": ["plot cumulative values over time", "filled line graph", "stacked area graph", "visualize volume trend", "shaded trend chart", "area plot"],
+    "generate_bar_chart": ["horizontal bars comparison", "ranking graph", "compare categories visually", "bar graph of sales", "bars side by side", "top ten graph"],
+    "generate_boxplot_chart": ["show median and quartiles", "box and whisker plot", "outliers in data", "spread of values per group", "compare distributions", "statistical box plot"],
+    "generate_column_chart": ["vertical bars graph", "monthly sales bars", "compare numbers per category", "histogram like bars", "grouped columns", "bar graph by month"],
+    "generate_district_map": ["map of provinces with values", "color regions by data", "choropleth of china", "administrative area map", "regional data on map", "heat map by province"],
+    "generate_dual_axes_chart": ["two y axes graph", "bars and line together", "combo chart", "revenue and growth rate in one graph", "two scales in one plot", "combined chart"],
+    "generate_fishbone_diagram": ["root cause analysis diagram", "ishikawa diagram", "cause and effect drawing", "why did the problem happen diagram", "quality problem causes", "cause analysis chart"],
+    "generate_flow_diagram": ["flowchart of process", "draw workflow steps", "decision tree drawing", "process diagram", "steps with arrows", "visualize procedure"],
+    "generate_funnel_chart": ["conversion rate visualization", "sales funnel graph", "drop off per stage", "marketing funnel", "visitors to buyers graph", "pipeline stages chart"],
+    "generate_histogram_chart": ["frequency distribution graph", "how are values distributed", "bins of data", "distribution of ages", "bell curve of data", "count per range graph"],
+    "generate_line_chart": ["plot values over time", "time series graph", "stock price graph", "temperature curve", "trend graph", "draw line graph"],
+    "generate_liquid_chart": ["percentage gauge", "water fill chart", "progress indicator graphic", "completion rate visual", "fill level chart", "single percent display"],
+    "generate_mind_map": ["brainstorm diagram", "visualize ideas around topic", "topic branches diagram", "concept map", "organize thoughts visually", "idea tree"],
+    "generate_network_graph": ["relationship diagram", "nodes and edges drawing", "social network visualization", "connections between people", "dependency graph picture", "link graph"],
+    "generate_organization_chart": ["company hierarchy diagram", "org chart", "reporting structure", "who reports to whom drawing", "team structure diagram", "management tree"],
+    "generate_path_map": ["draw travel route on map", "trip itinerary map", "route between places picture", "show journey stops", "day trip map", "hiking path map"],
+    "generate_pie_chart": ["show percentages as circle", "market share graph", "budget breakdown chart", "donut chart", "parts of a whole", "proportion graph"],
+    "generate_pin_map": ["mark places on map", "locations with markers", "show stores on map", "map of tourist spots", "plot points on map", "pins for addresses"],
+    "generate_radar_chart": ["spider chart", "compare products on several criteria", "skills profile graph", "multidimensional comparison", "strengths and weaknesses chart", "web chart"],
+    "generate_sankey_chart": ["flow between categories graph", "energy flow diagram", "user journey flows", "money flow visualization", "where do visitors go chart", "budget flow"],
+    "generate_scatter_chart": ["correlation plot", "relation between two variables", "height versus weight graph", "dots plot", "regression points", "xy plot"],
+    "generate_treemap_chart": ["nested rectangles chart", "disk usage visualization", "hierarchy sizes picture", "proportions of categories in blocks", "portfolio blocks chart", "space usage graph"],
+    "generate_venn_chart": ["overlapping circles diagram", "common elements of sets", "intersection picture", "what do groups share", "set overlap drawing", "similarities and differences circles"],
+    "generate_violin_chart": ["distribution density plot", "compare spread between groups", "probability density shape", "data distribution per category", "violin graph", "density of values"],
+    "generate_word_cloud_chart": ["most frequent words picture", "tag cloud", "visualize keywords", "words by size", "text frequency graphic", "popular terms image"]
+  }
+}

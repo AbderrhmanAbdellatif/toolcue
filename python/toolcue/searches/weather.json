@@ -1,0 +1,7 @@
+{
+  "about": "https://github.com/microagents/mcp-weather-free",
+  "searches": {
+    "get_weather": ["temperature at coordinates", "will it rain here", "forecast by latitude longitude", "weather at gps position", "wind and humidity now", "local conditions"],
+    "get_weather_by_city": ["weather in london", "is it raining in paris", "forecast for tomorrow in city", "temperature in berlin", "do i need an umbrella", "weekend weather"]
+  }
+}

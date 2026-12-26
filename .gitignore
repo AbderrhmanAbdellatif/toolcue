@@ -12,3 +12,4 @@ __pycache__/
 *.so
 node_modules/
 js/dist/
+js/data/searches/

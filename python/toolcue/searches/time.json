@@ -1,0 +1,7 @@
+{
+  "about": "https://github.com/modelcontextprotocol/servers/tree/main/src/time",
+  "searches": {
+    "get_current_time": ["what time is it", "time now in tokyo", "current date", "local time in city", "clock in other country", "today's date and hour"],
+    "convert_time": ["time difference between cities", "when is 3pm london in new york", "meeting time across time zones", "translate time to my zone", "utc to local time", "time zone calculator"]
+  }
+}

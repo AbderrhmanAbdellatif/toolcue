@@ -1,0 +1,11 @@
+{
+  "about": "https://github.com/jiayao/mcp-chess",
+  "searches": {
+    "get_board_visualization": ["show chess board", "picture of current position", "draw the board", "how does the game look", "see the pieces", "board image"],
+    "get_turn": ["who moves next", "whose move is it", "is it my turn", "white or black to play", "next player", "side to move"],
+    "get_valid_moves": ["which moves can i make", "legal chess moves", "possible moves now", "where can my knight go", "allowed moves", "move options"],
+    "make_move": ["play e4", "move my pawn", "move piece", "castle kingside", "take the bishop", "play next move"],
+    "new_game": ["start chess match", "play chess with me", "reset board", "begin new match", "play as black", "restart game"],
+    "find_position_in_pgn": ["find moment in chess game", "when was bishop on a3", "look up position in game record", "search recorded game", "position from pgn", "replay to position"]
+  }
+}

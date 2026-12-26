@@ -1,0 +1,19 @@
+{
+  "about": "https://github.com/CircleCI-Public/mcp-server-circleci",
+  "mcpServers": {"circleci": {"command": "npx", "args": ["-y", "@circleci/mcp-server-circleci@0.21.0"], "env": {"CIRCLECI_TOKEN": "none"}}},
+  "searches": {
+    "get_build_failure_logs": ["why did my build fail", "error output of ci", "logs of broken pipeline", "debug failed job", "build errors", "see what went wrong in circleci"],
+    "find_flaky_tests": ["tests that fail sometimes", "unstable tests", "intermittent failures", "unreliable test cases", "random test failures", "which tests are flaky"],
+    "get_latest_pipeline_status": ["is the build green", "did my pipeline pass", "ci status of branch", "is build still running", "last build result", "circleci status"],
+    "get_job_test_results": ["which tests failed", "are tests passing in ci", "test report", "failed test names", "unit test results", "test summary of job"],
+    "config_helper": ["check circleci yaml", "is my config valid", "fix ci configuration", "validate config.yml", "syntax error in pipeline config", "review circleci config"],
+    "run_pipeline": ["start build", "trigger ci on branch", "run circleci now", "launch pipeline", "kick off deployment pipeline", "build my branch"],
+    "list_followed_projects": ["my circleci projects", "which repos are on circleci", "project slug", "projects i follow", "available ci projects", "find project for build"],
+    "rerun_workflow": ["run build again", "retry failed job", "restart workflow", "rerun from failure", "try pipeline once more", "repeat ci run"],
+    "download_usage_api_data": ["circleci costs", "credit usage export", "how many build minutes used", "usage report csv", "ci spending", "download usage data"],
+    "find_underused_resource_classes": ["save money on ci", "jobs with too big machines", "reduce circleci cost", "cpu and ram usage of jobs", "oversized runners", "optimize resource class"],
+    "run_rollback_pipeline": ["undo deployment", "go back to previous version", "revert production release", "roll back release", "restore last working deploy", "deployment went wrong"],
+    "list_component_versions": ["which versions are deployed", "versions of component", "deploy history", "current version in production", "released component versions", "what is live"],
+    "list_artifacts": ["files from build", "download build output", "coverage report from ci", "binaries of job", "generated files in pipeline", "get artifact link"]
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "about": "https://github.com/narumiruna/yfinance-mcp",
+  "searches": {
+    "get_ticker_info": ["company fundamentals", "market cap and pe ratio", "stock key figures", "company profile and sector", "financial ratios", "is the stock expensive"],
+    "get_ticker_news": ["company news", "recent articles about stock", "headlines for ticker", "why did stock fall", "latest press on company", "market news"],
+    "search": ["find ticker symbol", "look up company on yahoo finance", "search stock by name", "which symbol has company", "finance search", "stock quotes and news"],
+    "get_top": ["best etfs in technology sector", "largest companies in sector", "top mutual funds", "growth companies list", "best performing stocks", "leading firms by industry"],
+    "get_price_history": ["past share prices", "historical stock chart data", "stock performance last year", "daily open high low close", "price trend", "backtest price data"]
+  }
+}

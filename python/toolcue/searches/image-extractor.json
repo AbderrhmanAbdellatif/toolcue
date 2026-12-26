@@ -1,0 +1,8 @@
+{
+  "about": "https://github.com/ifmelate/mcp-image-extractor",
+  "searches": {
+    "extract_image_from_file": ["read text from picture", "what is in this image", "ocr screenshot file", "describe local photo", "analyze image on disk", "look at png file"],
+    "extract_image_from_url": ["describe picture from link", "analyze online photo", "ocr image url", "what does this web image show", "view image from website", "read text in online image"],
+    "extract_image_from_base64": ["decode base64 picture", "analyze embedded image", "describe clipboard screenshot", "ocr base64 image", "image data string", "view inline image"]
+  }
+}

@@ -173,6 +173,25 @@ test("the report says what examples in the description change for the other sear
   assert.equal(report.withoutExamples, (create.withoutExamples + close.found) / 2);
 });
 
+test("the report tries each search with the others as examples", () => {
+  const tools = [tool("open", "Opens it."), tool("close", "Closes it."), tool("wait", "Waits.")];
+  const wanted = {
+    open: ["report a bug", "report the crash", "report a problem"],
+    close: ["done with ticket", "ticket is done", "report a bug"],
+    wait: ["wait"],
+  };
+  const { found, withExamples, agents } = check(tools, wanted, []);
+  // Each word of the last three is in the examples, and "a bug" is right for two tools.
+  assert.ok(found < 0.3 && withExamples > 0.9, `${found}, ${withExamples}`);
+  assert.equal(agents.length, 18);
+  for (const agent of agents) assert.ok(agent.withExamples >= agent.found, agent.name);
+  assert.equal(check(tools, {}, []).withExamples, null);
+
+  // A search does not count as found because another tool has the same one as an example.
+  const same = { open: ["report bugs", "zq"], close: ["zq", "report bugs"] };
+  assert.equal(check(tools, same, []).withExamples, 0);
+});
+
 test("a phrase within a sentence is not an example", () => {
   const examples = (description, text) =>
     check([tool("create_ticket", description)], { create_ticket: [text] }, []).tools[0].searches[0]
@@ -368,6 +387,32 @@ test("the command checks the servers of a file", () => {
   const none = run("check", setup({ mcpServers: { support: TICKETS } }), "--min", "10");
   assert.equal(none.status, 2);
   assert.match(none.stderr, /without searches that count, --min says nothing/);
+});
+
+test("the command knows popular servers without a file", () => {
+  const { status, stdout } = run("check", "--", process.execPath, FAKE, "git");
+  assert.equal(status, 0);
+  assert.match(stdout, /\nThe searches for 5 tools come with toolcue \(git\)\. Your own in a file/);
+  assert.match(
+    stdout,
+    /If the descriptions had the other searches as examples, it would be \d+%\./,
+  );
+  assert.match(stdout, /By agent: .*Codex \d+% \(\d+%\)/);
+  assert.equal(
+    run("check", "--prompt", "--", process.execPath, FAKE, "git").stdout,
+    "Every tool has searches.\n",
+  );
+
+  const support = { command: process.execPath, args: [FAKE, "git"], disabledTools: ["git_add"] };
+  const mcpServers = { support: { ...support, instructions: "Short." } };
+  const searches = { git_log: ["who did it"], "support/git_diff": [], git_add: ["stage it"] };
+  const file = setup({ mcpServers, searches });
+  const report = JSON.parse(run("check", file, "--json").stdout);
+  const texts = Object.fromEntries(report.tools.map(({ name, searches }) => [name, searches]));
+  assert.deepEqual(Object.keys(texts), ["git_commit", "git_diff", "git_log", "git_status"]);
+  assert.deepEqual([texts.git_log.length, texts.git_diff.length], [1, 0]);
+  assert.equal(texts.git_status.length, 6);
+  assert.equal(report.instructions.words, 1);
 });
 
 test("the command does not count what the description gives away", () => {

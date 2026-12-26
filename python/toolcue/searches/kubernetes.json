@@ -1,0 +1,27 @@
+{
+  "about": "https://github.com/Flux159/mcp-server-kubernetes",
+  "searches": {
+    "exec_in_pod": ["run command in container", "shell into pod", "open terminal in container", "execute script in pod", "check files inside container", "debug inside pod"],
+    "install_helm_chart": ["deploy app with helm", "install chart", "add nginx ingress to cluster", "helm install", "set up prometheus", "deploy package to kubernetes"],
+    "upgrade_helm_chart": ["update helm release", "new version of chart", "change helm values", "helm upgrade", "update deployed app", "apply new chart version"],
+    "uninstall_helm_chart": ["remove helm release", "delete installed chart", "helm uninstall", "take app off cluster", "undo helm installation", "clean up release"],
+    "kubectl_apply": ["deploy yaml to cluster", "apply manifest", "update deployment from file", "roll out configuration", "create resources from yaml", "change cluster state"],
+    "kubectl_context": ["switch cluster", "which cluster am i on", "change kube context", "list clusters", "use production cluster", "current context"],
+    "kubectl_create": ["create namespace", "make new deployment", "add secret", "create configmap", "new service in cluster", "start job"],
+    "kubectl_delete": ["remove pod", "delete deployment", "tear down service", "clean up namespace", "kill pod", "remove resource from cluster"],
+    "kubectl_describe": ["why is pod pending", "events of pod", "details of deployment", "pod does not start", "inspect service", "resource status details"],
+    "kubectl_generic": ["run any kubectl command", "kubectl top", "other cluster command", "custom kubectl arguments", "taint or label resource", "annotate resource"],
+    "kubectl_get": ["list pods", "which pods are running", "show services", "get deployments", "cluster resources overview", "status of nodes"],
+    "kubectl_logs": ["why did pod crash", "container output", "application log in cluster", "errors of deployment", "tail pod logs", "crashloop log"],
+    "explain_resource": ["what does this field mean", "documentation of deployment spec", "kubernetes api fields", "how to write ingress yaml", "allowed fields in manifest", "schema of resource"],
+    "list_api_resources": ["which resource types exist", "custom resources in cluster", "crds installed", "kinds supported by cluster", "short names of resources", "api groups"],
+    "kubectl_patch": ["change one field of deployment", "update image tag", "modify resource without yaml", "edit service port", "partial update of resource", "add environment variable"],
+    "kubectl_reconnect": ["cluster connection lost", "reconnect to cluster", "api server not reachable", "refresh kubernetes connection", "connection stale after upgrade", "reset client"],
+    "kubectl_rollout": ["restart deployment", "undo deployment", "roll back to previous version", "rollout status", "rollout history", "pause rollout"],
+    "kubectl_scale": ["more replicas", "scale up app", "reduce number of pods", "set replicas to zero", "increase instances", "handle more traffic"],
+    "node_management": ["drain node for maintenance", "take node out of service", "cordon node", "make node schedulable again", "prepare node upgrade", "evacuate node"],
+    "ping": ["is server alive", "check connection", "test if reachable", "health check", "still responding", "connection test"],
+    "port_forward": ["open service on localhost", "access pod locally", "connect to database in cluster", "local port to pod", "reach internal service", "tunnel to cluster"],
+    "stop_port_forward": ["close local tunnel", "end port forwarding", "stop access to pod", "free local port", "disconnect from service", "kill forward"]
+  }
+}

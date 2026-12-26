@@ -1,0 +1,19 @@
+{
+  "about": "https://github.com/NeekChaw/mcp-server-okppt",
+  "searches": {
+    "insert_svg": ["add vector graphic to slide", "place picture in powerpoint", "put illustration into presentation", "add image to pptx", "embed drawing in slide", "insert graphic at position"],
+    "list_files": ["show pptx files in folder", "which files are in directory", "list svg files", "browse folder", "find presentations", "directory contents"],
+    "get_file_info": ["does file exist", "file size", "check file status", "file details", "is the file there", "file properties"],
+    "convert_svg_to_png": ["vector image to png", "rasterize svg", "export svg as picture", "turn svg into bitmap", "save svg as image", "svg converter"],
+    "get_pptx_info": ["how many slides", "presentation details", "slide count of powerpoint", "info about pptx file", "number of pages in deck", "check presentation file"],
+    "save_svg_code": ["write svg to file", "store vector graphic", "create svg file from code", "save drawing", "export svg markup", "keep svg source"],
+    "delete_slide": ["remove page from powerpoint", "drop slide number three", "cut slide from deck", "erase slide", "take out slide", "delete presentation page"],
+    "insert_blank_slide": ["add empty slide", "new page in powerpoint", "create blank slide at position", "insert empty page in deck", "add slide to presentation", "extra slide"],
+    "copy_svg_slide": ["duplicate slide with graphics", "copy slide to other presentation", "clone slide", "reuse slide from deck", "repeat slide", "transfer slide between pptx"],
+    "svg_prompt": ["design instructions for slide", "prompt for better presentation design", "how to make nice slides", "refine slide design request", "slide style guidance", "design master prompt"],
+    "analyze_presentation_layouts": ["which layouts does template have", "inspect powerpoint template", "placeholders in pptx", "slide master details", "layout names", "understand presentation structure"],
+    "add_slide_with_layout": ["new slide using template layout", "add title and content slide", "insert slide from master", "create slide with layout", "add section slide", "slide with predefined layout"],
+    "clear_placeholders_from_slides": ["empty text boxes on slides", "remove placeholder text", "reset slide content", "wipe template text", "delete sample text in slides", "blank out slides"],
+    "set_placeholder_value": ["fill in slide title", "write text into slide", "change slide text", "set subtitle", "put content in placeholder", "edit text box in powerpoint"]
+  }
+}

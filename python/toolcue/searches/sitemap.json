@@ -1,0 +1,9 @@
+{
+  "about": "https://github.com/mugoosse/sitemap-mcp-server",
+  "searches": {
+    "get_sitemap_tree": ["structure of website", "site hierarchy", "how is website organized", "overview of all sections of site", "site map as tree", "website navigation structure"],
+    "get_sitemap_pages": ["list all pages of website", "every url on domain", "find blog posts of site", "which pages does site have", "crawl website urls", "page list"],
+    "get_sitemap_stats": ["how many pages has website", "site size", "last modified pages count", "website statistics", "number of urls", "sitemap summary"],
+    "parse_sitemap_content": ["read sitemap.xml text", "extract urls from xml", "parse sitemap file", "analyze pasted sitemap", "urls in sitemap code", "sitemap xml to list"]
+  }
+}

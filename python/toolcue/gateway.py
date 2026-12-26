@@ -14,8 +14,9 @@
 A server with `"disabled": true` stays off, and so do the tools in `"disabledTools"`. A remote
 server that wants you to sign in opens your browser.
 
-The file can also have the `"searches"` of `npx toolcue check`: what an agent may search for, for
-each tool. Then a search finds the tool by these words too. The model does not see them.
+For popular servers, `toolcue` knows what agents search for to find each tool, so a search finds
+the tool by these words too. The model does not see them. Your own can be in the file, as the
+`"searches"` of `npx toolcue check`.
 
 The gateway learns from the calls: when a tool that a search showed did its work, later searches
 with the same words find it. `lessons.jsonl` keeps this for the next start. It holds what the
@@ -38,6 +39,7 @@ from pathlib import Path
 from typing import Any
 
 from . import HOW_TO_SEARCH, Index, __version__
+from ._known import known
 from ._rank import read_lessons, write_lesson
 
 try:
@@ -200,13 +202,16 @@ class Upstream:
             for tool in listed
             if tool.name not in off
         }
+        # Also the disabled tools say which server it is.
+        popular = known(f"{self.name} {client.server_info.name}", [tool.name for tool in listed])
         self._index.remove_server(self.name)
-        self._index.add([self._findable(tool) for tool in self.tools.values()], self.name)
+        self._index.add([self._findable(tool, popular) for tool in self.tools.values()], self.name)
 
-    def _findable(self, tool: dict[str, Any]) -> dict[str, Any]:
+    def _findable(self, tool: dict[str, Any], popular: Searches) -> dict[str, Any]:
         """The tool as the index gets it, with the searches that are for it."""
-        names = (tool["name"], f"{self.name}/{tool['name']}")
-        searches = [text for name in names for text in self._searches.get(name, ())]
+        name = tool["name"]
+        own = [self._searches[key] for key in (name, f"{self.name}/{name}") if key in self._searches]
+        searches = [text for texts in own or [popular.get(name, ())] for text in texts]
         return {**tool, "description": "\n".join([tool.get("description", ""), *searches])}
 
     async def _on_message(self, message: Any) -> None:
@@ -497,8 +502,8 @@ async def _try(gateway: Gateway, query: str) -> None:
 
 
 def main() -> None:
-    if sys.argv[1:2] == ["check"]:
-        raise SystemExit("toolcue: the check is in the npm package: npx toolcue check toolcue.json")
+    if sys.argv[1:2] in (["check"], ["wrap"]):
+        raise SystemExit(f"toolcue: this is in the npm package: npx toolcue {sys.argv[1]}")
     about = "An MCP server that puts all your MCP servers behind two tools: search_tools and call_tool."
     parser = argparse.ArgumentParser(prog="toolcue", description=about)
     parser.add_argument("servers", type=Path, help='a JSON file with "mcpServers"')

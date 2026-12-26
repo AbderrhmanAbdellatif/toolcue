@@ -1,0 +1,8 @@
+{
+  "about": "https://github.com/exa-labs/exa-mcp-server",
+  "mcpServers": {"exa": {"command": "npx", "args": ["-y", "exa-mcp-server@3.7.0"]}},
+  "searches": {
+    "web_search_exa": ["search the internet", "look something up online", "latest news about", "find articles", "google this", "find company website"],
+    "web_fetch_exa": ["read web page", "open link", "get text of article", "content of url", "website as markdown", "scrape page"]
+  }
+}

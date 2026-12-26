@@ -1,0 +1,8 @@
+{
+  "about": "https://github.com/mikechao/metmuseum-mcp",
+  "searches": {
+    "list-departments": ["museum collections overview", "sections of the met", "which art areas does museum have", "met curatorial departments", "categories of art", "museum divisions"],
+    "search-museum-objects": ["find paintings by van gogh", "search art collection", "artworks about cats", "egyptian artifacts", "look for sculpture", "find artwork by title"],
+    "get-museum-object": ["details of artwork", "image of painting", "who made this artwork", "artwork by id", "painting information", "museum piece details"]
+  }
+}

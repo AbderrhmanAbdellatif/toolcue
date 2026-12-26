@@ -1,0 +1,9 @@
+{
+  "about": "https://github.com/QuantGeekDev/docker-mcp",
+  "searches": {
+    "create-container": ["run docker image", "start nginx container", "launch database in docker", "new container with port", "spin up redis", "docker run"],
+    "deploy-compose": ["start several containers together", "docker compose up", "run stack from yaml", "launch app with database", "deploy services", "multi container application"],
+    "get-logs": ["container output", "why did container crash", "docker logs", "see errors of container", "debug container", "last lines of container log"],
+    "list-containers": ["which containers are running", "docker ps", "show docker containers", "stopped containers", "container status", "what is running in docker"]
+  }
+}

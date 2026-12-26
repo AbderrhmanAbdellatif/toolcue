@@ -29,7 +29,7 @@ One MCP server in front of all your others. The model gets two tools, `search_to
 }
 ```
 
-`servers.json` holds your other servers, in the same format. The gateway connects to local and remote ones, and learns from the calls. `lessons.jsonl` keeps what it learned for the next start. To see in a terminal what a search finds:
+`servers.json` holds your other servers, in the same format. The gateway connects to local and remote ones, knows what agents search for in [popular ones](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/WRAP.md#popular-servers), and learns from the calls. `lessons.jsonl` keeps what it learned for the next start. To see in a terminal what a search finds:
 
 ```sh
 uvx --python 3.13 "toolcue[mcp]" /home/me/servers.json --search "read a file"

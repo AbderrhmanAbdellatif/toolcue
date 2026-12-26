@@ -6,7 +6,25 @@ Tool search for AI agents. Give it hundreds of tools and a short request, and it
 |---|---|
 | [AI SDK](#ai-sdk), [TanStack AI](#tanstack-ai), [Strands Agents](#strands-agents), the [Claude API](#claude-api) or [none of them](#on-its-own) | `npm install toolcue` |
 | [Pi](#pi), the coding agent | `pi install npm:toolcue` |
+| MCP servers in an agent with a tool search, such as Codex | [`npx -y toolcue wrap --`](#your-agent-does-not-find-a-tool) before the command of a server |
 | Your own MCP server, which agents should find | [`npx toolcue check`](#do-agents-find-your-tools) |
+
+## Your agent does not find a tool?
+
+Agents with many MCP servers search for tools, mostly by words, and descriptions often lack these words. In the settings of your agent, put `toolcue wrap` before the command of a server:
+
+```json
+{
+  "mcpServers": {
+    "sentry": {
+      "command": "npx",
+      "args": ["-y", "toolcue", "wrap", "--", "npx", "-y", "@sentry/mcp-server"]
+    }
+  }
+}
+```
+
+It starts the server and passes everything on, but the descriptions get examples of what agents search for. It knows them for 1,212 tools of 88 popular servers, and takes [your own](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/WRAP.md#all-other-servers) for all others. In a test with 525 tools of 69 servers, 18 tool searches showed a needed tool 11 to 14 points more often. [WRAP.md](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/WRAP.md) has the details and the limits.
 
 ## Do agents find your tools?
 
@@ -16,7 +34,7 @@ For the makers of MCP servers. The command tries searches for your tools in the 
 npx toolcue check -- node server.js            # or the URL of your server
 ```
 
-It prints a prompt, with which a model writes what agents would search for. Put the answer into a file, next to how your server starts:
+For popular servers, it knows what agents search for. For others, it prints a prompt, with which a model writes it. Put the answer into a file, next to how your server starts:
 
 ```json
 {
@@ -33,7 +51,7 @@ It prints a prompt, with which a model writes what agents would search for. Put 
 npx toolcue check toolcue.json --min 60        # exit code 1 if the tools are shown less often
 ```
 
-Then it says how many of the 18 show each tool for each search, which tool comes first instead, which words are not in its definition, and whether the instructions of your server hide its tools. In a test with 76 tools, three examples of searches at the end of the description raised the tasks for which a tool was shown from 70% to 91%. [CHECK.md](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/CHECK.md) has the details, the limits, and the GitHub Action.
+Then it says how many of the 18 show each tool for each search, which tool comes first instead, which words are not in its definition, what examples in the descriptions would change, and whether the instructions of your server hide its tools. In a test with 76 tools, three examples of searches at the end of the description raised the tasks for which a tool was shown from 70% to 91%. [CHECK.md](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/CHECK.md) has the details, the limits, and the GitHub Action.
 
 ## AI SDK
 

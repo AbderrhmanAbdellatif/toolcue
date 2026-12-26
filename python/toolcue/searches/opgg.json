@@ -1,0 +1,27 @@
+{
+  "about": "https://github.com/opgginc/opgg-mcp",
+  "searches": {
+    "lol-champion-leader-board": ["best players of a champion", "top ahri mains", "who plays yasuo best", "league of legends champion experts", "highest winrate one tricks", "champion mastery ranking"],
+    "lol-champion-analysis": ["champion build guide", "best items and runes for champion", "league of legends counter picks", "skill order for ahri", "champion win rate", "how to play champion"],
+    "lol-champion-meta-data": ["champion statistics league of legends", "champion info", "champion base data", "champion performance stats", "list of lol champions", "champion details"],
+    "lol-champion-skin-sale": ["lol skins on sale", "discounted champion skins", "skin deals this week", "cheap skins league of legends", "skin shop discounts", "skin prices"],
+    "lol-summoner-search": ["look up league of legends player", "player rank lol", "check summoner profile", "what rank is player", "player win rate league", "find lol account"],
+    "lol-champion-positions-data": ["lol tier list", "best mid lane champions", "strongest top laners", "champion ban rate by role", "meta champions by lane", "which champion for jungle"],
+    "lol-summoner-game-history": ["last games of lol player", "match history league of legends", "recent matches of summoner", "how did player perform", "past ranked games", "review my lol games"],
+    "lol-summoner-renewal": ["refresh player stats op.gg", "update summoner profile", "reload lol player data", "sync latest matches", "renew league account data", "outdated player stats"],
+    "lol-brawl-champion-tier-rank": ["brawl mode tier list", "best champions for brawl", "brawl meta", "strongest brawl picks", "lol brawl ranking", "brawl win rates"],
+    "esports-lol-schedules": ["when is next lol match", "upcoming esports games", "league worlds schedule", "lck match dates", "pro league of legends calendar", "esports fixtures"],
+    "esports-lol-team-standings": ["lck standings", "league table lol esports", "team rankings lpl", "which team leads the league", "pro team win loss record", "esports ranking table"],
+    "tft-meta-trend-deck-list": ["best tft comps", "teamfight tactics meta teams", "strongest tft compositions", "tft tier list comps", "which deck to play tft", "current tft meta"],
+    "tft-meta-item-combinations": ["tft item recipes", "combine components teamfight tactics", "how to craft tft item", "item cheat sheet tft", "which components make item", "item combining guide"],
+    "tft-champion-item-build": ["best items for tft champion", "what items on carry unit", "tft item build", "teamfight tactics champion items", "items for unit", "best in slot tft"],
+    "tft-recommend-champion-for-item": ["who should hold this tft item", "which champion uses this item", "best carrier for item tft", "champion for item teamfight tactics", "item holder suggestion", "put item on whom"],
+    "tft-play-style-comment": ["how to play tft champion", "teamfight tactics playstyle tips", "tft strategy advice", "unit play style", "tft champion comments", "playing advice tft"],
+    "valorant-meta-maps": ["valorant map list", "map information valorant", "valorant maps overview", "which maps exist in valorant", "valorant map pool", "map details"],
+    "valorant-meta-characters": ["valorant agents list", "agent abilities valorant", "agent information", "valorant agent roles", "all valorant characters", "agent details"],
+    "valorant-leaderboard": ["top valorant players", "valorant ranking by region", "best radiant players", "valorant ladder", "highest ranked players", "region leaderboard valorant"],
+    "valorant-agents-composition-with-map": ["best agents for map valorant", "team comp for ascent", "which agents to pick on map", "valorant team composition", "strongest lineup by map", "agent picks haven"],
+    "valorant-characters-statistics": ["valorant agent win rates", "agent pick rate", "which valorant agent is strongest", "agent stats by map", "agent tier list", "kda of agents"],
+    "valorant-player-match-history": ["recent valorant games of player", "player match history valorant", "look up riot id matches", "last matches valorant account", "valorant player performance", "my valorant games"]
+  }
+}

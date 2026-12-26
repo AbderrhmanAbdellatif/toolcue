@@ -1,0 +1,17 @@
+{
+  "about": "https://github.com/jagan-shanmugam/open-streetmap-mcp",
+  "searches": {
+    "geocode_address": ["coordinates of an address", "latitude and longitude of place", "where is this address", "find location on map", "convert address to gps", "locate landmark"],
+    "reverse_geocode": ["address from coordinates", "what is at this gps position", "which street is this point", "lat lon to place name", "identify location by coordinates", "nearest address"],
+    "find_nearby_places": ["restaurants near me", "what is around here", "cafes close to hotel", "points of interest nearby", "shops in walking distance", "things near this location"],
+    "get_route_directions": ["how to get from a to b", "driving directions", "walking route", "distance between two places", "travel time by car", "navigate to destination"],
+    "search_category": ["all hospitals in area", "find hotels in city district", "list museums in region", "places of a type on map", "pharmacies in town", "locate gas stations"],
+    "suggest_meeting_point": ["where should we meet", "halfway point between friends", "best place to meet for everyone", "central location for group", "middle location between addresses", "meetup spot"],
+    "explore_area": ["what is this neighborhood like", "overview of a district", "amenities in area", "discover a part of town", "area guide", "what does this place offer"],
+    "find_schools_nearby": ["schools near home", "kindergartens in area", "universities close by", "primary school near address", "education near apartment", "find high school"],
+    "analyze_commute": ["how long to get to work", "compare commute by bike and car", "travel time home to office", "daily commute options", "best way to work", "commuting distance"],
+    "find_ev_charging_stations": ["charge my electric car", "tesla charger nearby", "ev chargers near me", "charging points on map", "fast charging station", "where to charge"],
+    "analyze_neighborhood": ["is this a good area to live", "walkability of neighborhood", "livability score", "moving to this district", "quality of life in area", "compare places to live"],
+    "find_parking_facilities": ["where can i park", "parking garage near", "car park close to venue", "free street parking", "parking lots downtown", "park my car"]
+  }
+}

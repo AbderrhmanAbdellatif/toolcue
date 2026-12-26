@@ -1,0 +1,12 @@
+{
+  "about": "https://github.com/zazencodes/random-number-mcp",
+  "searches": {
+    "random_int": ["roll dice", "pick a number between 1 and 100", "random whole number", "lottery number", "draw number", "guess number game"],
+    "random_float": ["random decimal number", "probability value between 0 and 1", "random real number", "fractional random value", "simulate measurement", "uniform random value"],
+    "random_choices": ["pick random item from list", "weighted draw", "choose winner with repetition", "random selection with probabilities", "draw with replacement", "pick several names randomly"],
+    "random_shuffle": ["mix up list", "random order of names", "shuffle cards", "randomize sequence", "reorder randomly", "random team order"],
+    "random_sample": ["draw winners without duplicates", "pick three different names", "raffle winners", "unique random selection", "select subset at random", "choose team members randomly"],
+    "secure_token_hex": ["generate api key", "create secret token", "random password string", "session token", "cryptographic key", "secret for app"],
+    "secure_random_int": ["cryptographically safe random number", "secure pin code", "unpredictable number", "one time code", "safe lottery draw", "random number for security"]
+  }
+}

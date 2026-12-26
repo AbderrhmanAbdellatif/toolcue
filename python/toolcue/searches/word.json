@@ -1,0 +1,29 @@
+{
+  "about": "https://github.com/gongrzhe/office-word-mcp-server",
+  "searches": {
+    "create_document": ["new word file", "start docx document", "write report in word", "make letter", "empty word document", "create docx"],
+    "copy_document": ["duplicate word file", "save docx under other name", "make backup of document", "clone word document", "copy of report", "docx duplicate"],
+    "get_document_info": ["author of word document", "word count", "number of pages", "document properties", "when was docx changed", "word file details"],
+    "get_document_text": ["read word document", "what does this docx say", "get content of word file", "text from docx", "open document and read", "full text of report"],
+    "get_document_outline": ["headings of document", "structure of report", "table of contents of docx", "sections in word file", "how is document organized", "chapter overview"],
+    "list_available_documents": ["which word files are there", "find docx files in folder", "show my documents", "documents in directory", "word files list", "available reports"],
+    "add_paragraph": ["write text into word", "append text to document", "insert new section text", "add sentence to report", "body text docx", "put text in word file"],
+    "add_heading": ["insert title in document", "section title word", "add chapter title", "headline in docx", "subheading", "heading level two"],
+    "add_picture": ["insert photo into word document", "put image in report", "add logo to docx", "place screenshot in document", "embed figure", "picture in word"],
+    "add_table": ["insert table in word", "rows and columns in document", "table with data in docx", "comparison table in report", "make grid in word", "tabular data in document"],
+    "add_page_break": ["start new page in word", "next section on new page", "insert break", "force new page", "split pages", "page separation docx"],
+    "delete_paragraph": ["remove text from word document", "delete section of docx", "erase paragraph", "cut text from report", "drop second paragraph", "remove passage"],
+    "search_and_replace": ["change word everywhere in document", "find and replace docx", "replace name in letter", "swap text in word file", "update company name in document", "correct term in all places"],
+    "create_custom_style": ["define text style in word", "new formatting style", "house style for document", "reusable format docx", "style with font and color", "heading style of my own"],
+    "format_text": ["make text bold in word", "change font color", "italic words in docx", "underline phrase", "font size of text", "highlight part of paragraph"],
+    "format_table": ["borders for word table", "shade table header", "table design in docx", "style table", "make table look nice", "color table rows"],
+    "protect_document": ["password for word file", "lock document", "encrypt docx", "restrict access to report", "secure word document", "make document confidential"],
+    "unprotect_document": ["remove password from word", "unlock docx", "open protected document", "decrypt word file", "take off document protection", "disable password"],
+    "add_footnote_to_document": ["insert footnote in word", "note at bottom of page", "citation footnote", "source reference in docx", "footnote for paragraph", "annotation below page"],
+    "add_endnote_to_document": ["insert endnote", "note at end of document", "references at end of docx", "endnote citation word", "source at end of report", "closing notes"],
+    "customize_footnote_style": ["change footnote numbering", "footnote format word", "roman numerals for footnotes", "font of footnotes", "footnote symbols", "style of notes"],
+    "get_paragraph_text_from_document": ["read one paragraph of docx", "third paragraph text", "quote passage from word file", "get single section text", "text of specific paragraph", "read part of document"],
+    "find_text_in_document": ["search in word file", "where is word mentioned in docx", "find phrase in report", "does document contain term", "locate text", "occurrences of name in document"],
+    "convert_to_pdf": ["word to pdf", "save docx as pdf", "export report to pdf", "print document to pdf", "make pdf from word", "docx as pdf"]
+  }
+}

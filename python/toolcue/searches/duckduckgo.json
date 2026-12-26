@@ -1,0 +1,6 @@
+{
+  "about": "https://github.com/zhsama/duckduckgo-mcp-server",
+  "searches": {
+    "duckduckgo_web_search": ["search the internet", "look something up online", "google this", "find websites about", "latest information on the web", "online search engine"]
+  }
+}

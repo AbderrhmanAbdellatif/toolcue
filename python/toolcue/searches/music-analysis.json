@@ -1,0 +1,13 @@
+{
+  "about": "https://github.com/hugohow/mcp-music-analysis",
+  "searches": {
+    "load": ["open song file", "import mp3", "read audio", "prepare music for analysis", "load wav", "use sound file"],
+    "get_duration": ["how long is the song", "length of audio", "track length in seconds", "song duration", "playing time", "audio length"],
+    "tempo": ["beats per minute of song", "how fast is this track", "bpm detection", "speed of music", "find tempo", "rhythm speed"],
+    "chroma_cqt": ["which key is the song in", "chords of track", "pitch content", "notes in music", "harmony analysis", "chromagram"],
+    "mfcc": ["timbre of audio", "audio features for classification", "sound fingerprint", "genre recognition features", "spectral features", "voice characteristics"],
+    "beat_track": ["when are the beats", "beat positions", "detect rhythm", "beat times of song", "sync to beat", "find downbeats"],
+    "download_from_url": ["get audio file from link", "download mp3", "save song from website", "fetch sound online", "load music from web", "audio by url"],
+    "download_from_youtube": ["get music from youtube video", "youtube to mp3", "save audio of video", "download song youtube", "extract sound from video", "youtube audio"]
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "about": "https://github.com/microsoft/playwright-mcp",
+  "mcpServers": {"playwright": {"command": "npx", "args": ["-y", "@playwright/mcp@0.0.88"]}},
+  "searches": {
+    "browser_close": ["close browser", "quit chrome", "end browser session", "shut down browser", "close all tabs", "stop browsing"],
+    "browser_resize": ["change window size", "set viewport", "test mobile screen size", "make browser smaller", "responsive layout test", "set screen resolution"],
+    "browser_console_messages": ["read javascript errors", "browser console logs", "check console errors", "debug page errors", "show console output", "see js warnings"],
+    "browser_handle_dialog": ["accept alert popup", "dismiss confirm box", "click ok on popup", "answer javascript prompt", "handle alert", "close pop-up message"],
+    "browser_emulate_media": ["dark mode test", "switch to dark theme", "print view css", "simulate reduced motion", "high contrast mode", "test color scheme"],
+    "browser_evaluate": ["run javascript in page", "execute js", "get element property", "scroll to bottom of page", "run script in browser", "read value from dom"],
+    "browser_file_upload": ["upload file to website", "attach document to form", "choose file", "submit image", "add attachment", "upload photo"],
+    "browser_drop": ["drop file onto page", "drag file into upload area", "drag and drop upload", "drop image on zone", "paste data onto element", "dropzone upload"],
+    "browser_find": ["search text on page", "find word on website", "locate text in page", "check if page contains text", "look for phrase on page", "regex search page"],
+    "browser_fill_form": ["fill out form", "enter contact details", "complete registration form", "fill in login fields", "populate form", "enter several inputs"],
+    "browser_press_key": ["press enter", "hit escape key", "keyboard shortcut", "send keystroke", "press tab", "arrow down key"],
+    "browser_type": ["enter text in search box", "type into input", "write in text field", "input username", "fill text box", "type message"],
+    "browser_navigate": ["open website", "go to url", "visit web page", "load page", "open link in browser", "browse to site"],
+    "browser_navigate_back": ["go back", "previous page", "back button", "return to last page", "browser history back", "undo navigation"],
+    "browser_network_requests": ["see network traffic", "list api calls of page", "check failed requests", "monitor xhr", "inspect http requests", "show loaded resources"],
+    "browser_network_request": ["see response body", "request headers", "view api response", "inspect single request", "get json returned by call", "details of failed request"],
+    "browser_run_code_unsafe": ["run playwright script", "execute automation code", "custom playwright code", "run test snippet", "script several browser steps", "playwright api call"],
+    "browser_take_screenshot": ["capture page image", "take screenshot", "save picture of website", "screen capture", "full page screenshot", "photo of element"],
+    "browser_snapshot": ["read page content", "get page structure", "what is on the page", "accessibility tree", "list elements on page", "see page text"],
+    "browser_click": ["click button", "press link", "click on element", "tap submit", "double click item", "right click"],
+    "browser_drag": ["drag and drop", "move slider", "reorder list items", "drag card to column", "drag element", "move item on board"],
+    "browser_hover": ["mouse over element", "show tooltip", "open dropdown menu on hover", "hover link", "move mouse to element", "reveal submenu"],
+    "browser_select_option": ["choose from dropdown", "pick country from list", "select value in menu", "set select box", "change dropdown", "choose option"],
+    "browser_tabs": ["open new tab", "switch tab", "close tab", "list open tabs", "go to other tab", "change browser tab"],
+    "browser_wait_for": ["wait until page loads", "wait for element", "pause few seconds", "delay", "wait for text", "sleep until ready"]
+  }
+}

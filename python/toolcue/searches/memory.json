@@ -1,0 +1,15 @@
+{
+  "about": "https://github.com/modelcontextprotocol/servers/tree/main/src/memory",
+  "mcpServers": {"memory": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-memory@2.2.4"]}},
+  "searches": {
+    "create_entities": ["save information to memory", "remember user preference", "store note about person", "create memory entry", "save fact for later", "add new contact to memory"],
+    "create_relations": ["link two memories", "connect person to company", "save relationship between people", "add connection between notes", "store who works where", "relate saved items"],
+    "add_observations": ["update memory", "add fact to existing memory", "remember new detail about person", "append note to entry", "save additional information", "update user profile"],
+    "delete_entities": ["forget person", "delete memory entry", "remove saved note", "clear stored information", "erase memory", "delete saved contact"],
+    "delete_observations": ["forget detail", "remove fact from memory", "delete outdated information", "correct saved memory", "erase note about user", "remove wrong preference"],
+    "delete_relations": ["unlink two memories", "remove connection between people", "delete relationship", "disconnect saved items", "remove link between notes", "erase association"],
+    "read_graph": ["read all memories", "load saved context", "show everything remembered", "get full memory", "list stored information", "recall what you know about user"],
+    "search_nodes": ["search memory", "find saved information", "recall user preference", "look up remembered fact", "find note about person", "query stored knowledge"],
+    "open_nodes": ["get memory by name", "read saved entry", "show details of saved person", "load specific memories", "open note by name", "retrieve stored contact"]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "about": "https://github.com/baranwang/mcp-trends-hub",
+  "searches": {
+    "get-36kr-trending": ["chinese startup news", "36kr hot articles", "venture funding news china", "tech business headlines china", "investment news startups", "trending business china"],
+    "get-9to5mac-news": ["apple news", "iphone rumors", "new ios release news", "mac hardware news", "latest about apple products", "ipad announcements"],
+    "get-bbc-news": ["world news headlines", "uk news today", "bbc latest stories", "international politics news", "global current events", "british news"],
+    "get-bilibili-rank": ["popular videos bilibili", "trending chinese videos", "top anime videos", "bilibili ranking", "hot videos china", "most watched on bilibili"],
+    "get-douban-rank": ["popular chinese movies", "top rated films douban", "trending tv series china", "best books douban", "movie ranking", "movies people like now"],
+    "get-douyin-trending": ["douyin hot topics", "tiktok china trends", "viral topics in china", "trending short videos", "douyin hot search", "what is viral on tiktok"],
+    "get-gcores-new": ["video game news chinese", "game reviews gcores", "gaming culture articles", "new games china", "game industry news", "gamer news"],
+    "get-ifanr-news": ["gadget news china", "tech product news ifanr", "consumer electronics headlines", "digital device news", "chinese technology news", "new phones news"],
+    "get-infoq-news": ["software development news", "software architecture articles", "cloud computing news", "infoq latest", "developer news", "enterprise tech articles"],
+    "get-juejin-article-rank": ["popular programming articles chinese", "frontend articles juejin", "trending developer posts china", "top coding tutorials", "juejin ranking", "hot backend articles"],
+    "get-netease-news-trending": ["netease hot news", "chinese headlines today", "popular news china", "163 news", "trending chinese stories", "social news china"],
+    "get-nytimes-news": ["new york times headlines", "us news today", "nyt articles", "american politics news", "latest from new york times", "international news in english"],
+    "get-smzdm-rank": ["shopping deals china", "product discounts", "what is worth buying", "bargain recommendations", "hot deals smzdm", "coupons and sales"],
+    "get-sspai-rank": ["productivity app recommendations", "sspai popular articles", "efficiency tools articles", "app reviews chinese", "digital lifestyle posts", "software tips"],
+    "get-tencent-news-trending": ["tencent hot news", "qq news headlines", "trending news in china", "popular stories tencent", "entertainment and sports news china", "chinese current affairs"],
+    "get-thepaper-trending": ["the paper hot news", "in depth chinese journalism", "pengpai headlines", "political news china", "trending reports", "serious chinese news"],
+    "get-theverge-news": ["the verge articles", "technology news english", "latest gadgets news", "tech company news", "silicon valley headlines", "consumer tech reviews"],
+    "get-toutiao-trending": ["toutiao headlines", "hot topics china today", "popular chinese news feed", "jinri toutiao trending", "trending stories china", "what is china reading"],
+    "get-weibo-trending": ["weibo hot search", "trending on chinese social media", "celebrity gossip china", "weibo topics today", "viral posts china", "social media trends china"],
+    "get-weread-rank": ["popular chinese books", "bestselling novels wechat reading", "book ranking", "what to read chinese", "trending ebooks", "new book recommendations"],
+    "get-zhihu-trending": ["zhihu hot questions", "popular discussions china", "chinese quora trending", "hot topics zhihu", "trending questions and answers", "what do chinese people discuss"]
+  }
+}

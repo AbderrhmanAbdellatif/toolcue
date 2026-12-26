@@ -1,0 +1,6 @@
+{
+  "about": "https://github.com/rtuin/mcp-mermaid-validator",
+  "searches": {
+    "validateMermaid": ["check diagram syntax", "render mermaid to svg", "is my flowchart code correct", "draw diagram from code", "fix mermaid error", "preview sequence diagram"]
+  }
+}

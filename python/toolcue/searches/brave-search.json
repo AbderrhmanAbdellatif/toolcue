@@ -1,0 +1,14 @@
+{
+  "about": "https://github.com/brave/brave-search-mcp-server",
+  "searches": {
+    "brave_web_search": ["search the internet", "look something up online", "google this", "find websites", "current information", "restaurants near me"],
+    "brave_local_search": ["restaurants nearby", "opening hours of shop", "find business in city", "phone number of store", "cafes near address", "ratings of local place"],
+    "brave_place_search": ["places to visit in city", "museums near me", "points of interest", "find location", "what is around this address", "hotels in area"],
+    "brave_video_search": ["find videos about topic", "tutorial video", "youtube clip", "how to video", "watch interview", "movie trailer"],
+    "brave_image_search": ["find pictures", "photos of", "look for image", "illustrations of topic", "what does it look like", "wallpaper picture"],
+    "brave_news_search": ["latest news", "what happened today", "headlines about topic", "recent articles", "breaking news", "press coverage"],
+    "brave_llm_context": ["read content of search results", "facts with text from pages", "background for answer", "web content for question", "detailed information online", "source texts about topic"],
+    "brave_answers": ["answer question from web", "quick answer with sources", "ask the internet", "explain current topic", "up to date answer", "what is the answer to"],
+    "brave_summarizer": ["summary of search results", "short overview from web", "summarize what the web says", "condensed search answer", "key points online", "digest of results"]
+  }
+}

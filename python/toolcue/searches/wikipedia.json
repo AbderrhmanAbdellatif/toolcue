@@ -1,0 +1,14 @@
+{
+  "about": "https://github.com/Rudra-ravi/wikipedia-mcp",
+  "searches": {
+    "search_wikipedia": ["find encyclopedia article", "look up topic", "background information about", "who was this person", "general knowledge lookup", "wiki page for"],
+    "get_article": ["read whole wiki page", "full encyclopedia text", "everything about topic", "open wikipedia page", "article text", "complete page content"],
+    "get_summary": ["short introduction to topic", "brief overview wiki", "what is this in a nutshell", "summary of person", "quick facts paragraph", "first paragraph of article"],
+    "summarize_article_for_query": ["what does wikipedia say about question", "answer question from wiki page", "relevant part of article", "focused summary", "summary about specific aspect", "find answer in article"],
+    "summarize_article_section": ["summarize history section", "short version of chapter in article", "condense part of wiki page", "section overview", "brief of early life section", "shorten one section"],
+    "extract_key_facts": ["important facts about topic", "bullet points from wiki article", "main facts of person", "key data points", "quick fact list", "essentials of article"],
+    "get_related_topics": ["similar subjects", "what else is connected to topic", "related wiki articles", "see also topics", "explore further reading", "associated concepts"],
+    "get_sections": ["table of contents of article", "structure of wiki page", "chapters in article", "headings list", "which parts does page have", "outline of article"],
+    "get_links": ["pages linked from article", "outgoing links wiki", "references to other articles", "connected wiki pages", "hyperlinks in article", "list linked topics"]
+  }
+}

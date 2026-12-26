@@ -1,6 +1,6 @@
 {
   "name": "toolcue",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Tool search for AI agents, without a model, and a check whether agents find the tools of your MCP server",
   "keywords": [
     "mcp",
@@ -48,7 +48,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "build": "tsc && tsc -p src/check",
+    "build": "tsc && tsc -p src/check && node searches.js",
     "pretest": "npm run build && tsc -p types",
     "test": "node --test",
     "prepack": "npm run build"

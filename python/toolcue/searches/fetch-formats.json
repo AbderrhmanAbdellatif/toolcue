@@ -1,0 +1,9 @@
+{
+  "about": "https://github.com/tokenizin-agency/mcp-npx-fetch",
+  "searches": {
+    "fetch_html": ["get source code of website", "download web page html", "raw html of url", "page markup", "scrape html", "load site code"],
+    "fetch_markdown": ["web page as markdown", "read article from url", "convert website to markdown", "open link", "article text formatted", "get online documentation"],
+    "fetch_txt": ["text of website only", "web page without html", "read plain text from url", "get words of page", "simple text version", "content of link"],
+    "fetch_json": ["load json from url", "call public api", "get api data", "download json file", "request endpoint data", "read json online"]
+  }
+}

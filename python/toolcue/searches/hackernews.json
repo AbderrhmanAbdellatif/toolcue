@@ -1,0 +1,14 @@
+{
+  "about": "https://github.com/devabdultech/hn-mcp",
+  "searches": {
+    "search": ["find tech discussions", "search hacker news", "articles on ycombinator about", "startup forum posts", "what do hackers say about", "old hn threads"],
+    "getStory": ["open hacker news post", "hn article by id", "story title and link", "single hn submission", "post details", "look up hn item"],
+    "getStoryWithComments": ["read hn post and discussion", "article with replies", "story and its thread", "what do people think about hn post", "full discussion hacker news", "post plus comments"],
+    "getStories": ["front page of hacker news", "top tech news today", "newest hn posts", "show hn projects", "ask hn questions", "startup job posts"],
+    "getComment": ["read one hn comment", "comment text by id", "single reply hacker news", "open comment", "what did this comment say", "look up reply"],
+    "getComments": ["replies to hn story", "discussion under article", "opinions on hacker news post", "user reactions", "read comments", "what are people saying"],
+    "getCommentTree": ["nested discussion thread", "full comment hierarchy", "all replies to replies", "conversation tree hn", "threaded comments", "whole debate under post"],
+    "getUser": ["hacker news user profile", "karma of user", "who is this hn user", "account info hn", "user bio", "about hn member"],
+    "getUserSubmissions": ["posts by hn user", "what has user submitted", "articles shared by user", "user activity hacker news", "comments of user", "history of hn account"]
+  }
+}

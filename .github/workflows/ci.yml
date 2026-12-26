@@ -138,7 +138,7 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: npm run build
-      - run: node --test test/check.test.js
+      - run: node --test test/check.test.js test/wrap.test.js
 
   action:
     runs-on: ubuntu-latest
@@ -153,7 +153,7 @@ jobs:
       - run: npm install --no-save ./toolcue-*.tgz
       - uses: ./
         with:
-          file: examples/check/memory.json
+          file: python/toolcue/searches/memory.json
           min: 20
 
   pi:

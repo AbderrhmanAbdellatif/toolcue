@@ -1,0 +1,13 @@
+{
+  "about": "https://github.com/Joooook/12306-mcp",
+  "searches": {
+    "get-current-date": ["what day is it in china", "today's date shanghai", "date of tomorrow", "current date for train booking", "which date is next wednesday", "today"],
+    "get-stations-code-in-city": ["all train stations in beijing", "railway stations of city", "which stations does shanghai have", "station codes in city", "list stations china", "train stations by city name"],
+    "get-station-code-of-citys": ["station code for city", "code of beijing for train search", "convert city to railway code", "departure city code", "china railway city code", "main station code"],
+    "get-station-code-by-names": ["code of shanghai hongqiao station", "look up railway station code", "station name to code", "train station identifier", "beijing south station code", "departure station code"],
+    "get-station-by-telecode": ["which station has this code", "station details by telecode", "decode station code", "railway station information", "station from three letters", "name of station code"],
+    "get-tickets": ["train tickets beijing to shanghai", "high speed train seats available", "china railway timetable", "book train", "remaining tickets tomorrow", "train schedule and price"],
+    "get-interline-tickets": ["train connection with transfer", "no direct train", "change trains on the way", "tickets with stopover", "connecting trains china", "route with one change"],
+    "get-train-route-stations": ["where does the train stop", "stops of g1 train", "arrival time at station", "intermediate stations", "train timetable by number", "how long does train stop"]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "about": "https://github.com/doggybee/mcp-server-leetcode",
+  "searches": {
+    "get-daily-challenge": ["leetcode problem of the day", "today's coding challenge", "daily programming exercise", "coding question today", "practice problem today", "leetcode daily"],
+    "get-problem": ["leetcode problem statement", "description of coding question", "two sum problem", "open programming exercise", "coding problem details", "leetcode question text"],
+    "search-problems": ["find coding exercises", "leetcode problems by topic", "dynamic programming questions", "easy algorithm problems", "interview practice questions", "problems with tag array"],
+    "get-user-profile": ["leetcode user stats", "how many problems solved", "coder profile", "leetcode account info", "solved count of user", "user ranking and badges"],
+    "get-user-submissions": ["recent leetcode solutions", "what did user solve lately", "submission history", "accepted answers of user", "last submitted code", "coding activity"],
+    "get-contest-details": ["leetcode weekly contest", "contest questions and time", "coding competition info", "programming contest details", "contest schedule", "biweekly contest problems"],
+    "get-user-contest-ranking": ["contest rating of user", "leetcode competition rank", "user rating history", "how good in contests", "global contest position", "competition score"]
+  }
+}

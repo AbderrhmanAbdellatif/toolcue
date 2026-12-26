@@ -1,0 +1,10 @@
+{
+  "about": "https://github.com/negokaz/excel-mcp-server",
+  "searches": {
+    "excel_copy_sheet": ["duplicate worksheet", "copy tab in workbook", "clone sheet", "new tab from existing", "use sheet as template", "repeat month sheet"],
+    "excel_create_table": ["format range as table", "make excel table", "turn cells into table", "add table to spreadsheet", "structured table with filter", "table in worksheet"],
+    "excel_describe_sheets": ["which tabs are in workbook", "list worksheets", "overview of excel file", "sheet names", "structure of spreadsheet", "what is in this xlsx"],
+    "excel_read_sheet": ["read spreadsheet data", "open xlsx", "get cell values", "show rows of worksheet", "load numbers from excel", "view formulas"],
+    "excel_write_to_sheet": ["enter data in spreadsheet", "update cells", "add rows to excel", "save values to xlsx", "fill in worksheet", "write formula"]
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "about": "https://github.com/upstash/context7",
+  "mcpServers": {"context7": {"command": "npx", "args": ["-y", "@upstash/context7-mcp@4.9.20"]}},
+  "searches": {
+    "resolve-library-id": ["find library name", "which library is meant", "look up package for docs", "search framework documentation", "identify npm library", "library identifier"],
+    "get-library-docs": ["current react documentation", "how to use this api", "latest framework docs", "code examples for library", "nextjs guide", "package reference"],
+    "query-docs": ["current react documentation", "how to use this api", "latest framework docs", "code examples for library", "nextjs guide", "package reference"]
+  }
+}

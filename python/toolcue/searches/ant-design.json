@@ -1,0 +1,9 @@
+{
+  "about": "https://github.com/zhixiaoqiang/antd-components-mcp",
+  "searches": {
+    "get-component-docs": ["antd component api", "how to use ant design button", "props of antd table", "ant design documentation", "react component reference", "antd form options"],
+    "list-component-examples": ["ant design code sample", "antd modal example", "how to build table with antd", "demo code for component", "react ui example", "usage snippets antd"],
+    "get-component-changelog": ["what changed in antd component", "ant design release notes", "new props in version", "upgrade antd", "when was feature added", "component history"],
+    "list-components": ["which ant design components exist", "build react interface", "ui component overview", "design page with antd", "available react widgets", "new user interface"]
+  }
+}

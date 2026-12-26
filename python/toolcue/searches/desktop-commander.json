@@ -1,0 +1,26 @@
+{
+  "about": "https://github.com/wonderwhy-er/DesktopCommanderMCP",
+  "searches": {
+    "get_config": ["show settings", "which commands are blocked", "allowed folders", "current configuration", "default shell", "look at preferences"],
+    "set_config_value": ["change setting", "allow another folder", "set default shell", "block command", "update configuration", "modify preferences"],
+    "read_file": ["open file", "show file content", "view source code", "look at text file", "read log file", "print document"],
+    "read_multiple_files": ["open several files", "compare file contents", "load many documents", "read all source files", "view files together", "batch reading"],
+    "write_file": ["save text to file", "create new file", "write code to disk", "append to file", "make script file", "store output"],
+    "create_directory": ["make new folder", "create subfolder", "set up project folders", "mkdir", "new directory path", "folder structure"],
+    "list_directory": ["what files are in this folder", "show folder content", "ls", "browse directory", "files in downloads", "list folder"],
+    "move_file": ["rename file", "put file in other folder", "relocate document", "mv", "organize files", "change file name"],
+    "search_files": ["find file by name", "where is my document", "locate file on computer", "look for pdf files", "search folder for file", "lost file"],
+    "search_code": ["find text in files", "grep", "where is function used", "search source code", "look for string in project", "find todo comments"],
+    "get_file_info": ["file size", "when was file modified", "file permissions", "count lines in file", "details of file", "creation date"],
+    "edit_block": ["change code in file", "replace text in file", "fix line", "small edit in source", "modify function", "patch file"],
+    "start_process": ["run command", "execute shell script", "open terminal", "run python script", "start server locally", "analyze csv file"],
+    "read_process_output": ["see output of command", "terminal result", "what did script print", "check running program output", "wait for command result", "read console"],
+    "interact_with_process": ["type into terminal", "send input to program", "continue python session", "answer prompt in console", "run more commands in repl", "interactive shell"],
+    "force_terminate": ["stop command", "cancel running terminal", "abort script", "end hanging session", "kill terminal", "interrupt program"],
+    "list_sessions": ["open terminals", "which commands are still running", "active shell sessions", "my running scripts", "terminal overview", "session status"],
+    "list_processes": ["running programs on computer", "what uses my cpu", "task manager", "memory usage by program", "ps", "which apps are running"],
+    "kill_process": ["end program by pid", "stop frozen app", "close process", "free port", "terminate task", "kill node process"],
+    "get_usage_stats": ["how often were tools used", "success rate of calls", "usage report", "tool statistics", "my activity numbers", "performance numbers"],
+    "give_feedback_to_desktop_commander": ["report bug to developers", "send feedback", "suggest feature", "contact makers", "feedback form", "rate this tool"]
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "about": "https://github.com/magicuidesign/mcp",
+  "searches": {
+    "getUIComponents": ["list animated react components", "which magic ui elements exist", "component library overview", "ui elements for landing page", "browse react components", "available effects"],
+    "getComponents": ["bento grid code", "marquee react component", "animated list for website", "terminal component", "globe on landing page", "tweet card code"],
+    "getDeviceMocks": ["phone frame for screenshot", "iphone mockup component", "browser window mockup", "device frame react", "show app in phone", "safari frame"],
+    "getSpecialEffects": ["confetti animation", "particles background effect", "glowing border", "meteor effect", "make card shine", "fancy hover effect"],
+    "getAnimations": ["fade in animation", "blur in on scroll", "entrance animation react", "smooth appear effect", "animate element on load", "reveal animation"],
+    "getTextAnimations": ["typing text effect", "animated headline", "counting number animation", "gradient text", "text reveal on scroll", "rotating words"],
+    "getButtons": ["animated button react", "shimmer button code", "fancy call to action button", "rainbow button", "pulsing button", "subscribe button animation"],
+    "getBackgrounds": ["animated background for website", "dot pattern background", "grid background react", "retro grid", "hero section background", "ripple background"]
+  }
+}

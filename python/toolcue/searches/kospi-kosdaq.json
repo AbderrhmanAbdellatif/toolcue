@@ -1,0 +1,10 @@
+{
+  "about": "https://github.com/dragon1086/kospi-kosdaq-stock-server",
+  "searches": {
+    "load_all_tickers": ["korean stock symbols", "list of companies on korea exchange", "ticker code of samsung", "all listed korean stocks", "look up korean ticker", "company names kospi"],
+    "get_stock_ohlcv": ["korean stock price history", "samsung electronics share price", "daily prices krx", "open and closing price korea", "kosdaq chart data", "price of korean stock"],
+    "get_stock_market_cap": ["company value korea", "how big is samsung electronics", "market value of korean stock", "market capitalisation kospi", "largest korean companies by value", "shares outstanding value"],
+    "get_stock_fundamental": ["valuation of korean stock", "price earnings ratio korea", "dividend yield samsung", "book value ratio", "is korean stock cheap", "per and pbr"],
+    "get_stock_trading_volume": ["foreign investors buying korean stock", "institutional versus retail trades", "who is buying samsung shares", "net purchases by investor group", "investor flows korea", "shares traded per day"]
+  }
+}

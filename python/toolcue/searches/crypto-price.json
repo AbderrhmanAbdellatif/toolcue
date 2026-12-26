@@ -1,0 +1,8 @@
+{
+  "about": "https://github.com/truss44/mcp-crypto-price",
+  "searches": {
+    "get-crypto-price": ["bitcoin price now", "how much is ethereum", "current coin value", "crypto rate today", "is bitcoin up or down", "coin quote"],
+    "get-market-analysis": ["where is bitcoin traded", "crypto exchanges volume", "trading volume of coin", "liquidity of cryptocurrency", "top markets for ethereum", "crypto market overview"],
+    "get-historical-analysis": ["bitcoin price last month", "crypto price trend", "coin performance over time", "past ethereum prices", "volatility of coin", "price chart crypto"]
+  }
+}

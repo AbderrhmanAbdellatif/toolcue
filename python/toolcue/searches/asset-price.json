@@ -1,0 +1,6 @@
+{
+  "about": "https://github.com/mk965/asset-price-mcp",
+  "searches": {
+    "get_asset_price": ["gold price today", "silver rate", "bitcoin price now", "precious metals value", "how much is an ounce of gold", "crypto price"]
+  }
+}

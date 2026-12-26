@@ -1,0 +1,24 @@
+{
+  "about": "https://github.com/basicmachines-co/basic-memory",
+  "searches": {
+    "delete_note": ["remove note", "erase saved note", "throw away old note", "delete memo", "drop markdown note", "forget this note"],
+    "read_content": ["open file from knowledge base", "raw text of note file", "read attachment", "get image from notes", "show file contents", "load stored file"],
+    "build_context": ["continue earlier conversation", "what did we discuss before", "load related notes", "pick up where we left off", "background on topic from notes", "previous context"],
+    "recent_activity": ["what did i work on yesterday", "latest changed notes", "notes from last week", "recently edited", "what is new in my notes", "activity this week"],
+    "search_notes": ["find note about topic", "look in my notes", "where did i write about", "search knowledge base", "notes containing word", "find what i saved"],
+    "read_note": ["open my note", "show note text", "read saved memo", "get meeting notes", "look at note by title", "what is in this note"],
+    "view_note": ["display note nicely", "show formatted note", "render markdown note", "present note", "preview note", "readable view of note"],
+    "write_note": ["save this for later", "take notes", "write down meeting summary", "create memo", "store information", "remember this"],
+    "canvas": ["draw concept map in obsidian", "visualize connected notes", "diagram of ideas", "visual board", "map relationships between concepts", "obsidian whiteboard"],
+    "list_directory": ["folders in knowledge base", "which notes are in folder", "browse notes", "show note files", "content of notes folder", "notes overview"],
+    "edit_note": ["add text to note", "change note", "append to existing note", "correct my note", "update section in note", "replace words in note"],
+    "move_note": ["put note in other folder", "reorganize notes", "rename note file", "archive note", "change location of note", "file note elsewhere"],
+    "sync_status": ["are my notes synchronized", "is indexing finished", "file sync progress", "notes not up to date", "background sync state", "sync problems"],
+    "list_memory_projects": ["which knowledge bases do i have", "show note projects", "all notebooks", "available workspaces", "list my projects", "note collections"],
+    "switch_project": ["use other knowledge base", "change notebook", "go to work notes", "open different project", "select workspace", "other note collection"],
+    "get_current_project": ["which knowledge base is active", "current notebook", "where am i saving notes", "active project info", "what workspace is this", "project statistics"],
+    "set_default_project": ["always start with this notebook", "change standard knowledge base", "default workspace", "make project default", "preferred notes project", "startup project"],
+    "create_memory_project": ["new knowledge base", "start new notebook", "create notes workspace", "set up project for notes", "separate notes for work", "add notes collection"],
+    "delete_project": ["remove knowledge base", "delete notebook", "drop notes project", "unregister workspace", "get rid of note collection", "remove project from list"]
+  }
+}

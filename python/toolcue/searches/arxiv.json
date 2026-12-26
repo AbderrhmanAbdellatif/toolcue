@@ -1,0 +1,9 @@
+{
+  "about": "https://github.com/blazickjp/arxiv-mcp-server",
+  "searches": {
+    "search_papers": ["find research papers", "scientific articles about machine learning", "latest preprints", "academic literature search", "papers by author", "studies on topic"],
+    "download_paper": ["get pdf of paper", "save arxiv article", "fetch paper by id", "store preprint", "download research article", "get full paper"],
+    "list_papers": ["which papers have i downloaded", "saved articles", "my paper library", "stored preprints", "local papers", "show downloaded research"],
+    "read_paper": ["open paper text", "read research article", "full text of preprint", "summarize this paper", "what does the paper say", "look into study"]
+  }
+}

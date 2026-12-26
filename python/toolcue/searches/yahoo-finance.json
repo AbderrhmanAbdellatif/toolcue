@@ -1,0 +1,15 @@
+{
+  "about": "https://github.com/maxscheijen/mcp-yahoo-finance",
+  "searches": {
+    "get_current_stock_price": ["stock quote now", "latest share price", "how much is a share", "ticker price today", "current market price", "check stock value"],
+    "get_stock_price_by_date": ["share price on a given day", "closing price last friday", "stock value on past date", "what was the price on", "quote for specific day", "price at date"],
+    "get_stock_price_date_range": ["share prices between two dates", "stock history for a period", "daily closing prices range", "price from january to march", "stock performance over months", "quotes in time span"],
+    "get_historical_stock_prices": ["past share prices", "stock chart data", "weekly price history", "stock performance last year", "ohlc candles", "price trend of ticker"],
+    "get_dividends": ["dividend history", "dividend payments of company", "payout per share", "dividend yield data", "when are dividends paid", "shareholder payouts"],
+    "get_income_statement": ["company revenue and profit", "quarterly earnings figures", "net income of company", "annual financial statement", "profit and loss", "operating income"],
+    "get_cashflow": ["free cash flow", "cash flow statement", "operating cash of company", "capital expenditure figures", "money in and out", "quarterly cash flow"],
+    "get_earning_dates": ["next earnings report date", "when does company report earnings", "earnings calendar", "upcoming quarterly results", "earnings announcement", "eps estimate dates"],
+    "get_news": ["company news headlines", "latest articles about stock", "market news for ticker", "recent press about company", "financial news", "what happened to the stock"],
+    "get_recommendations": ["buy or sell rating", "analyst opinions on stock", "price target consensus", "should i buy this stock", "wall street ratings", "upgrades and downgrades"]
+  }
+}

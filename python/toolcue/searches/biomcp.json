@@ -1,0 +1,19 @@
+{
+  "about": "https://github.com/genomoncology/biomcp",
+  "searches": {
+    "search": ["biomedical search", "find medical research", "look up disease studies", "gene and drug information", "clinical evidence search", "health research database"],
+    "fetch": ["full record of medical article", "get trial or variant details", "open biomedical record by id", "retrieve study full text", "download research entry", "details by pmid or nct"],
+    "think": ["plan biomedical research", "reason step by step about medical question", "structure research strategy", "think through biology problem", "research planning", "break down medical question"],
+    "article_searcher": ["pubmed search", "find scientific papers on disease", "medical literature about gene", "research articles cancer drug", "latest studies on treatment", "preprints biology"],
+    "article_getter": ["abstract of pubmed paper", "read medical paper by pmid", "get article by doi", "full text of study", "open scientific paper", "paper details pubmed"],
+    "trial_searcher": ["find clinical trials for disease", "recruiting studies near me", "trials for lung cancer", "clinicaltrials.gov lookup", "drug trials phase 3", "patient studies looking for participants"],
+    "trial_getter": ["clinical trial by nct number", "full trial information", "trial details", "who runs this study", "look up nct id", "study record"],
+    "trial_protocol_getter": ["trial eligibility criteria", "study design and sponsor", "inclusion criteria of trial", "protocol of clinical study", "trial status and phase", "who can join the trial"],
+    "trial_references_getter": ["papers published from trial", "publications linked to clinical trial", "trial citations", "articles about nct study", "results papers of study", "literature for trial"],
+    "trial_outcomes_getter": ["results of clinical trial", "primary endpoint results", "did the trial succeed", "adverse events in study", "efficacy outcomes", "trial findings"],
+    "trial_locations_getter": ["where is the trial held", "hospitals running study", "trial sites near city", "contact for clinical trial", "study centers", "trial investigator phone"],
+    "variant_searcher": ["find gene mutation", "search brca1 variants", "genetic variant significance", "snp lookup", "pathogenic mutations in gene", "mutation database"],
+    "variant_getter": ["details of mutation by rsid", "how common is this variant", "variant clinical significance", "population frequency of snp", "annotation for hgvs", "is this mutation pathogenic"],
+    "alphagenome_predictor": ["predict effect of mutation", "variant impact on gene expression", "does mutation change splicing", "regulatory effect prediction", "noncoding variant effect", "deepmind genome model"]
+  }
+}

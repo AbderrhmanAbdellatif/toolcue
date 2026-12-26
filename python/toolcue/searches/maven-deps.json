@@ -1,0 +1,8 @@
+{
+  "about": "https://github.com/Bigsy/maven-mcp-server",
+  "searches": {
+    "get_latest_release": ["newest version of java library", "latest maven artifact version", "which spring version is current", "update dependency in pom.xml", "current release maven central", "latest gradle dependency"],
+    "check_maven_version_exists": ["does this java library version exist", "verify maven artifact version", "is version on maven central", "valid dependency version", "check pom version", "wrong version number in pom"],
+    "list_maven_versions": ["all versions of java library", "available maven artifact releases", "version history maven central", "older versions of dependency", "which versions of jackson", "java package versions"]
+  }
+}

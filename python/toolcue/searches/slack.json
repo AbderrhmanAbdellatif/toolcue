@@ -1,0 +1,27 @@
+{
+  "about": "https://github.com/korotovsky/slack-mcp-server",
+  "searches": {
+    "conversations_history": ["read slack channel", "latest messages in channel", "what was discussed today", "catch up on channel", "show direct messages", "chat history with colleague"],
+    "conversations_replies": ["read thread", "answers to message", "whole slack thread", "follow discussion", "what did people reply", "thread messages"],
+    "conversations_add_message": ["send slack message", "post in channel", "write to colleague", "tell the team", "reply in thread", "notify channel"],
+    "reactions_add": ["react with emoji", "thumbs up message", "add checkmark to message", "like slack post", "acknowledge message", "emoji on message"],
+    "reactions_remove": ["take back emoji", "remove thumbs up", "undo reaction", "delete my reaction", "unlike message", "wrong emoji"],
+    "attachment_get_data": ["download file from slack", "open shared document", "read attachment", "get image from message", "file somebody posted", "save shared file"],
+    "conversations_search_messages": ["search slack", "find message about topic", "who mentioned the outage", "look for old conversation", "messages from person last week", "where was link posted"],
+    "users_search": ["find colleague on slack", "slack id of person", "who is this user", "look up coworker by email", "user name to id", "contact details of colleague"],
+    "conversations_unreads": ["what did i miss", "unread messages", "new messages since yesterday", "summarize unread channels", "slack inbox", "mentions i have not read"],
+    "conversations_mark": ["mark channel as read", "clear unread", "done with channel", "set messages as read", "no unread badge", "mark all read"],
+    "conversations_leave": ["leave channel", "quit group chat", "stop following channel", "exit conversation", "remove me from channel", "get out of slack channel"],
+    "conversations_join": ["join channel", "enter public channel", "become member of channel", "add me to channel", "follow channel", "participate in channel"],
+    "channels_list": ["which slack channels exist", "find channel by name", "channel id", "all channels of workspace", "public channels", "look up channel"],
+    "channels_me": ["channels i am in", "my slack channels", "my direct messages", "conversations i joined", "my groups", "where am i a member"],
+    "usergroups_list": ["mention groups", "slack teams handles", "which user groups exist", "groups like engineering", "id of group", "group member count"],
+    "usergroups_me": ["join mention group", "my user groups", "leave group handle", "get mentions for team", "add me to on call group", "remove me from group"],
+    "usergroups_create": ["new mention group", "make team handle", "create group for on call", "set up slack user group", "new handle for team", "group mention everyone in design"],
+    "usergroups_update": ["rename user group", "change group handle", "edit group description", "default channels of group", "modify mention group", "new name for team handle"],
+    "usergroups_users_update": ["change members of group", "add colleague to mention group", "remove person from user group", "replace on call members", "who is in the group", "update team members"],
+    "saved_list": ["my saved messages", "later list in slack", "bookmarked messages", "reminders i saved", "messages to answer later", "slack to do list"],
+    "saved_update": ["finish saved item", "set due date for saved message", "remind me about message", "mark later item as done", "postpone saved item", "complete reminder"],
+    "saved_clear_completed": ["clean up saved items", "remove finished reminders", "clear done list", "empty completed later items", "tidy save for later", "delete completed saved messages"]
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "about": "https://github.com/melaodoidao/datagov-mcp-server",
+  "searches": {
+    "package_search": ["find us government data", "open data about crime", "public datasets on climate", "census statistics download", "search federal datasets", "official data on education"],
+    "package_show": ["details of government dataset", "download links of dataset", "dataset description", "files in public dataset", "open data metadata", "resources of dataset"],
+    "group_list": ["topics of government data", "categories of open data", "data.gov subject areas", "which themes are there", "dataset collections", "browse public data by category"],
+    "tag_list": ["keywords for government datasets", "labels used on data.gov", "find dataset keywords", "list open data tags", "popular dataset topics", "tag names"]
+  }
+}

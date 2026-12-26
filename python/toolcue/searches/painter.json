@@ -1,0 +1,9 @@
+{
+  "about": "https://github.com/flrngel/mcp-painter",
+  "searches": {
+    "drawing_generateCanvas": ["start new picture", "create blank image", "new drawing", "set up drawing area", "make empty image with size", "begin painting"],
+    "drawing_fillRectangle": ["draw colored box", "paint square", "add rectangle to picture", "color area of image", "draw block", "fill shape with red"],
+    "drawing_getCanvasPng": ["export picture", "show my drawing", "save drawing as image", "view painted result", "download image", "picture output"],
+    "drawing_getCanvasData": ["read pixels of drawing", "image as raw data", "pixel colors", "canvas pixel values", "drawing data export", "inspect colors in picture"]
+  }
+}

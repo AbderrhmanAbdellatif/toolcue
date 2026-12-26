@@ -1,0 +1,14 @@
+{
+  "about": "https://github.com/ferdousbhai/investor-agent",
+  "searches": {
+    "get_cnn_fear_greed_index": ["stock market sentiment", "are investors afraid", "market mood", "fear and greed today", "is market greedy", "investor emotion indicator"],
+    "get_crypto_fear_greed_index": ["bitcoin market sentiment", "crypto mood", "are crypto traders fearful", "crypto sentiment history", "is it time to buy bitcoin", "cryptocurrency emotions index"],
+    "get_ticker_data": ["company key figures", "stock overview with ratios", "pe ratio and margins", "stock analysis data", "upcoming earnings and news", "analyst view and fundamentals"],
+    "get_options": ["option chain", "call and put prices", "options by strike price", "implied volatility", "expiring contracts", "put options for stock"],
+    "get_price_history": ["past stock prices", "historical share price", "candles for ticker", "stock chart data", "price development over year", "daily closing prices"],
+    "get_financial_statements": ["balance sheet of company", "income statement", "cash flow report", "company revenue and debt", "quarterly financials", "annual accounts"],
+    "get_institutional_holders": ["who owns this stock", "biggest shareholders", "funds holding shares", "ownership of company", "vanguard and blackrock stakes", "major investors"],
+    "get_earnings_history": ["past earnings surprises", "did company beat expectations", "eps results by quarter", "previous earnings reports", "earnings versus estimates", "quarterly eps"],
+    "get_insider_trades": ["are executives selling shares", "ceo stock purchases", "insider buying", "management share sales", "form 4 transactions", "director trades"]
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "about": "https://github.com/modelcontextprotocol/servers/tree/main/src/git",
+  "mcpServers": {"git": {"command": "uvx", "args": ["--python", "3.13", "mcp-server-git==2026.12.25"]}},
+  "searches": {
+    "git_status": ["which files have i changed", "uncommitted changes", "see modified files", "is my repo clean", "untracked files", "what is not committed yet"],
+    "git_diff_unstaged": ["what did i change in files", "local edits not added", "view code changes before adding", "modified lines", "show my edits", "current code changes"],
+    "git_diff_staged": ["review what will be committed", "changes ready to commit", "check before commit", "preview commit", "added changes", "what is in next commit"],
+    "git_diff": ["compare two branches", "what changed since commit", "code changes against main", "difference between versions", "compare with other branch", "changes in feature branch"],
+    "git_diff_summary": ["how many lines changed", "which files are different", "size of my changes", "diffstat", "added and removed lines", "overview of changes"],
+    "git_commit": ["save my changes", "commit with message", "create commit", "record work in repository", "check in code", "write commit"],
+    "git_add": ["stage files", "include file in commit", "prepare files for commit", "add changes", "track new file", "mark file for commit"],
+    "git_reset": ["unstage files", "undo git add", "remove file from commit preparation", "clear staged changes", "take back staging", "reset index"],
+    "git_log": ["commit history", "recent commits", "who changed what", "last changes in repo", "list of commits", "when was this changed"],
+    "git_create_branch": ["new branch for feature", "start working on separate branch", "make branch from main", "branch off", "begin feature branch", "add branch"],
+    "git_checkout": ["switch to other branch", "go to main branch", "change branch", "use feature branch", "move to branch", "open branch"],
+    "git_merge": ["bring feature into main", "combine branches", "integrate branch", "merge main into my branch", "join work of two branches", "pull in changes from branch"],
+    "git_show": ["what did this commit change", "view commit", "details of commit hash", "old version of file", "commit diff and message", "inspect revision"],
+    "git_init": ["start new repository", "make folder a git repo", "begin version control", "create repo", "set up git", "new project under git"],
+    "git_branch": ["which branches exist", "all local and remote branches", "show branch names", "what branch am i on", "branches containing commit", "branch overview"],
+    "git_remote": ["where is this repo hosted", "origin url", "github address of project", "remote repositories", "which server do i push to", "clone url"]
+  }
+}

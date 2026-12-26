@@ -12,7 +12,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { SEARCHES } from "../js/dist/check/searches.js";
 import { Index } from "../js/dist/index.js";
-import { here, mean } from "./shared.mjs";
+import { here, interval, mean } from "./shared.mjs";
 
 const folder = process.argv[2] ?? here("data");
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
@@ -54,14 +54,6 @@ const withExamples = (place, texts) =>
       };
 const changed = (place, texts) => tools.with(place, withExamples(place, texts));
 
-/** 95% of the means of random draws are between these two. */
-function interval(values) {
-  let seed = 1;
-  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const draw = () => mean(values.map(() => values[Math.floor(random() * values.length)]));
-  const means = Array.from({ length: 4000 }, draw).sort((a, b) => a - b);
-  return [means[100], means[3899]];
-}
 const percent = (value) => (100 * value).toFixed(1);
 
 const base = index(tools);

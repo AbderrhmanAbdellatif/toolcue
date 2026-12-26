@@ -1,0 +1,14 @@
+{
+  "about": "https://github.com/modelcontextprotocol/servers-archived/tree/main/src/gitlab",
+  "searches": {
+    "create_or_update_file": ["change file in gitlab", "commit single file", "edit readme online", "add file to project", "write file to remote repository", "save change to branch"],
+    "search_repositories": ["find gitlab project", "look for repository by name", "which projects exist", "search code projects", "list projects about topic", "locate repo"],
+    "create_repository": ["new gitlab project", "start repo", "make private project", "host code on gitlab", "create group project", "publish new project"],
+    "get_file_contents": ["read file from project", "show readme", "browse folder in repository", "source code of file", "view config in repo", "download file from gitlab"],
+    "push_files": ["commit several files at once", "upload folder to gitlab", "push changes", "add many files to project", "send code to branch", "one commit with multiple files"],
+    "create_issue": ["report bug in gitlab", "open ticket", "file feature request", "new issue", "add task to project", "submit problem"],
+    "create_merge_request": ["open mr", "submit my branch for review", "propose changes", "pull request on gitlab", "merge my branch", "ask for code review"],
+    "fork_repository": ["copy project to my account", "make own version of project", "fork project", "contribute to other project", "own copy of repo", "duplicate project"],
+    "create_branch": ["new branch on gitlab", "start feature branch", "branch off main", "make remote branch", "separate branch for fix", "add branch to project"]
+  }
+}

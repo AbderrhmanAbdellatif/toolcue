@@ -1,0 +1,30 @@
+{
+  "about": "https://github.com/makenotion/notion-mcp-server",
+  "mcpServers": {"notion": {"command": "npx", "args": ["-y", "@notionhq/notion-mcp-server@2.7.0"]}},
+  "searches": {
+    "API-get-user": ["look up notion user", "get person's email", "who is this user", "find member profile", "user details by id", "notion account info"],
+    "API-get-users": ["list workspace members", "all notion users", "who is in my workspace", "find teammate id", "get people in notion", "show team members"],
+    "API-get-self": ["which notion account is connected", "check notion connection", "current bot user", "who am I in notion", "verify notion token", "integration info"],
+    "API-post-search": ["search notion", "find notion page", "look for document in notion", "find page by name", "search workspace notes", "locate notion database"],
+    "API-get-block-children": ["read notion page content", "get page text", "open notion document", "show contents of page", "read meeting notes notion", "list blocks on page"],
+    "API-patch-block-children": ["add text to notion page", "append to page", "write notes in notion", "add bullet list to page", "insert paragraph notion", "add to-do items to page"],
+    "API-retrieve-a-block": ["get one block", "read single paragraph notion", "view block details", "fetch block by id", "get heading text notion", "show block"],
+    "API-update-a-block": ["edit text in notion page", "change paragraph notion", "check off to-do in notion", "modify block content", "mark task done in page", "fix typo in notion page"],
+    "API-delete-a-block": ["remove paragraph from notion page", "delete text from page", "remove block", "erase section notion", "delete bullet point", "clear content from page"],
+    "API-retrieve-a-page": ["get notion page", "open page details", "read page properties", "fetch task from notion", "page metadata", "view database entry"],
+    "API-patch-page": ["change task status notion", "update notion entry", "edit page title", "set due date notion", "archive notion page", "assign task in notion"],
+    "API-post-page": ["create notion page", "new page in notion", "add row to notion database", "add task to notion", "save note to notion", "new database entry"],
+    "API-retrieve-a-page-property": ["get property value of page", "read single field notion", "fetch relation values", "get rollup value", "task due date value", "read column value"],
+    "API-retrieve-a-comment": ["read comments on notion page", "show page comments", "get discussion on page", "list feedback notion", "see replies on document", "fetch comments"],
+    "API-create-a-comment": ["add comment to notion page", "comment on document", "reply to discussion", "leave feedback on page", "post comment notion", "write remark on page"],
+    "API-query-data-source": ["filter notion database", "list tasks from notion", "get rows from notion table", "query notion database", "find overdue tasks notion", "sort database entries"],
+    "API-retrieve-a-data-source": ["get database columns", "notion database schema", "see table properties", "show database fields", "data source details", "what columns does table have"],
+    "API-update-a-data-source": ["add column to notion database", "rename notion database", "change database properties", "edit table schema notion", "add select option to property", "remove column notion"],
+    "API-create-a-data-source": ["create notion database", "new table in notion", "make task tracker notion", "set up database", "create inline table", "new notion table with columns"],
+    "API-list-data-source-templates": ["list notion templates", "database templates", "show page templates", "find template for new entry", "available templates notion", "get template id"],
+    "API-retrieve-a-database": ["get notion database", "database info", "open notion database", "find data sources of database", "view database details", "fetch database by id"],
+    "API-move-page": ["move notion page", "change parent page", "put page in another database", "relocate page", "reorganize notion pages", "move document to folder"],
+    "API-retrieve-page-markdown": ["export notion page", "read page as markdown", "read notion page content", "download notion page text", "convert page to markdown", "open notion document"],
+    "API-update-page-markdown": ["replace page content", "rewrite notion page", "edit page with markdown", "insert markdown into notion", "update document text", "overwrite page content"]
+  }
+}

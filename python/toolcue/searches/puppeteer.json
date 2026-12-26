@@ -1,0 +1,12 @@
+{
+  "about": "https://github.com/modelcontextprotocol/servers-archived/tree/main/src/puppeteer",
+  "searches": {
+    "puppeteer_navigate": ["open website in browser", "go to page", "visit url", "load web page", "browse to address", "start browser with site"],
+    "puppeteer_screenshot": ["picture of web page", "capture website", "save page image", "screenshot of element", "how does the page look", "snapshot of site"],
+    "puppeteer_click": ["press button on website", "tap link", "click submit", "push button", "follow link by clicking", "activate element"],
+    "puppeteer_fill": ["type text in form", "enter email address", "fill search box", "write in text field", "complete web form", "input password field"],
+    "puppeteer_select": ["choose from dropdown", "pick option in list", "set select menu", "choose country", "change dropdown value", "select list item"],
+    "puppeteer_hover": ["move mouse over element", "show tooltip", "open menu on mouse over", "mouse over button", "point at link", "reveal submenu"],
+    "puppeteer_evaluate": ["run javascript on page", "execute script in browser", "custom js", "extract data with javascript", "scroll page by script", "console command"]
+  }
+}

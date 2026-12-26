@@ -1,0 +1,7 @@
+{
+  "about": "https://github.com/openbnb-org/mcp-server-airbnb",
+  "searches": {
+    "airbnb_search": ["find vacation rental", "book apartment for holiday", "places to stay in paris", "cheap accommodation for weekend", "holiday home for family", "rooms to rent short term"],
+    "airbnb_listing_details": ["amenities of rental", "house rules of apartment", "more about this accommodation", "price and reviews of stay", "does the flat have wifi", "rental property information"]
+  }
+}

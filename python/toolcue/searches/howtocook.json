@@ -1,0 +1,10 @@
+{
+  "about": "https://github.com/worryzyy/HowToCook-mcp",
+  "searches": {
+    "mcp_howtocook_getAllRecipes": ["list all recipes", "browse cookbook", "every dish available", "show recipe collection", "chinese recipes overview", "all dishes"],
+    "mcp_howtocook_getRecipesByCategory": ["breakfast recipes", "dessert recipes", "vegetarian dishes", "soup recipes", "seafood dishes", "recipes by type of food"],
+    "mcp_howtocook_recommendMeals": ["weekly meal plan", "plan menu with allergies", "shopping list for the week", "meal planning for family", "diet plan recipes", "menu without peanuts"],
+    "mcp_howtocook_whatToEat": ["what should i eat today", "dinner ideas", "suggest dishes for four people", "what to cook tonight", "random meal suggestion", "lunch recommendation"],
+    "mcp_howtocook_getRecipeById": ["how to cook a dish", "ingredients and steps for recipe", "recipe details", "cooking instructions", "look up recipe by name", "how to make fried rice"]
+  }
+}

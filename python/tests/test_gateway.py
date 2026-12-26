@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -11,6 +12,7 @@ import anyio
 from mcp import Client, StdioServerParameters
 
 from toolcue import HOW_TO_SEARCH, gateway
+from toolcue._known import known
 from toolcue.gateway import Gateway, read_servers
 
 OFFICE = '''
@@ -117,6 +119,35 @@ def test_finds_a_tool_by_searches_that_the_model_does_not_see(office):
 
     searches = {"create_event": ["book a meeting"], "office/list_channels": ["where to write"], "gone": ["write"]}
     run({"office": office}, talk, searches=searches)
+
+
+def test_knows_what_agents_search_for_in_popular_servers(office):
+    names = ("git_add", "git_commit", "git_diff", "git_log", "git_status")
+    program = office["args"][0]
+    with open(program, encoding="utf-8") as file:
+        content = file.read()
+    tools = "".join(f'@mcp.tool()\ndef {name}() -> str:\n    """Run it."""\n\n' for name in names)
+    with open(program, "w", encoding="utf-8") as file:
+        file.write(re.sub(r"@mcp\.tool\(\).*(?=mcp\.run)", lambda _: tools, content, flags=re.DOTALL))
+
+    async def talk(tools):
+        found = (await tools.search("uncommitted changes"))["tools"]
+        assert [(tool["name"], tool["description"]) for tool in found[:1]] == [expected]
+
+    expected = ("git_status", "Run it.")
+    run({"office": office}, talk)
+    # What the file says takes the place of it.
+    expected = ("git_log", "Run it.")
+    run({"office": office}, talk, searches={"git_status": [], "office/git_log": ["uncommitted changes"]})
+
+
+def test_recognizes_popular_servers_by_their_tools():
+    names = ["git_status", "git_log", "git_diff", "git_add", "git_commit"]
+    assert known("", names)["git_log"] and known("", [*names, *"abcde"])["git_log"]
+    assert not known("", [*names, *"abcdef"]) and not known("", names[1:])
+    # Many servers have these two.
+    assert not known("", ["search", "fetch"]) and not known("", ["fetch"]) and not known("", [])
+    assert known("mcp-fetch", ["fetch"])["fetch"]
 
 
 def test_brings_the_tools_that_give_the_ids(office):
@@ -298,10 +329,11 @@ def test_does_not_start_itself(tmp_path):
     assert "a gateway does not start another one" in done.stderr
 
 
-def test_says_where_the_check_is():
-    command = [sys.executable, "-m", "toolcue.gateway", "check", "toolcue.json"]
-    done = subprocess.run(command, capture_output=True, encoding="utf-8", timeout=60)
-    assert done.returncode == 1 and "npx toolcue check toolcue.json" in done.stderr
+@pytest.mark.parametrize("command", ["check", "wrap"])
+def test_says_where_the_other_commands_are(command):
+    gateway = [sys.executable, "-m", "toolcue.gateway", command, "toolcue.json"]
+    done = subprocess.run(gateway, capture_output=True, encoding="utf-8", timeout=60)
+    assert done.returncode == 1 and f"npx toolcue {command}" in done.stderr
 
 
 def test_reads_the_files_of_other_clients(tmp_path, monkeypatch):

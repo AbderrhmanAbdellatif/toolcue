@@ -1,0 +1,13 @@
+{
+  "about": "https://github.com/modelcontextprotocol/servers-archived/tree/main/src/slack",
+  "searches": {
+    "slack_list_channels": ["which slack channels exist", "find channel by name", "channel id", "all channels of workspace", "public channels", "look up channel"],
+    "slack_post_message": ["send slack message", "post in channel", "write to team", "tell colleagues", "notify channel", "announce in slack"],
+    "slack_reply_to_thread": ["answer in thread", "respond to slack message", "continue discussion", "comment under message", "reply to colleague", "write thread answer"],
+    "slack_add_reaction": ["react with emoji", "thumbs up message", "add checkmark", "like slack post", "acknowledge message", "emoji on message"],
+    "slack_get_channel_history": ["read slack channel", "latest messages", "what was discussed today", "catch up on channel", "recent conversation", "summarize channel"],
+    "slack_get_thread_replies": ["read whole thread", "answers to message", "what did people reply", "follow discussion", "thread conversation", "comments under message"],
+    "slack_get_users": ["who is in the workspace", "list colleagues", "find person in slack", "slack id of coworker", "team members", "everybody in company chat"],
+    "slack_get_user_profile": ["email of colleague", "contact details", "job title of person", "who is this slack user", "phone number of coworker", "look up profile"]
+  }
+}

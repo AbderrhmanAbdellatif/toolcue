@@ -1,0 +1,8 @@
+{
+  "about": "https://github.com/hugeicons/mcp-server",
+  "searches": {
+    "list_icons": ["all icons available", "icon library overview", "show icon names", "browse icon set", "list of ui icons", "complete icon catalog"],
+    "search_icons": ["find icon for button", "look up svg icon", "home icon name", "icon for settings", "search icon library", "which icon fits"],
+    "get_platform_usage": ["how to use icons in react", "install icon package", "icons in vue or flutter", "icon import instructions", "add icons to app", "setup guide icons"]
+  }
+}

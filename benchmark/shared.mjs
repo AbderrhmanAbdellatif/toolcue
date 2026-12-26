@@ -3,6 +3,12 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+/** The server that a file with searches can start, if it says how. */
+export function started(file) {
+  const [server] = Object.entries(JSON.parse(readFileSync(file, "utf8")).mcpServers ?? {});
+  return server && { name: server[0], ...server[1], env: { ...process.env, ...server[1].env } };
+}
+
 export const here = (name) => fileURLToPath(new URL(name, import.meta.url));
 export const folder = process.argv[2] ?? here("data");
 const FILLERS = new Set(readFileSync(here("fillers.txt"), "utf8").split(/\s+/));
@@ -61,6 +67,15 @@ export function complete(found, needed, places = 5) {
 }
 
 export const mean = (values) => values.reduce((a, b) => a + b, 0) / values.length;
+
+/** 95% of the means of random draws are between these two. */
+export function interval(values) {
+  let seed = 1;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const draw = () => mean(values.map(() => values[Math.floor(random() * values.length)]));
+  const means = Array.from({ length: 4000 }, draw).sort((a, b) => a - b);
+  return [means[100], means[3899]];
+}
 
 /** Takes each line as a search of its own, and first the best result of each. The others need this. */
 export async function inTurns(method, tools, texts) {

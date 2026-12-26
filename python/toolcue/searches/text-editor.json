@@ -1,0 +1,7 @@
+{
+  "about": "https://github.com/tumf/mcp-text-editor",
+  "searches": {
+    "get_text_file_contents": ["read file", "show lines of source code", "open text file", "view config file", "print file content", "look at code lines"],
+    "edit_text_file_contents": ["change lines in file", "modify source code", "replace text in file", "patch file", "write to text file", "fix line in config"]
+  }
+}

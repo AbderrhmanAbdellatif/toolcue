@@ -1,0 +1,11 @@
+{
+  "about": "https://github.com/tavily-ai/tavily-mcp",
+  "mcpServers": {"tavily": {"command": "npx", "args": ["-y", "tavily-mcp@0.2.22"], "env": {"TAVILY_API_KEY": "none"}}},
+  "searches": {
+    "tavily_search": ["search the internet", "look something up online", "latest news about", "google this", "find websites", "current facts"],
+    "tavily_extract": ["read web page", "get text of article", "content of url", "scrape page", "open link", "website as markdown"],
+    "tavily_crawl": ["read whole website", "scrape all pages of site", "go through documentation site", "collect content from domain", "spider website", "download every page"],
+    "tavily_map": ["list pages of website", "site structure", "find urls on domain", "which pages does site have", "sitemap of site", "discover links"],
+    "tavily_research": ["write research report", "investigate topic in depth", "compare many sources", "market analysis", "detailed answer with sources", "deep research"]
+  }
+}

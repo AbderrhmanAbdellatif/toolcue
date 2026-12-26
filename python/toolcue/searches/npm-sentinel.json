@@ -1,0 +1,24 @@
+{
+  "about": "https://github.com/nekzus/npm-sentinel-mcp",
+  "searches": {
+    "npmVersions": ["list versions of npm package", "release numbers of library", "which versions exist", "published package versions", "version history node module", "all releases javascript library"],
+    "npmLatest": ["newest version of npm library", "current release of package", "what changed in latest version", "is my package up to date", "latest node module version", "release notes npm"],
+    "npmDeps": ["what does this package depend on", "package dependency tree", "list npm dependencies", "required modules of library", "dev dependencies", "javascript library requirements"],
+    "npmTypes": ["does package have typescript types", "type definitions for library", "@types package", "typescript support", "typings available", "d.ts files"],
+    "npmSize": ["how big is npm package", "bundle size of library", "minified gzip size", "package weight", "javascript bundle cost", "install size"],
+    "npmVulnerabilities": ["security issues in npm package", "is this library safe", "npm audit", "known cve javascript package", "security advisories", "vulnerable dependencies"],
+    "npmTrends": ["npm download counts", "how popular is library", "weekly downloads", "package popularity over time", "usage statistics javascript library", "most downloaded"],
+    "npmCompare": ["compare javascript libraries", "which npm package is better", "react vs vue stats", "side by side package comparison", "choose between libraries", "library comparison"],
+    "npmMaintainers": ["who maintains this package", "npm package authors", "owner of library", "contact package maintainer", "package publishers", "people behind library"],
+    "npmScore": ["rating of npm package", "overall package score", "is library well maintained", "package health score", "npms score", "rate this library"],
+    "npmPackageReadme": ["read npm package documentation", "readme of library", "how to use this package", "package usage docs", "npm documentation", "show package description"],
+    "npmSearch": ["find npm package for task", "search javascript libraries", "look up node module", "npm registry search", "discover packages", "which library does this"],
+    "npmLicenseCompatibility": ["can i use these licenses together", "check package licenses", "mit and gpl conflict", "license conflicts in dependencies", "open source license check", "legal compatibility packages"],
+    "npmRepoStats": ["github stars of package", "repository forks and issues", "open issues of library", "repo activity npm", "stars and watchers", "source repository info"],
+    "npmDeprecated": ["is this package deprecated", "outdated npm library", "abandoned packages", "check deprecation warning", "no longer supported package", "unmaintained dependency"],
+    "npmChangelogAnalysis": ["breaking changes between versions", "what changed in package releases", "changelog of library", "release history npm", "upgrade notes", "version changes summary"],
+    "npmAlternatives": ["replacement for npm package", "similar javascript libraries", "alternatives to moment", "other library that does same", "substitute package", "competing packages"],
+    "npmQuality": ["code quality of package", "test coverage of library", "is package well tested", "quality metrics npm", "library reliability", "package linting tests"],
+    "npmMaintenance": ["is library still maintained", "last commit of package", "how active is the project", "release frequency", "issue response time", "package activity"]
+  }
+}

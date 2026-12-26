@@ -1,6 +1,6 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess, type SpawnOptions, type StdioOptions } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { createInterface } from "node:readline";
+import type { Readable } from "node:stream";
 
 /** How a client starts or reaches a server, as in the files of MCP clients. */
 export interface Server {
@@ -10,6 +10,9 @@ export interface Server {
   readonly cwd?: string;
   readonly url?: string;
   readonly headers?: Readonly<Record<string, string>>;
+  /** What the agent gets in place of the instructions of the server. */
+  readonly instructions?: string;
+  readonly disabledTools?: readonly string[];
 }
 
 /** What a server says about itself and its tools. */
@@ -161,32 +164,52 @@ const WINDOWS = process.platform === "win32";
 const quoted = (text: string) =>
   /^[\w./:\\@=+-]+$/.test(text) ? text : `"${text.replace(/"/g, '""')}"`;
 
-function start({ command = "", args = [], env = {}, cwd }: Server): Connection {
-  const common = Object.entries(process.env).filter(([name]) =>
-    COMMON.includes(name.toUpperCase()),
-  );
-  const options = {
-    cwd,
-    env: { ...Object.fromEntries(common), ...env },
-    detached: !WINDOWS,
-    windowsHide: true,
-  };
+/** Starts a local server. */
+export function launch(
+  { command = "", args = [], env, cwd }: Server,
+  more: Pick<SpawnOptions, "detached"> & { readonly stderr: "pipe" | "inherit" },
+): ChildProcess {
+  const { stderr, detached } = more;
+  const stdio: StdioOptions = ["pipe", "pipe", stderr];
+  const options = { cwd, env, detached, windowsHide: true, stdio };
   const child = WINDOWS
     ? spawn([command, ...args].map(quoted).join(" "), { ...options, shell: true })
     : spawn(command, args, options);
+  child.stdin?.on("error", () => {});
+  return child;
+}
+
+/** Reads lines. `readline` also ends them at signs that JSON allows within a text. */
+export async function eachLine(input: Readable, use: (line: string) => void): Promise<void> {
+  let line = "";
+  for await (const part of input.setEncoding("utf8")) {
+    const [first, ...others] = (part as string).split("\n");
+    line += first;
+    for (const other of others) {
+      use(line);
+      line = other;
+    }
+  }
+  if (line !== "") use(line);
+}
+
+function start(server: Server): Connection {
+  const common = Object.entries(process.env).filter(([name]) =>
+    COMMON.includes(name.toUpperCase()),
+  );
+  const env = { ...Object.fromEntries(common), ...server.env } as Record<string, string>;
+  const child = launch({ ...server, env }, { detached: !WINDOWS, stderr: "pipe" });
   const waiting = new Map<number, (message: Message) => void>();
   let said = "";
   const last = () => said.trim();
-  child.stderr.on("data", (text) => (said = (said + text).slice(-2000)));
-  child.stdin.on("error", () => {});
+  child.stderr!.on("data", (text) => (said = (said + text).slice(-2000)));
   const over = new Promise<never>((_, reject) => {
     child.once("error", reject);
     child.once("close", (code) => reject(new Error(`it stopped with code ${code}. ${last()}`)));
   });
   over.catch(() => {});
-  const write = (message: Message) => child.stdin.write(`${JSON.stringify(message)}\n`);
-  createInterface({ input: child.stdout }).on("line", (line) => {
-    const message = parsed(line);
+  const write = (message: Message) => child.stdin!.write(`${JSON.stringify(message)}\n`);
+  const hear = (message: Message | undefined) => {
     if (message === undefined || message.id === undefined) return;
     if (message.method === undefined) return waiting.get(message.id)?.(message);
     if (message.method === "ping") write({ jsonrpc: "2.0", id: message.id, result: {} });
@@ -194,7 +217,8 @@ function start({ command = "", args = [], env = {}, cwd }: Server): Connection {
       const error = { code: -32601, message: "Method not found" };
       write({ jsonrpc: "2.0", id: message.id, error });
     }
-  });
+  };
+  void eachLine(child.stdout!, (line) => hear(parsed(line)));
   return {
     async send(message) {
       const { id } = message;

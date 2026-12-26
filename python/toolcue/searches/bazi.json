@@ -1,0 +1,10 @@
+{
+  "about": "https://github.com/cantian-ai/bazi-mcp",
+  "searches": {
+    "getBaziDetail": ["chinese astrology birth chart", "four pillars of destiny", "fortune by birth date", "bazi reading", "eight characters horoscope", "chinese zodiac analysis"],
+    "getSolarTimes": ["birth date from bazi", "convert eight characters to calendar date", "which dates match four pillars", "reverse bazi lookup", "gregorian date for pillars", "find birth time"],
+    "getChineseCalendar": ["chinese almanac today", "lucky days for wedding", "lunar calendar date", "auspicious activities today", "huangli lookup", "what is good to do today"],
+    "buildBaziFromLunarDatetime": ["birth chart from lunar date", "bazi by lunar birthday", "four pillars lunar calendar", "fortune telling lunar date", "eight characters from lunar birth", "chinese horoscope lunar"],
+    "buildBaziFromSolarDatetime": ["birth chart from solar date", "bazi by gregorian birthday", "four pillars from birth date", "eight characters western date", "chinese horoscope by birthday", "fortune telling date of birth"]
+  }
+}

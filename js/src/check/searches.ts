@@ -79,29 +79,30 @@ const byName = (names: readonly string[]) => (a: number, b: number) =>
 function bm25(tools: readonly Words[], k1: number, b: number): (words: Iterable<string>) => Scores {
   const own = tools.map(countsOf);
   const average = mean(tools.map(({ length }) => length)) || 1;
-  const holders = new Map<string, number[]>();
+  const known = new Map<string, readonly (readonly [place: number, worth: number])[]>();
   const having = (word: string) => {
-    let places = holders.get(word);
-    if (places === undefined) {
-      places = [];
-      for (let at = 0; at < own.length; at++) if (own[at]!.has(word)) places.push(at);
-      holders.set(word, places);
-    }
-    return places;
+    const before = known.get(word);
+    if (before !== undefined) return before;
+    const places = own.flatMap((counts, at) => (counts.has(word) ? [at] : []));
+    const rarity = Math.log(1 + (own.length - places.length + 0.5) / (places.length + 0.5));
+    const worth = places.map((place) => {
+      const count = own[place]!.get(word)!;
+      const norm = k1 * (1 - b + (b * tools[place]!.length) / average);
+      return [place, (rarity * count * (k1 + 1)) / (count + norm)] as const;
+    });
+    known.set(word, worth);
+    return worth;
   };
   return (words) => {
-    const scores = new Map<number, number>();
+    const scores = new Float64Array(own.length);
+    const found: number[] = [];
     for (const word of words) {
-      const places = having(word);
-      const rarity = Math.log(1 + (own.length - places.length + 0.5) / (places.length + 0.5));
-      for (const place of places) {
-        const count = own[place]!.get(word)!;
-        const norm = k1 * (1 - b + (b * tools[place]!.length) / average);
-        const score = (rarity * count * (k1 + 1)) / (count + norm);
-        scores.set(place, (scores.get(place) ?? 0) + score);
+      for (const [place, worth] of having(word)) {
+        if (scores[place] === 0) found.push(place);
+        scores[place]! += worth;
       }
     }
-    return scores;
+    return new Map(found.map((place) => [place, scores[place]!]));
   };
 }
 
@@ -283,6 +284,11 @@ const plainName = (name: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9_$]/g, "_");
 
+/** Whether model providers accept the name of a parameter. */
+export const isPlainName = (name: string) => /^[A-Za-z0-9_.-]{1,64}$/.test(name);
+/** Parts of a schema that hold values and no schemas. */
+export const VALUES = ["const", "enum", "default", "examples"];
+
 /** Whether every parameter has a name that model providers accept. Pi leaves out all other tools. */
 export function hasPlainParameters(schema: unknown): boolean {
   if (Array.isArray(schema)) return schema.every(hasPlainParameters);
@@ -290,10 +296,10 @@ export function hasPlainParameters(schema: unknown): boolean {
   return Object.entries(schema).every(([key, value]) => {
     if (key === "properties" && isObject(value)) {
       return Object.entries(value).every(
-        ([name, own]) => /^[A-Za-z0-9_.-]{1,64}$/.test(name) && hasPlainParameters(own),
+        ([name, own]) => isPlainName(name) && hasPlainParameters(own),
       );
     }
-    return ["const", "enum", "default", "examples"].includes(key) || hasPlainParameters(value);
+    return VALUES.includes(key) || hasPlainParameters(value);
   });
 }
 

@@ -1,0 +1,9 @@
+{
+  "about": "https://github.com/bharathvaj-ganesan/whois-mcp",
+  "searches": {
+    "whois_domain": ["who owns this website", "domain registration date", "when does domain expire", "is domain available", "domain owner lookup", "registrar of domain"],
+    "whois_tld": ["who runs .io domains", "top level domain registry", "information about .com", "domain ending operator", "tld details", "country domain registry"],
+    "whois_ip": ["who owns this ip address", "ip location and provider", "look up ip", "which company uses ip", "ip range owner", "network of address"],
+    "whois_as": ["as number owner", "autonomous system lookup", "which provider has asn", "network operator by as", "bgp network information", "asn details"]
+  }
+}
