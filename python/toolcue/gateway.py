@@ -62,6 +62,8 @@ PATIENCE = 20
 PAUSE = 30
 # Tells a gateway that a gateway has started it, as when its own entry is in `servers.json`.
 NESTED = "TOOLCUE_GATEWAY"
+# An environment variable in `servers.json`: `${NAME}`, `${env:NAME}` or `${NAME:-default}`.
+VARIABLE = re.compile(r"\$\{(?:env:)?(\w+)(?::-([^}]*))?\}")
 
 Place = tuple[str, str]
 
@@ -86,7 +88,9 @@ class Upstream:
             try:
                 await self._stay_connected()
             except Exception as error:
-                self.problem = _reason(error)
+                unset = dict.fromkeys(name for name, _ in VARIABLE.findall(json.dumps(self._settings)))
+                hints = (f"the environment variable {name} is not set" for name in unset)
+                self.problem = "; ".join([_reason(error), *hints])
                 _log(f"{self.name}: {self.problem}")
                 self._failed_at = anyio.current_time()
                 self.settled.set()
@@ -402,7 +406,7 @@ def _tools(servers: Iterable[str]) -> list[dict[str, Any]]:
 
 def read_servers(path: Path) -> dict[str, dict[str, Any]]:
     """The servers of a configuration file, with the environment variables that it names."""
-    config = json.loads(path.read_text(encoding="utf-8"))
+    config = json.loads(path.read_text(encoding="utf-8-sig"))  # Some editors on Windows put a mark first.
     servers = isinstance(config, dict) and (config.get("mcpServers") or config.get("servers"))
     if not isinstance(servers, dict):
         raise ValueError('there is no "mcpServers"')
@@ -413,16 +417,14 @@ def read_servers(path: Path) -> dict[str, dict[str, Any]]:
 
 
 def _filled(value: Any) -> Any:
-    """Puts in environment variables, written like `${NAME}`, `${env:NAME}` or `${NAME:-default}`."""
+    """Puts in the environment variables. One that is not set stays as it is."""
     if isinstance(value, dict):
         return {key: _filled(inner) for key, inner in value.items()}
     if isinstance(value, list):
         return [_filled(inner) for inner in value]
     if isinstance(value, str):
-        return re.sub(
-            r"\$\{(?:env:)?(\w+)(?::-([^}]*))?\}",
-            lambda found: os.environ.get(found[1], found[0] if found[2] is None else found[2]),
-            value,
+        return VARIABLE.sub(
+            lambda found: os.environ.get(found[1], found[0] if found[2] is None else found[2]), value
         )
     return value
 

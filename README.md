@@ -32,7 +32,7 @@ An agent with many MCP servers cannot send every tool definition to the model on
 
 | You use | Start with |
 |---|---|
-| An MCP client, such as Cursor, VS Code or LM Studio | `uvx "toolcue[mcp]"`, [one server in front of all others](#mcp-gateway) |
+| An MCP client without a tool search, such as LM Studio | `uvx "toolcue[mcp]"`, [one server in front of all others](#mcp-gateway) |
 | Rust | `cargo add toolcue`, then the example below |
 | AI SDK | `npm install toolcue`, [one argument](#ai-sdk) |
 | TanStack AI | `npm install toolcue`, [one middleware](#tanstack-ai) |
@@ -587,7 +587,9 @@ One MCP server in front of all your others, for every MCP client. The model gets
    }
    ```
 
-It tells the model [how to search](#tell-the-model-how-to-search), and a search also brings [what the found tools need](#tools-that-other-tools-need). The 36 tools of three reference servers take 17 KB of definitions. With the gateway, the model starts with 1.2 KB, and a search brings about 3 KB.
+If your file names variables, such as `${DOCS_TOKEN}`, add them to the `"env"` of this server too. Many clients pass on only a few, such as `PATH`.
+
+It tells the model [how to search](#tell-the-model-how-to-search), and a search also brings [what the found tools need](#tools-that-other-tools-need). The 50 tools of three reference servers (filesystem, memory and everything) take 38 KB of definitions. With the gateway, the model starts with 1.2 KB, and a search brings 3 to 6 KB.
 
 - **Local and remote servers.** If a remote server wants you to sign in, your browser opens, and the sign-in is kept in `~/.toolcue`. A server that stopped is started again, one that does not start stops no other, and new tools of a server are found at once.
 - **It learns.** When a tool that a search showed did its work, later searches with the same words find it. `lessons.jsonl` keeps [these lessons](#it-learns-from-use) for the next start, and a team can share the file. It holds what the model searched for. Without it, the gateway forgets them at the end.
@@ -598,7 +600,7 @@ What to know before:
 - Your client now asks you about `call_tool`, not about each tool behind it. If you allow it for good, you allow them all. So disable the tools that no model should call.
 - Only tools pass through: no resources, no prompts, and no questions of a server to you or your model.
 - The model has to write the searches, and [small ones](docs/BENCHMARK.md#small-open-models), such as Qwen2.5 3B, are not good at it.
-- Some clients search their tools themselves and do not need it, such as Claude Code, Codex, GitHub Copilot CLI, OpenCode and Pi. And below [about 30 tools](https://docs.github.com/en/copilot/concepts/agents/copilot-cli/tool-search), a search costs more than it saves.
+- Some clients find their tools themselves and do not need it, such as Claude Code, Codex, [Cursor](https://cursor.com/blog/dynamic-context-discovery), GitHub Copilot in its CLI and [in VS Code](https://code.visualstudio.com/updates/v1_118), OpenCode and Pi. And below [about 30 tools](https://docs.github.com/en/copilot/concepts/agents/copilot-cli/tool-search), a search costs more than it saves.
 
 It runs on Python 3.11 or newer. If yours is older, `uvx --python 3.13 "toolcue[mcp]"` gets one. [examples/mcp-gateway](examples/mcp-gateway) is a smaller one in Rust, to build your own.
 

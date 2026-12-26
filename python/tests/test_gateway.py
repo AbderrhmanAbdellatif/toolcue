@@ -142,6 +142,15 @@ def test_works_without_a_server_that_does_not_start(office):
     run({"broken": {"command": "/no/such/program"}, "office": office}, talk)
 
 
+def test_says_which_variable_is_not_set(monkeypatch):
+    monkeypatch.delenv("NOTHING", raising=False)
+
+    async def talk(tools):
+        assert (await tools.search("calendar"))["missing servers"]["docs"].endswith("variable NOTHING is not set")
+
+    run({"docs": {"command": "${NOTHING}/docs", "args": ["${NOTHING}"]}}, talk)
+
+
 def test_connects_again_when_a_server_stopped(office):
     async def talk(tools):
         await tools.ready()
@@ -279,8 +288,8 @@ def test_reads_the_files_of_other_clients(tmp_path, monkeypatch):
         "files": {"command": "npx", "args": ["${env:TOKEN}", "${NOTHING:-/tmp}", "${NOTHING}", "$HOME"]},
         "off": {"command": "npx", "disabled": True},
     }
-    for key in ("mcpServers", "servers"):
-        file.write_text(json.dumps({key: servers}), encoding="utf-8")
+    for key, encoding in (("mcpServers", "utf-8"), ("servers", "utf-8-sig")):
+        file.write_text(json.dumps({key: servers}), encoding=encoding)
         read = read_servers(file)
         assert list(read) == ["docs", "files"]
         assert read["docs"]["headers"]["Authorization"] == "Bearer t"

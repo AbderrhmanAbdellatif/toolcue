@@ -4,7 +4,7 @@ Tool search for AI agents. Give it hundreds of tools and a short request, and it
 
 | You use | Install |
 |---|---|
-| [An MCP client](#mcp-gateway), such as Cursor, VS Code or LM Studio | nothing, `uvx` starts it |
+| [An MCP client](#mcp-gateway) without a tool search, such as LM Studio | nothing, `uvx` starts it |
 | [Strands Agents](#strands-agents) | `pip install "toolcue[strands]"` |
 | [OpenAI Agents SDK](#openai-agents-sdk) | `pip install "toolcue[openai-agents]"` |
 | [Google ADK](#google-adk) | `pip install "toolcue[google-adk]"` |
