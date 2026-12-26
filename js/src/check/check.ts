@@ -72,7 +72,9 @@ function named(tools: readonly Definition[], name: string): Definition {
 /** The words of the texts that the tool does not have, in any of their forms. */
 function missingWords({ server, name, title, description }: Definition, texts: readonly string[]) {
   const stems = (text: string) => prose(text).map(stem);
-  const known = new Set(stems([server, name, title, description].join(" ")));
+  const definition = [server, name, title, description].join(" ");
+  // In lower case too: "GitHub" is read as two words, and people search for "github".
+  const known = new Set([definition, definition.toLowerCase()].flatMap(stems));
   const missing = new Map<string, string>();
   for (const word of texts.flatMap((text) => text.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [])) {
     const own = stems(word);

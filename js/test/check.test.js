@@ -121,6 +121,12 @@ test("the report says who finds a tool, and which words it lacks", () => {
   assert.equal(report.found, (plain.foundBy.length + 18) / 54);
 });
 
+test("a word with a capital inside is not missing", () => {
+  const tools = [tool("open_issue", "Opens an issue on GitHub.")];
+  const report = check(tools, { open_issue: ["github bug"] }, publicTools());
+  assert.deepEqual(report.tools[0].missingWords, ["bug"]);
+});
+
 test("the report says what examples in the description change for the other searches", () => {
   const wanted = { create_ticket: ["report a bug", "bug report"], close_ticket: ["close ticket"] };
   const tools = [

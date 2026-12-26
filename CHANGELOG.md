@@ -2,6 +2,10 @@
 
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a change of ranking or of the minimum Rust version comes with a new minor version.
 
+## 0.8.1
+
+- `toolcue check` called a word missing that is in the definition with a capital inside, such as "github" for a tool that says "GitHub". It did so for 91 of the 525 public tools. The percentages were right and stay the same.
+
 ## 0.8.0
 
 - **Do agents find your tools?** `npx toolcue check` is for people who make an MCP server. It tries searches for its tools in the tool searches of 18 open agents and frameworks, among 525 tools of other servers, and says which tools are not found, and which words they lack. It needs no model and no key. There is a GitHub Action too. [How it works](docs/CHECK.md).

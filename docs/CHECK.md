@@ -145,7 +145,7 @@ npx toolcue check toolcue.json --min 60
 As a GitHub Action, with the result in the summary of the run:
 
 ```yaml
-- uses: AbderrhmanAbdellatif/toolcue@v0.8.0
+- uses: AbderrhmanAbdellatif/toolcue@v0.8.1
   with:
     file: toolcue.json
     min: 60
