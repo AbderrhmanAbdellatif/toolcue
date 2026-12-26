@@ -4,6 +4,7 @@ mod data;
 mod learn;
 mod methods;
 mod names;
+mod ported;
 mod score;
 mod speed;
 
@@ -53,6 +54,9 @@ const VIEWS: &[View] = &[
 
 fn main() {
     let folder = std::env::args().nth(1).unwrap_or_else(|| "data".into());
+    if std::env::args().nth(2).as_deref() == Some("ported") {
+        return ported::print(&folder);
+    }
     let read = |names: &[&str]| -> Vec<Dataset> {
         let path = |name: &&str| PathBuf::from(&folder).join(format!("{name}.json"));
         names.iter().map(|n| Dataset::read(&path(n))).collect()

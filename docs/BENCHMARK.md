@@ -31,7 +31,12 @@ node frameworks.mjs                             # the TypeScript frameworks and 
 npm install --no-save @opencode/codemode@2.6.7 effect@4.1.0 @tanstack/ai@1.16.0 \
   @librechat/agents@4.2.41 pi-mcp-adapter@7.0.1 ../js
 node agents.mjs                                 # OpenCode, TanStack AI, LibreChat and others, hours
+node findable.mjs                               # examples in descriptions, about 10 minutes
+python3 findable.py                             # the same with embedding models, 2 minutes
+node whole.mjs                                  # examples in all tools of six servers, which it starts
 ```
+
+The last three are about definitions and not about searches: [CHECK.md](CHECK.md#what-helps) has their results. [`ported.mjs`](../benchmark/ported.mjs) compares the searches that `toolcue check` repeats with the originals.
 
 `prepare.py` reads every dataset from its own source at a fixed revision. Only a sample of 195 Arabic requests is kept in this repository.
 
@@ -45,7 +50,7 @@ node agents.mjs                                 # OpenCode, TanStack AI, LibreCh
 | Codex, function tools | The same over name, description, and parameter names and descriptions | [`tool_search.rs`](https://github.com/openai/codex/blob/acf9ff2/codex-rs/tools/src/tool_search.rs), `acf9ff2` |
 | Ratel (BM25) | [`ratel-ai-core`](https://crates.io/crates/ratel-ai-core) 0.12.0-rc.7 without its embedding model | the published crate |
 
-These are search rules and not products. The first four are rebuilt in [`methods.rs`](../benchmark/src/methods.rs) from the source above, because they cannot be called alone. For zeroclaw and rig the agents' own code was also run on four of the datasets, and it gave the same numbers. The Codex rules were checked by reading only. In a real session Codex also indexes the instructions of an MCP server, which these datasets do not have, and zeroclaw lists the names of all tools in its prompt.
+These are search rules and not products. The first four are rebuilt in [`methods.rs`](../benchmark/src/methods.rs) from the source above, because they cannot be called alone. For zeroclaw and rig the agents' own code was also run on four of the datasets, and it gave the same numbers. The Codex rules were checked by reading only. In a real session Codex also indexes the instructions of an MCP server, which these datasets do not have, and zeroclaw lists the names of all tools in its prompt. On 26 December 2026, zeroclaw got [another rule](https://github.com/zeroclaw-labs/zeroclaw/pull/13715) on its main branch. The numbers here are those of the one before.
 
 ## Data
 

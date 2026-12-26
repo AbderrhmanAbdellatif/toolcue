@@ -5,7 +5,7 @@
 [![npm](https://img.shields.io/npm/v/toolcue.svg)](https://www.npmjs.com/package/toolcue)
 [![docs.rs](https://docs.rs/toolcue/badge.svg)](https://docs.rs/toolcue)
 
-Tool search for AI agents. Give it hundreds of MCP or function tools and a short request, and it returns the few that fit.
+Tool search for AI agents. Give it hundreds of MCP or function tools and a short request, and it returns the few that fit. If you make an MCP server, [one command](#do-agents-find-your-tools) shows whether agents find its tools.
 
 ```python
 from toolcue import Index
@@ -32,6 +32,7 @@ An agent with many MCP servers cannot send every tool definition to the model on
 
 | You use | Start with |
 |---|---|
+| Your own MCP server, which agents should find | `npx toolcue check`, [a check without a model](#do-agents-find-your-tools) |
 | An MCP client without a tool search, such as LM Studio | `uvx "toolcue[mcp]"`, [one server in front of all others](#mcp-gateway) |
 | Rust | `cargo add toolcue`, then the example below |
 | AI SDK | `npm install toolcue`, [one argument](#ai-sdk) |
@@ -70,6 +71,33 @@ assert_eq!(hits[0].server, "github");
 ```
 
 `add_json` reads an MCP `tools/list` result and the tool formats of the OpenAI, Anthropic and Gemini APIs. Without the feature, build tools with `Tool::new("name").description("...")`.
+
+## Do agents find your tools?
+
+An agent with many MCP servers no longer shows all tools to its model. The model searches for them, mostly by words. So a tool can work well and never be used, because its description says "entity" where agents look for "note". For the maker of a server, this shows it:
+
+```sh
+npx toolcue check -- node server.js
+```
+
+The command repeats the tool searches of 18 open agents and frameworks, such as Codex, OpenCode, Pi and LangChain, and puts your tools among 525 tools of other public servers. First it prints a prompt, with which a model writes what agents would search for. With the answer in a file, it says who finds what:
+
+```text
+create_entities: 25%
+   0 of 18  save information to memory  (first: ppt/save_presentation)
+   0 of 18  remember user preference  (first: playwright/playwright_custom_user_agent)
+  14 of 18  create memory entry  (first: basic-memory/create_memory_project)
+  Not in its definition: save, information, remember, user, preference, ...
+
+memory: 9 tools, among 516 tools of other servers.
+The searches of 18 agents and frameworks show the right tool 24% of the time.
+```
+
+This is the memory server of the MCP project, which never says "remember". Five more servers, among them those of Notion, MongoDB and Supabase, [are between 38 and 55%](docs/CHECK.md#all-tools-of-a-server). A model wrote the searches from their definitions.
+
+**What helps is simple: end each description with three examples of searches.** With them, a tool was shown for 91% of the tasks that need it, instead of 70%, in a test with 76 tools among 1,000. The searches for the tasks came from two models that had not seen the tools. Three embedding models, which had no part in choosing the examples, gained 6 to 9 points as well.
+
+It takes a second, needs no model and no key, and runs [in CI](docs/CHECK.md#in-ci), also as a GitHub Action. [CHECK.md](docs/CHECK.md) has all of it, and what it cannot say.
 
 ## Tell the model how to search
 
@@ -571,10 +599,10 @@ One MCP server in front of all your others, for every MCP client. The model gets
    }
    ```
 
-2. See in a terminal what a search finds. `uvx` comes with [uv](https://docs.astral.sh/uv/):
+2. See in a terminal what a search finds. `uvx` comes with [uv](https://docs.astral.sh/uv/), and gets Python 3.13 if you do not have it:
 
    ```sh
-   uvx "toolcue[mcp]" /home/me/servers.json --search "read a file"
+   uvx --python 3.13 "toolcue[mcp]" /home/me/servers.json --search "read a file"
    ```
 
 3. Give your client only this server. In VS Code, the key is `servers`:
@@ -582,7 +610,10 @@ One MCP server in front of all your others, for every MCP client. The model gets
    ```json
    {
      "mcpServers": {
-       "tools": { "command": "uvx", "args": ["toolcue[mcp]", "/home/me/servers.json", "/home/me/lessons.jsonl"] }
+       "tools": {
+         "command": "uvx",
+         "args": ["--python", "3.13", "toolcue[mcp]", "/home/me/servers.json", "/home/me/lessons.jsonl"]
+       }
      }
    }
    ```
@@ -602,7 +633,7 @@ What to know before:
 - The model has to write the searches, and [small ones](docs/BENCHMARK.md#small-open-models), such as Qwen2.5 3B, are not good at it.
 - Some clients find their tools themselves and do not need it, such as Claude Code, Codex, [Cursor](https://cursor.com/blog/dynamic-context-discovery), GitHub Copilot in its CLI and [in VS Code](https://code.visualstudio.com/updates/v1_118), OpenCode and Pi. And below [about 30 tools](https://docs.github.com/en/copilot/concepts/agents/copilot-cli/tool-search), a search costs more than it saves.
 
-It runs on Python 3.11 or newer. If yours is older, `uvx --python 3.13 "toolcue[mcp]"` gets one. [examples/mcp-gateway](examples/mcp-gateway) is a smaller one in Rust, to build your own.
+It runs on Python 3.11 or newer. [examples/mcp-gateway](examples/mcp-gateway) is a smaller one in Rust, to build your own.
 
 ## Keep it current
 

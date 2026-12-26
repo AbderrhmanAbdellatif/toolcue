@@ -279,6 +279,12 @@ def test_does_not_start_itself(tmp_path):
     assert "a gateway does not start another one" in done.stderr
 
 
+def test_says_where_the_check_is():
+    command = [sys.executable, "-m", "toolcue.gateway", "check", "toolcue.json"]
+    done = subprocess.run(command, capture_output=True, encoding="utf-8", timeout=60)
+    assert done.returncode == 1 and "npx toolcue check toolcue.json" in done.stderr
+
+
 def test_reads_the_files_of_other_clients(tmp_path, monkeypatch):
     monkeypatch.setenv("TOKEN", "t")
     monkeypatch.delenv("NOTHING", raising=False)

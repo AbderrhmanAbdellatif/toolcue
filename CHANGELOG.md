@@ -2,6 +2,15 @@
 
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a change of ranking or of the minimum Rust version comes with a new minor version.
 
+## 0.8.0
+
+- **Do agents find your tools?** `npx toolcue check` is for people who make an MCP server. It tries searches for its tools in the tool searches of 18 open agents and frameworks, among 525 tools of other servers, and says which tools are not found, and which words they lack. It needs no model and no key. There is a GitHub Action too. [How it works](docs/CHECK.md).
+- **What helps, measured.** With three examples of searches at the end of its description, a tool was shown for 91% of the tasks that need it, instead of 70%. That is the mean of 76 tools among 1,000, with the searches of two models that had not seen the tools. Three embedding models gained 6 to 9 points as well. When all tools of a server get examples, they gain less: 4 to 10 points in six servers, among them those of Notion and MongoDB. [All numbers](docs/CHECK.md#what-helps).
+- MCP gateway: with a Python older than 3.11, `uvx "toolcue[mcp]"` took version 0.6.0, which has no gateway, and said that the package "does not provide any executables". Now it says which Python it needs, and the commands in the documentation use `uvx --python 3.13`, which gets one.
+- Benchmark: `findable.mjs`, `findable.py`, `whole.mjs` and `ported.mjs` are new. zeroclaw has a new search on its main branch, which `toolcue check` already has and the tables do not.
+
+The library is that of 0.7.0, in all three languages. The npm package is larger by the command and its 250 KB of tools. Nothing of it gets into a bundle.
+
 ## 0.7.0
 
 - **Faster, with the same results.** For 1,000 tools, 0.6.0 → 0.7.0, measured in turns on the same machine:

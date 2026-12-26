@@ -16,7 +16,7 @@
 //! forgets it all at the end.
 //!
 //! This is an example to build your own. The one of the Python package does more, such as
-//! remote servers, and starts with `uvx "toolcue[mcp]" servers.json lessons.jsonl`.
+//! remote servers, and starts with `uvx --python 3.13 "toolcue[mcp]" servers.json lessons.jsonl`.
 
 use anyhow::{Context, Result};
 use rmcp::handler::server::wrapper::Parameters;

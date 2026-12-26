@@ -6,6 +6,34 @@ Tool search for AI agents. Give it hundreds of tools and a short request, and it
 |---|---|
 | [AI SDK](#ai-sdk), [TanStack AI](#tanstack-ai), [Strands Agents](#strands-agents), the [Claude API](#claude-api) or [none of them](#on-its-own) | `npm install toolcue` |
 | [Pi](#pi), the coding agent | `pi install npm:toolcue` |
+| Your own MCP server, which agents should find | [`npx toolcue check`](#do-agents-find-your-tools) |
+
+## Do agents find your tools?
+
+For the makers of MCP servers. The command tries searches for your tools in the tool searches of 18 open agents and frameworks, among 525 tools of other servers:
+
+```sh
+npx toolcue check -- node server.js            # or the URL of your server
+```
+
+It prints a prompt, with which a model writes what agents would search for. Put the answer into a file, next to how your server starts:
+
+```json
+{
+  "mcpServers": {
+    "tickets": { "command": "node", "args": ["server.js"] }
+  },
+  "searches": {
+    "create_ticket": ["report a bug", "open support request", "file an issue"]
+  }
+}
+```
+
+```sh
+npx toolcue check toolcue.json --min 60        # exit code 1 if the tools are shown less often
+```
+
+Then it says how many of the 18 show each tool for each search, which tool comes first instead, and which words are not in its definition. In a test with 76 tools, three examples of searches at the end of the description raised the tasks for which a tool was shown from 70% to 91%. [CHECK.md](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/CHECK.md) has the details, the limits, and the GitHub Action.
 
 ## AI SDK
 

@@ -1,0 +1,306 @@
+{
+  "mcpServers": {
+    "supabase": {
+      "command": "npx",
+      "args": ["-y", "@supabase/mcp-server-supabase@0.23.0", "--access-token", "none"]
+    }
+  },
+  "searches": {
+    "search_docs": [
+      "supabase documentation",
+      "how to use row level security",
+      "supabase guide",
+      "look up supabase auth docs",
+      "supabase help",
+      "find supabase tutorial"
+    ],
+    "list_organizations": [
+      "show my organizations",
+      "which orgs do I belong to",
+      "supabase teams",
+      "get organization id",
+      "my supabase accounts",
+      "list orgs"
+    ],
+    "get_organization": [
+      "organization details",
+      "what plan are we on",
+      "check subscription supabase",
+      "org info",
+      "supabase billing plan",
+      "is org on free tier"
+    ],
+    "list_projects": [
+      "show supabase projects",
+      "my projects",
+      "find project id",
+      "all databases in account",
+      "which projects do I have",
+      "get project ref"
+    ],
+    "get_project": [
+      "project status",
+      "is my database running",
+      "supabase project info",
+      "check project health",
+      "project region",
+      "database version"
+    ],
+    "get_cost": [
+      "how much does new project cost",
+      "price of branch",
+      "supabase pricing",
+      "cost estimate",
+      "monthly fee for project",
+      "what will this cost"
+    ],
+    "confirm_cost": [
+      "approve cost",
+      "accept price",
+      "agree to charges",
+      "confirm payment for project",
+      "cost approval",
+      "okay the fee"
+    ],
+    "create_project": [
+      "new supabase project",
+      "set up database",
+      "start new backend",
+      "create postgres database",
+      "make project",
+      "launch new supabase instance"
+    ],
+    "pause_project": [
+      "stop supabase project",
+      "pause database",
+      "suspend project",
+      "turn off project",
+      "save costs by pausing",
+      "put project to sleep"
+    ],
+    "restore_project": [
+      "resume paused project",
+      "unpause supabase",
+      "restart project",
+      "wake up database",
+      "turn project back on",
+      "bring back project"
+    ],
+    "list_tables": [
+      "show database tables",
+      "what tables exist",
+      "see table columns",
+      "database schema",
+      "inspect schema",
+      "tables in supabase"
+    ],
+    "list_extensions": [
+      "postgres extensions",
+      "is pgvector installed",
+      "enabled extensions",
+      "show available extensions",
+      "check for postgis",
+      "database plugins"
+    ],
+    "list_migrations": [
+      "migration history",
+      "show applied migrations",
+      "which schema changes ran",
+      "past migrations",
+      "database change log",
+      "see migrations"
+    ],
+    "apply_migration": [
+      "create table",
+      "add column to table",
+      "change database schema",
+      "run ddl",
+      "alter table supabase",
+      "add foreign key"
+    ],
+    "execute_sql": [
+      "run sql query",
+      "query supabase database",
+      "select rows from table",
+      "insert data into table",
+      "update records",
+      "get data from postgres"
+    ],
+    "query_logs": [
+      "show error logs",
+      "check api logs",
+      "debug edge function errors",
+      "postgres logs",
+      "recent failed requests",
+      "search logs supabase"
+    ],
+    "get_issues": [
+      "security problems in database",
+      "why is my database slow",
+      "performance recommendations",
+      "find missing indexes",
+      "tables without rls",
+      "check project problems"
+    ],
+    "get_advisors": [
+      "security problems in database",
+      "performance recommendations",
+      "security audit supabase",
+      "lint database",
+      "vulnerability check",
+      "advice for database"
+    ],
+    "get_project_url": [
+      "supabase url",
+      "api endpoint",
+      "project address",
+      "get rest url",
+      "url for client",
+      "base url of project"
+    ],
+    "get_publishable_keys": [
+      "anon key",
+      "supabase api key",
+      "get public key",
+      "client key for frontend",
+      "publishable key",
+      "credentials for app"
+    ],
+    "generate_typescript_types": [
+      "typescript types from database",
+      "generate types",
+      "types for tables",
+      "ts definitions supabase",
+      "database typings",
+      "create type file"
+    ],
+    "list_edge_functions": [
+      "show edge functions",
+      "which functions are deployed",
+      "serverless functions",
+      "list supabase functions",
+      "my cloud functions",
+      "deployed functions"
+    ],
+    "get_edge_function": [
+      "read function code",
+      "view edge function source",
+      "download function",
+      "show code of edge function",
+      "open serverless function",
+      "get function file"
+    ],
+    "deploy_edge_function": [
+      "deploy function",
+      "publish edge function",
+      "upload serverless code",
+      "update edge function",
+      "create webhook endpoint",
+      "release function"
+    ],
+    "create_branch": [
+      "new database branch",
+      "create preview environment",
+      "make dev copy of database",
+      "staging environment supabase",
+      "branch project",
+      "test environment"
+    ],
+    "list_branches": [
+      "show branches",
+      "supabase preview branches",
+      "database branches",
+      "which branches exist",
+      "branch status",
+      "dev environments"
+    ],
+    "delete_branch": [
+      "remove branch",
+      "delete preview environment",
+      "clean up database branch",
+      "drop dev branch",
+      "get rid of branch",
+      "delete test environment"
+    ],
+    "merge_branch": [
+      "merge branch into production",
+      "push changes live",
+      "promote staging to production",
+      "release database changes",
+      "merge dev database",
+      "deploy branch"
+    ],
+    "reset_branch": [
+      "reset branch",
+      "discard branch changes",
+      "undo migrations on branch",
+      "start branch over",
+      "roll back dev database",
+      "clean state branch"
+    ],
+    "rebase_branch": [
+      "update branch from production",
+      "sync branch with main",
+      "rebase database branch",
+      "bring in production migrations",
+      "fix migration drift",
+      "refresh dev branch"
+    ],
+    "create_notebook": [
+      "create sql notebook",
+      "save query report",
+      "make dashboard with queries",
+      "new analysis notebook",
+      "save investigation",
+      "document with sql"
+    ],
+    "list_notebooks": [
+      "show notebooks",
+      "saved reports",
+      "find notebook",
+      "my sql notebooks",
+      "list saved queries",
+      "which notebooks exist"
+    ],
+    "get_notebook": [
+      "open notebook",
+      "read saved report",
+      "view notebook cells",
+      "show notebook content",
+      "see saved queries",
+      "get sql from notebook"
+    ],
+    "run_notebook": [
+      "run notebook",
+      "execute saved queries",
+      "refresh report",
+      "rerun analysis",
+      "run all cells",
+      "update dashboard data"
+    ],
+    "delete_notebook": [
+      "remove notebook",
+      "delete report",
+      "erase saved analysis",
+      "get rid of notebook",
+      "delete saved queries",
+      "clean up notebooks"
+    ],
+    "submit_feedback": [
+      "report bug to supabase",
+      "send feedback",
+      "request feature",
+      "tell supabase about problem",
+      "report wrong documentation",
+      "complain about tool"
+    ],
+    "delete_feedback": [
+      "remove feedback",
+      "withdraw bug report",
+      "delete my feedback",
+      "undo feedback",
+      "take back report",
+      "cancel feedback"
+    ]
+  }
+}

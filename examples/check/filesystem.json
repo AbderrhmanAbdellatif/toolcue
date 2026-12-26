@@ -1,0 +1,154 @@
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem@2.6.0", "."]
+    }
+  },
+  "searches": {
+    "read_file": [
+      "open file",
+      "show file contents",
+      "read text file",
+      "view source code",
+      "see what is in file",
+      "first lines of log file"
+    ],
+    "read_text_file": [
+      "open file",
+      "show file contents",
+      "read text file",
+      "view source code",
+      "see what is in file",
+      "first lines of log file"
+    ],
+    "read_media_file": [
+      "open image",
+      "view picture",
+      "load audio file",
+      "show photo from disk",
+      "read png",
+      "get image as base64"
+    ],
+    "read_multiple_files": [
+      "open several files",
+      "read all files at once",
+      "compare two files",
+      "load many files",
+      "read whole folder",
+      "view multiple documents"
+    ],
+    "write_file": [
+      "save file",
+      "create new file",
+      "write text to disk",
+      "save code to file",
+      "overwrite file",
+      "make txt file"
+    ],
+    "edit_file": [
+      "change line in file",
+      "replace text in file",
+      "modify code",
+      "fix typo in file",
+      "update config file",
+      "patch file"
+    ],
+    "create_directory": [
+      "make folder",
+      "new folder",
+      "mkdir",
+      "create subfolder",
+      "set up project folders",
+      "create nested folders"
+    ],
+    "list_directory": [
+      "show files in folder",
+      "list files",
+      "what is in this folder",
+      "ls",
+      "folder contents",
+      "browse directory"
+    ],
+    "list_directory_with_sizes": [
+      "file sizes in folder",
+      "largest files",
+      "how big are files",
+      "disk usage of folder",
+      "list files by size",
+      "folder listing with size"
+    ],
+    "directory_tree": [
+      "project structure",
+      "show folder tree",
+      "file hierarchy",
+      "all files and subfolders",
+      "recursive listing",
+      "overview of repository files"
+    ],
+    "move_file": [
+      "rename file",
+      "move file to folder",
+      "change file name",
+      "relocate document",
+      "rename folder",
+      "mv"
+    ],
+    "search_files": [
+      "find file by name",
+      "search for files",
+      "locate document on disk",
+      "find all pdf files",
+      "glob",
+      "where is file"
+    ],
+    "get_file_info": [
+      "file size",
+      "when was file modified",
+      "file details",
+      "check permissions",
+      "file metadata",
+      "last changed date"
+    ],
+    "append_file": [
+      "add line to end of file",
+      "append to log",
+      "write more to existing file",
+      "add entry to text file",
+      "extend file",
+      "add text without overwriting"
+    ],
+    "copy_file": [
+      "duplicate file",
+      "copy file",
+      "make backup of file",
+      "cp",
+      "clone document",
+      "copy to another folder"
+    ],
+    "delete_file": [
+      "remove file",
+      "delete file",
+      "erase document",
+      "rm",
+      "get rid of old file",
+      "trash file"
+    ],
+    "delete_directory": [
+      "remove folder",
+      "delete empty folder",
+      "rmdir",
+      "erase directory",
+      "delete subfolder",
+      "clean up folders"
+    ],
+    "list_allowed_directories": [
+      "which folders can I access",
+      "allowed paths",
+      "accessible directories",
+      "what can I read on disk",
+      "permission folders",
+      "root folders"
+    ]
+  }
+}

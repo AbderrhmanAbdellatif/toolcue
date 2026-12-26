@@ -1,6 +1,6 @@
 """An MCP server that puts all your MCP servers behind two tools: `search_tools` and `call_tool`.
 
-    uvx "toolcue[mcp]" servers.json lessons.jsonl
+    uvx --python 3.13 "toolcue[mcp]" servers.json lessons.jsonl
 
 `servers.json` has the format that most MCP clients share:
 
@@ -48,7 +48,10 @@ try:
     from mcp.server import Server
     from mcp.server.stdio import stdio_server
 except ImportError as error:
-    raise SystemExit(f'The gateway needs "toolcue[mcp]", as in: uvx "toolcue[mcp]" servers.json ({error})') from None
+    raise SystemExit(
+        'The gateway needs "toolcue[mcp]" and Python 3.11 or newer, as in: '
+        f'uvx --python 3.13 "toolcue[mcp]" servers.json ({error})'
+    ) from None
 
 DEFAULT_LIMIT = 5
 MAX_LIMIT = 20
@@ -465,6 +468,8 @@ async def _try(gateway: Gateway, query: str) -> None:
 
 
 def main() -> None:
+    if sys.argv[1:2] == ["check"]:
+        raise SystemExit("toolcue: the check is in the npm package: npx toolcue check toolcue.json")
     about = "An MCP server that puts all your MCP servers behind two tools: search_tools and call_tool."
     parser = argparse.ArgumentParser(prog="toolcue", description=about)
     parser.add_argument("servers", type=Path, help='a JSON file with "mcpServers"')

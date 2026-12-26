@@ -3,6 +3,9 @@ Cargo.lock
 benchmark/data*/
 benchmark/models/
 benchmark/*.jsonl
+benchmark/cases.json
+benchmark/findable.json
+benchmark/ported-*.json
 python/dist/
 __pycache__/
 .pytest_cache/

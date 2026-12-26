@@ -1,0 +1,25 @@
+name: toolcue check
+description: Tries whether AI agents find the tools of your MCP server, in the tool searches of 18 agents and frameworks
+branding:
+  icon: search
+  color: blue
+inputs:
+  file:
+    description: The file with your servers and with what agents may search for
+    default: toolcue.json
+  min:
+    description: Fail if the tools are shown less often than this, in percent
+    default: "0"
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        FILE: ${{ inputs.file }}
+        MIN: ${{ inputs.min }}
+      run: |
+        code=0
+        npx --yes toolcue@0.8.0 check "$FILE" --min "$MIN" > "$RUNNER_TEMP/toolcue.txt" || code=$?
+        cat "$RUNNER_TEMP/toolcue.txt"
+        { echo '```'; cat "$RUNNER_TEMP/toolcue.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        exit $code

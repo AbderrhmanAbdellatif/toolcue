@@ -115,7 +115,8 @@ fn bm25(texts: Vec<String>) -> Search {
         scorer.upsert(&i, embedder.embed(text));
     }
     Box::new(move |request| {
-        let found = scorer.matches(&embedder.embed(request));
+        let mut found = scorer.matches(&embedder.embed(request));
+        found.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.id.cmp(&b.id)));
         found.into_iter().take(LIMIT).map(|d| d.id).collect()
     })
 }

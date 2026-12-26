@@ -93,7 +93,10 @@ export async function piMcpAdapter(tools, texts) {
     tool: { name, originalName: own, description: description ?? "" },
   }));
   return texts.map((text) =>
-    best(own.map(({ tool, server }) => [tool.name, scoreToolMatch(tool, server, text) ?? 0])),
+    best(
+      own.map(({ tool, server }) => [tool.name, scoreToolMatch(tool, server, text) ?? 0]),
+      12,
+    ),
   );
 }
 const STOP_WORDS = new Set(
@@ -132,14 +135,17 @@ export function qwenSearch(tools) {
       }
       return total;
     };
-    return best(own.map((tool) => [tool.name, score(tool)]));
+    return best(
+      own.map((tool) => [tool.name, score(tool)]),
+      5,
+    );
   };
 }
 
-function best(scored) {
+function best(scored, limit) {
   return scored
     .filter(([, score]) => score > 0)
     .sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
-    .slice(0, 5)
+    .slice(0, limit)
     .map(([name]) => name);
 }

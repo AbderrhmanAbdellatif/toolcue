@@ -23,4 +23,6 @@ The same holds for learning, with `cargo run --release -- data learn`, and for t
 
 The ranking exists twice, in `src` and in `js/src`, and a change goes into both. `UPDATE_SAME=1 cargo test --test same` writes the new results of the crate to `tests/same.json`, and `npm test` then says whether the npm package gives the same. `lessons` exists in Python and in TypeScript, and both must read the chats in `tests/chats.json` alike.
 
+`toolcue check` repeats the searches of other projects in `js/src/check/searches.ts`. When one of them changes, change the rule and its version there and in `docs/CHECK.md`. Then `node benchmark/ported.mjs` compares it with the original and writes what the original finds to `js/fixtures/originals.json`, for `npm test`.
+
 The crate stays small: no `unsafe`, no dependency besides `serde_json`, and Rust 1.74 must keep working.

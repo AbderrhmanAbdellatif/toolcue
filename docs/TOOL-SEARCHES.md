@@ -62,7 +62,7 @@ The request of the user → the words of a model, in %, by the mean of the last 
 | zeroclaw | words counted | 6.5 → 57.7 | 4.3 → 20.9 | 4.9 → 45.3 | 41.3 | 44.1 |
 | MCP adapter for Pi | words counted | 0.0 → 39.7 | 0.0 → 11.0 | 0.0 → 18.1 | 22.9 | 12.9 |
 
-The embedding model of the recorded agent reaches 59.1 in the last column. It had to find the server first, and then the tool.
+zeroclaw has got [another rule](https://github.com/zeroclaw-labs/zeroclaw/pull/13715) on 26 December 2026, after these measurements. The embedding model of the recorded agent reaches 59.1 in the last column. It had to find the server first, and then the tool.
 
 **How sure is the order?** The sets are small, so the mean of a search can be off by 4 points. The differences are surer than that, because all searches get the same tasks. Against `toolcue`, OpenCode, Strands Agents and the three embedding models are level, which means that their distance can be chance. All others are behind, by 3 points or more. `toolcue` was tuned on [four other sets](BENCHMARK.md#data) and never on these. [`intervals.py`](../benchmark/intervals.py) prints all intervals.
 

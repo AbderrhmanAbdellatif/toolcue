@@ -1,0 +1,144 @@
+import type { Report, SearchReport, ToolReport } from "./check.js";
+import { hasPlainParameters, type Definition } from "./searches.js";
+
+/** So many searches of a tool go into its description, and the others stay for the check. */
+const EXAMPLES = 3;
+const SEARCHES = 2 * EXAMPLES;
+/** Tools that are shown more often than this need no advice. */
+const GOOD = 0.9;
+const ADVISED = 5;
+const MISSING = 10;
+const LISTED = 10;
+
+const percent = (share: number | null) => (share === null ? "-" : `${Math.round(100 * share)}%`);
+const count = (number: number, thing: string) => `${number} ${thing}${number === 1 ? "" : "s"}`;
+
+type Named = Pick<Definition, "server" | "name">;
+
+/** The short name of a tool, or `server/name` if two servers have it. */
+function labels(tools: readonly Definition[]): (tool: Named) => string {
+  const names = tools.map(({ name }) => name);
+  return ({ server, name }) =>
+    server && names.indexOf(name) !== names.lastIndexOf(name) ? `${server}/${name}` : name;
+}
+
+function listed(names: readonly string[]): string {
+  const more = names.length - LISTED;
+  return more > 0 ? `${names.slice(0, LISTED).join(", ")} and ${more} more` : names.join(", ");
+}
+
+/** The result for people. What matters most is at the end, where a terminal stops. */
+export function print(report: Report, tools: readonly Definition[], file = "toolcue.json"): string {
+  const label = labels(tools);
+  const checked = report.tools.filter(({ found }) => found !== null);
+  const parts = [
+    ...checked.map((tool) => details(label(tool), tool, report.agents.length)),
+    ...problems(report, tools, label),
+    checked.length > 0 && byAgent(report),
+    summary(report, tools),
+    advice(checked, label),
+    checked.length === 0 && start(report, tools, file),
+  ];
+  return `${parts.filter(Boolean).join("\n\n")}\n`;
+}
+
+const hasExamples = ({ searches }: ToolReport) => searches.some((one) => one.isExample);
+
+function details(name: string, tool: ToolReport, agents: number) {
+  const { found, withoutExamples, searches, missingWords } = tool;
+  const width = String(agents).length;
+  const lines = searches.map(({ text, isExample, foundBy, instead }) => {
+    const share = `${String(foundBy.length).padStart(width)} of ${agents}`;
+    const other = foundBy.length < agents && instead ? `  (first: ${instead})` : "";
+    return `  ${share}  ${text}${isExample ? "  (an example in the description, does not count)" : other}`;
+  });
+  if (missingWords.length > 0) {
+    lines.push(`  Not in its definition: ${missingWords.slice(0, MISSING).join(", ")}`);
+  }
+  const before = hasExamples(tool) ? ` (${percent(withoutExamples)} without the examples)` : "";
+  return [`${name}: ${percent(found)}${before}`, ...lines].join("\n");
+}
+
+function problems(report: Report, tools: readonly Definition[], label: (tool: Named) => string) {
+  const silent = tools.filter(({ description }) => description.trim() === "");
+  const odd = tools.filter(({ schema }) => !hasPlainParameters(schema));
+  const open = report.tools.filter(({ searches }) => searches.length === 0);
+  const given = report.tools.filter(({ searches, found }) => searches.length > 0 && found === null);
+  return [
+    silent.length > 0 && `Without a description: ${listed(silent.map(label))}`,
+    odd.length > 0 &&
+      `Some agents leave these out, because of a parameter name: ${listed(odd.map(label))}. Names of up to 64 of a-z, A-Z, 0-9, "_", "." and "-" are safe.`,
+    given.length > 0 &&
+      `Every search is an example in the description: ${listed(given.map(label))}. Write others for this check.`,
+    open.length > 0 &&
+      open.length < tools.length &&
+      `Without searches: ${listed(open.map(label))}. With --prompt, you get a prompt for them.`,
+  ];
+}
+
+function byAgent({ agents }: Report): string {
+  const sorted = [...agents].sort((a, b) => b.found! - a.found!);
+  return `By agent: ${sorted.map(({ name, found }) => `${name} ${percent(found)}`).join(", ")}`;
+}
+
+function summary(report: Report, tools: readonly Definition[]): string {
+  const { found, among, agents } = report;
+  const servers = [...new Set(tools.map(({ server }) => server))].filter(Boolean).join(", ");
+  const place = among > 0 ? `, among ${count(among, "tool")} of other servers` : "";
+  const first = `${servers || "The file"}: ${count(tools.length, "tool")}${place}.`;
+  if (found === null) return first;
+  const before = report.tools.some(hasExamples)
+    ? ` Without the examples in the descriptions, it would be ${percent(report.withoutExamples)}.`
+    : "";
+  return `${first}\nThe searches of ${agents.length} agents and frameworks show the right tool ${percent(found)} of the time.${before}`;
+}
+
+const counts = ({ isExample }: SearchReport) => !isExample;
+
+/**
+ * The searches for the description: every second one, from the least found on. The others are then
+ * about as hard to find, so the next report shows what the examples changed.
+ */
+export function examples({ searches }: ToolReport): string[] {
+  return searches
+    .filter(counts)
+    .sort((a, b) => a.foundBy.length - b.foundBy.length)
+    .filter((_, at) => at % 2 === 0)
+    .slice(0, EXAMPLES)
+    .map(({ text }) => text);
+}
+
+function advice(checked: readonly ToolReport[], label: (tool: Named) => string): string {
+  const weak = checked
+    .filter(({ found, searches }) => found! < GOOD && searches.filter(counts).length > EXAMPLES)
+    .sort((a, b) => a.found! - b.found!);
+  if (weak.length === 0) return "";
+  const lines = weak.slice(0, ADVISED).map((tool) => {
+    return `  ${label(tool)}: For example: ${examples(tool).join("; ")}.`;
+  });
+  const more = weak.length > ADVISED ? `\n  and ${count(weak.length - ADVISED, "more tool")}` : "";
+  return `What helps: end the description with some of the searches, as examples. They no longer count here, and the others show what it changed.\n${lines.join("\n")}${more}`;
+}
+
+function start(report: Report, tools: readonly Definition[], file: string): string {
+  const text = prompt(report, tools);
+  if (text === "") return "";
+  const line = "-".repeat(10);
+  return `There are no searches yet. A model can write them. Give it this, and put its answer into ${file}, next to the "mcpServers":\n\n${line}\n${text}\n${line}`;
+}
+
+/** What to ask a model, to get searches for the tools that have none. */
+export function prompt(report: Report, tools: readonly Definition[]): string {
+  const label = labels(tools);
+  const open = tools.filter((_, at) => report.tools[at]!.searches.length === 0);
+  if (open.length === 0) return "";
+  const lines = open.map((tool) => {
+    const names = Object.keys((tool.schema.properties as object | undefined) ?? {});
+    const words = tool.description.replace(/\s+/g, " ").trim();
+    const about = words.length > 300 ? `${words.slice(0, 300)}...` : words;
+    return `- ${label(tool)}: ${about}${names.length > 0 ? ` (${names.join(", ")})` : ""}`;
+  });
+  return `An AI agent has hundreds of tools and finds them with a search by words. Write what agents search for when their user needs the tools below: ${SEARCHES} searches for each tool, two to seven words each, such as "send email message" or "cancel hotel booking". An agent knows the task of its user and has never seen these tools, so use the words that the task brings to mind and other words for the same, not the wording of the definitions. If users write in other languages too, add searches in those. Answer with JSON only: {"searches": {"tool name": ["...", "..."]}}
+
+${lines.join("\n")}`;
+}

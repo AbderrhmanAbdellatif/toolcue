@@ -21,7 +21,10 @@ One MCP server in front of all your others. The model gets two tools, `search_to
 ```json
 {
   "mcpServers": {
-    "tools": { "command": "uvx", "args": ["toolcue[mcp]", "/home/me/servers.json", "/home/me/lessons.jsonl"] }
+    "tools": {
+      "command": "uvx",
+      "args": ["--python", "3.13", "toolcue[mcp]", "/home/me/servers.json", "/home/me/lessons.jsonl"]
+    }
   }
 }
 ```
@@ -29,7 +32,7 @@ One MCP server in front of all your others. The model gets two tools, `search_to
 `servers.json` holds your other servers, in the same format. The gateway connects to local and remote ones, and learns from the calls. `lessons.jsonl` keeps what it learned for the next start. To see in a terminal what a search finds:
 
 ```sh
-uvx "toolcue[mcp]" /home/me/servers.json --search "read a file"
+uvx --python 3.13 "toolcue[mcp]" /home/me/servers.json --search "read a file"
 ```
 
 [What it does, and what to know before](https://github.com/AbderrhmanAbdellatif/toolcue#mcp-gateway). It needs Python 3.11.
