@@ -1,6 +1,6 @@
 {
   "name": "toolcue",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "description": "Tool search for AI agents, without a model, and a check whether agents find the tools of your MCP server",
   "keywords": [
     "mcp",

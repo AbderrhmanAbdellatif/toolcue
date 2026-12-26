@@ -30,7 +30,15 @@ export interface Report {
   /** How many tools of other servers were there. */
   readonly among: number;
   readonly agents: readonly { name: string; shows: number; found: number | null }[];
+  /** What the instructions of the servers change, if there are any. */
+  readonly instructions: InstructionsReport | null;
   readonly tools: readonly ToolReport[];
+}
+
+export interface InstructionsReport {
+  readonly words: number;
+  /** The agents that look for words in them, and how often they would show the tools without. */
+  readonly agents: readonly { name: string; found: number | null; without: number | null }[];
 }
 
 /** For each tool, by its name or by `server/name`, what an agent may search for to find it. */
@@ -117,6 +125,13 @@ function share(trials: readonly Trial[], when: "now" | "before"): number | null 
   return average(counted.flatMap((trial) => trial[when].map(({ found }) => Number(found))));
 }
 
+/** The share for one of the agents. */
+const shareOf = (trials: readonly Trial[], at: number) =>
+  share(
+    trials.map((trial) => ({ ...trial, now: [trial.now[at]!] })),
+    "now",
+  );
+
 function describe({ text, isExample, now }: Trial, agents: readonly Search[]): SearchReport {
   const others = new Map<string, number>();
   for (const { found, first } of now) {
@@ -145,8 +160,8 @@ export function check(
     }
   }
   const all = [...tools, ...others];
-  const over = (tools: readonly Definition[]) => {
-    const searches = agents.map((agent) => ({ find: agent.over(tools), shows: agent.shows }));
+  const over = (tools: readonly Definition[], by = agents) => {
+    const searches = by.map((agent) => ({ find: agent.over(tools), shows: agent.shows }));
     return (text: string) =>
       searches.map(({ find, shows }): Result => {
         const shown = find(text).slice(0, shows);
@@ -170,14 +185,27 @@ export function check(
     })),
   );
   const trials = tried.flat();
+  const said = new Set(tools.map(({ instructions }) => instructions));
+  const readers = agents.filter(({ readsInstructions }) => readsInstructions);
+  const instructions = (): InstructionsReport => {
+    const bare = tools.map((tool) => ({ ...tool, instructions: "" }));
+    const find = over([...bare, ...others], readers);
+    const without = trials.map((trial) => ({ ...trial, now: find(trial.text) }));
+    return {
+      words: [...said].flatMap((text) => text.match(/\S+/g) ?? []).length,
+      agents: readers.map((agent, at) => ({
+        name: agent.name,
+        found: shareOf(trials, agents.indexOf(agent)),
+        without: shareOf(without, at),
+      })),
+    };
+  };
   return {
     found: share(trials, "now"),
     withoutExamples: share(trials, "before"),
     among: others.length,
-    agents: agents.map(({ name, shows }, at) => {
-      const own = trials.map((trial) => ({ ...trial, now: [trial.now[at]!] }));
-      return { name, shows, found: share(own, "now") };
-    }),
+    agents: agents.map(({ name, shows }, at) => ({ name, shows, found: shareOf(trials, at) })),
+    instructions: [...said].some((text) => text.trim() !== "") ? instructions() : null,
     tools: tools.map((tool, at): ToolReport => {
       const own = tried[at]!;
       const missed = own.filter(({ now }) => now.some(({ found }) => !found));

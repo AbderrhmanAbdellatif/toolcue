@@ -14,6 +14,9 @@
 A server with `"disabled": true` stays off, and so do the tools in `"disabledTools"`. A remote
 server that wants you to sign in opens your browser.
 
+The file can also have the `"searches"` of `npx toolcue check`: what an agent may search for, for
+each tool. Then a search finds the tool by these words too. The model does not see them.
+
 The gateway learns from the calls: when a tool that a search showed did its work, later searches
 with the same words find it. `lessons.jsonl` keeps this for the next start. It holds what the
 model searched for, one line for each call. Without a file, the gateway forgets it all at the end.
@@ -29,7 +32,7 @@ import re
 import sys
 import webbrowser
 from collections import deque
-from collections.abc import AsyncIterator, Iterable
+from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -69,12 +72,13 @@ NESTED = "TOOLCUE_GATEWAY"
 VARIABLE = re.compile(r"\$\{(?:env:)?(\w+)(?::-([^}]*))?\}")
 
 Place = tuple[str, str]
+Searches = Mapping[str, Sequence[str]]
 
 
 class Upstream:
     """One of the servers, with its tools, and with a connection that is made again after it broke."""
 
-    def __init__(self, name: str, settings: dict[str, Any], index: Index) -> None:
+    def __init__(self, name: str, settings: dict[str, Any], index: Index, searches: Searches) -> None:
         self.name = name
         self.tools: dict[str, dict[str, Any]] = {}
         self.client: Client | None = None
@@ -83,6 +87,7 @@ class Upstream:
         """Whether there is a connection, or a try to make one has failed."""
         self._settings = settings
         self._index = index
+        self._searches = searches
         self._failed_at = 0.0
         self._wake = anyio.Event()
 
@@ -196,7 +201,13 @@ class Upstream:
             if tool.name not in off
         }
         self._index.remove_server(self.name)
-        self._index.add(list(self.tools.values()), self.name)
+        self._index.add([self._findable(tool) for tool in self.tools.values()], self.name)
+
+    def _findable(self, tool: dict[str, Any]) -> dict[str, Any]:
+        """The tool as the index gets it, with the searches that are for it."""
+        names = (tool["name"], f"{self.name}/{tool['name']}")
+        searches = [text for name in names for text in self._searches.get(name, ())]
+        return {**tool, "description": "\n".join([tool.get("description", ""), *searches])}
 
     async def _on_message(self, message: Any) -> None:
         """A server of a protocol version before 2026-07-28 says here that its tools changed."""
@@ -255,9 +266,13 @@ class Memory:
 
 
 class Gateway:
-    def __init__(self, servers: dict[str, dict[str, Any]], lessons: Path | None = None) -> None:
+    def __init__(
+        self, servers: dict[str, dict[str, Any]], lessons: Path | None = None, searches: Searches | None = None
+    ) -> None:
         self._index = Index()
-        self._servers = {name: Upstream(name, settings, self._index) for name, settings in servers.items()}
+        self._servers = {
+            name: Upstream(name, settings, self._index, searches or {}) for name, settings in servers.items()
+        }
         self._memory = Memory(self._index, lessons)
         self._patient_until = 0.0
         self.tools = [types.Tool.model_validate(tool) for tool in _tools(self._servers)]
@@ -409,14 +424,28 @@ def _tools(servers: Iterable[str]) -> list[dict[str, Any]]:
 
 def read_servers(path: Path) -> dict[str, dict[str, Any]]:
     """The servers of a configuration file, with the environment variables that it names."""
-    config = json.loads(path.read_text(encoding="utf-8-sig"))  # Some editors on Windows put a mark first.
-    servers = isinstance(config, dict) and (config.get("mcpServers") or config.get("servers"))
+    config = _read(path)
+    servers = config.get("mcpServers") or config.get("servers")
     if not isinstance(servers, dict):
         raise ValueError('there is no "mcpServers"')
     for name, server in servers.items():
         if not isinstance(server, dict) or not (server.get("command") or server.get("url")):
             raise ValueError(f'the server "{name}" has no "command" and no "url"')
     return {name: _filled(server) for name, server in servers.items() if not server.get("disabled")}
+
+
+def read_searches(path: Path) -> dict[str, list[str]]:
+    """What an agent may search for, by the name of the tool, if a configuration file says it."""
+    searches = _read(path).get("searches") or {}
+    are_texts = lambda own: isinstance(own, list) and all(isinstance(text, str) for text in own)
+    if not isinstance(searches, dict) or not all(map(are_texts, searches.values())):
+        raise ValueError('"searches" is not an object with a list of texts for each tool')
+    return searches
+
+
+def _read(path: Path) -> dict[str, Any]:
+    config = json.loads(path.read_text(encoding="utf-8-sig"))  # Some editors on Windows put a mark first.
+    return config if isinstance(config, dict) else {}
 
 
 def _filled(value: Any) -> Any:
@@ -481,7 +510,9 @@ def main() -> None:
         raise SystemExit("toolcue: a gateway does not start another one")
     logging.getLogger("mcp").setLevel(logging.CRITICAL)  # The gateway says itself what goes wrong.
     try:
-        gateway = Gateway(read_servers(arguments.servers), arguments.lessons)
+        gateway = Gateway(
+            read_servers(arguments.servers), arguments.lessons, read_searches(arguments.servers)
+        )
     except (OSError, ValueError) as error:
         raise SystemExit(f"toolcue: {arguments.servers}: {error}") from None
     try:

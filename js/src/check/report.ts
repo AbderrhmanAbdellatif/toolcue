@@ -9,6 +9,8 @@ const GOOD = 0.9;
 const ADVISED = 5;
 const MISSING = 10;
 const LISTED = 10;
+/** A difference of two points can be chance. */
+const NOTABLE = 0.03;
 
 const percent = (share: number | null) => (share === null ? "-" : `${Math.round(100 * share)}%`);
 const count = (number: number, thing: string) => `${number} ${thing}${number === 1 ? "" : "s"}`;
@@ -35,6 +37,7 @@ export function print(report: Report, tools: readonly Definition[], file = "tool
     ...checked.map((tool) => details(label(tool), tool, report.agents.length)),
     ...problems(report, tools, label),
     checked.length > 0 && byAgent(report),
+    instructions(report),
     summary(report, tools),
     advice(checked, label),
     checked.length === 0 && start(report, tools, file),
@@ -79,6 +82,16 @@ function problems(report: Report, tools: readonly Definition[], label: (tool: Na
 function byAgent({ agents }: Report): string {
   const sorted = [...agents].sort((a, b) => b.found! - a.found!);
   return `By agent: ${sorted.map(({ name, found }) => `${name} ${percent(found)}`).join(", ")}`;
+}
+
+/** Where the instructions of a server hide its tools. */
+function instructions({ instructions }: Report): string {
+  const change = (instructions?.agents ?? [])
+    .filter(({ found, without }) => without! - found! >= NOTABLE)
+    .map(({ name, found, without }) => `${name} ${percent(without)} instead of ${percent(found)}`);
+  if (change.length === 0) return "";
+  const words = count(instructions!.words, "word");
+  return `The server instructions have ${words}, and some agents search them with every tool. Without them, the right tool would be shown more often: by ${change.join(", by ")} of the time. A few words do little harm.`;
 }
 
 function summary(report: Report, tools: readonly Definition[]): string {

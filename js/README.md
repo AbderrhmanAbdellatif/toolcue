@@ -33,7 +33,7 @@ It prints a prompt, with which a model writes what agents would search for. Put 
 npx toolcue check toolcue.json --min 60        # exit code 1 if the tools are shown less often
 ```
 
-Then it says how many of the 18 show each tool for each search, which tool comes first instead, and which words are not in its definition. In a test with 76 tools, three examples of searches at the end of the description raised the tasks for which a tool was shown from 70% to 91%. [CHECK.md](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/CHECK.md) has the details, the limits, and the GitHub Action.
+Then it says how many of the 18 show each tool for each search, which tool comes first instead, which words are not in its definition, and whether the instructions of your server hide its tools. In a test with 76 tools, three examples of searches at the end of the description raised the tasks for which a tool was shown from 70% to 91%. [CHECK.md](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/CHECK.md) has the details, the limits, and the GitHub Action.
 
 ## AI SDK
 

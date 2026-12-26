@@ -21,6 +21,8 @@ export interface Search {
   readonly shows: number;
   /** The version and the file with the original. */
   readonly source: string;
+  /** Whether it looks for words in the instructions of the server too, for each of its tools. */
+  readonly readsInstructions?: true;
   /** Reads the tools, and gives the places of those that fit a text, best first. */
   readonly over: (tools: readonly Definition[]) => (text: string) => number[];
 }
@@ -164,6 +166,7 @@ const codex: Search = {
   name: "Codex",
   shows: 8,
   source: "openai/codex@2c3aa99 codex-rs/core/src/tools/handlers/mcp.rs",
+  readsInstructions: true,
   over: (tools) => {
     const score = bm25(tools.map(codexText), 1.2, 0.75);
     return (text) => best(score(english(text)));
@@ -315,6 +318,7 @@ const pi: Search = {
   name: "Pi",
   shows: 8,
   source: "@earendil-works/pi-codemode 1.11.0 dist/ranking.js",
+  readsInstructions: true,
   over: (tools) => {
     const own = tools
       .map((tool, place) => ({ place, ...piTool(tool) }))

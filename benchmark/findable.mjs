@@ -11,6 +11,7 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { SEARCHES } from "../js/dist/check/searches.js";
+import { Index } from "../js/dist/index.js";
 import { here, mean } from "./shared.mjs";
 
 const folder = process.argv[2] ?? here("data");
@@ -195,6 +196,38 @@ console.log(
     `${pairs[0].map((_, at) => percent(mean(pairs.map((p) => p[at])))).join(" → ")}, ` +
     `better for ${pairs.filter(([a, b]) => b > a + 1e-9).length}, worse for ${pairs.filter(([a, b]) => b < a - 1e-9).length}`,
 );
+
+/** The MCP gateway of `toolcue`, which puts the searches of its file into its index only. */
+const wide = data.tools.map(({ name, description, schema }) => ({
+  name,
+  description,
+  inputSchema: schema,
+}));
+console.log(
+  "\nThe search of toolcue, with 5 results and searches for all 76 tools in its index:\n",
+);
+console.log("| Searches for each tool | Shown for the task, % | The tasks of the other tools, % |");
+console.log("|---|---:|---:|");
+for (const count of [0, 3, 6]) {
+  const index = new Index();
+  wide.forEach((tool, place) => {
+    const texts = sorted.get(place) ?? [];
+    const more = count === 6 ? texts : [0, 2, 4].slice(0, count).flatMap((at) => texts[at] ?? []);
+    // Several servers have a tool of this name, so each gets a server of its own.
+    index.add({ ...tool, description: [tool.description, ...more].join("\n") }, `${place}`);
+  });
+  const shows = (task) =>
+    others.map((by) => {
+      const found = index.searchAll(by[task], 5).map(({ server }) => Number(server));
+      return Number(requests[task].gold[0].some((place) => found.includes(place)));
+    });
+  const rest = single.filter((task) => !used.includes(task));
+  const rates = [
+    mean(places.map((place) => mean(tasksOf(place).flatMap(shows)))),
+    mean(rest.flatMap(shows)),
+  ];
+  console.log(`| ${[count === 0 ? "None" : count, ...rates.map(percent)].join(" | ")} |`);
+}
 
 function correlation(a, b) {
   const ranks = (values) => {

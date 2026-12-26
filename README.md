@@ -93,11 +93,13 @@ memory: 9 tools, among 516 tools of other servers.
 The searches of 18 agents and frameworks show the right tool 24% of the time.
 ```
 
-This is the memory server of the MCP project, which never says "remember". Five more servers, among them those of Notion, MongoDB and Supabase, [are between 38 and 55%](docs/CHECK.md#all-tools-of-a-server). A model wrote the searches from their definitions.
+This is the memory server of the MCP project, which never says "remember". Eight more servers, among them those of Notion, MongoDB, Supabase and Sentry, [are between 38 and 76%](docs/CHECK.md#what-helps). A model wrote the searches.
 
 **What helps is simple: end each description with three examples of searches.** With them, a tool was shown for 91% of the tasks that need it, instead of 70%, in a test with 76 tools among 1,000. The searches for the tasks came from two models that had not seen the tools. Three embedding models, which had no part in choosing the examples, gained 6 to 9 points as well.
 
-It takes a second, needs no model and no key, and runs [in CI](docs/CHECK.md#in-ci), also as a GitHub Action. [CHECK.md](docs/CHECK.md) has all of it, and what it cannot say.
+**And short instructions.** Codex adds the instructions of a server to the text of each of its tools. In four servers that send some, 25 words cost 1 to 4 points, and 169 to 414 words 12 to 18: [the numbers](docs/CHECK.md#keep-the-instructions-short).
+
+It takes a few seconds, needs no model and no key, and runs [in CI](docs/CHECK.md#in-ci), also as a GitHub Action. [CHECK.md](docs/CHECK.md) has all of it, and what it cannot say.
 
 ## Tell the model how to search
 
@@ -624,6 +626,7 @@ It tells the model [how to search](#tell-the-model-how-to-search), and a search 
 
 - **Local and remote servers.** If a remote server wants you to sign in, your browser opens, and the sign-in is kept in `~/.toolcue`. A server that stopped is started again, one that does not start stops no other, and new tools of a server are found at once.
 - **It learns.** When a tool that a search showed did its work, later searches with the same words find it. `lessons.jsonl` keeps [these lessons](#it-learns-from-use) for the next start, and a team can share the file. It holds what the model searched for. Without it, the gateway forgets them at the end.
+- **It can know more than the definitions.** Put `"searches"` into the file, [as for the check](docs/CHECK.md#if-the-server-is-not-yours), and a search finds the tools by these words too. So you can help the tools of others to be found, and the model reads no word more.
 - **You decide what is there.** A server with `"disabled": true` stays off, and so do the tools in its `"disabledTools": ["delete_file"]`.
 
 What to know before:

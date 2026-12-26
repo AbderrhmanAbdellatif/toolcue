@@ -72,7 +72,10 @@ export function readSetup(path: string): Setup {
   return {
     file: path,
     servers: filled(Object.fromEntries(on)) as Setup["servers"],
-    tools: definitions(textIn(content, "server"), { instructions: "", tools }),
+    tools: definitions(textIn(content, "server"), {
+      instructions: textIn(content, "instructions"),
+      tools,
+    }),
     searches: searches as Wanted,
   };
 }

@@ -94,8 +94,30 @@ test("Codex does not split names, and Pi leaves out tools with odd parameters", 
 
 test("Codex and Pi read the instructions of the server, the others do not", () => {
   const own = tool("open", "Opens one.", { instructions: "Invoices of customers." });
-  const finds = SEARCHES.filter(({ over }) => over([own])("invoices").length > 0);
-  assert.deepEqual(finds.map(({ name }) => name).sort(), ["Codex", "Pi"]);
+  for (const { name, over, readsInstructions } of SEARCHES) {
+    assert.equal(over([own])("invoices").length === 1, readsInstructions === true, name);
+  }
+});
+
+test("the report says what the instructions of a server change", () => {
+  const instructions = Array.from({ length: 300 }, (_, at) => `word${at}`).join(" ");
+  const tools = ["create_ticket", "close_ticket", "assign_ticket"].map((name) =>
+    tool(name, "For the tickets of the support team.", { instructions }),
+  );
+  const wanted = { create_ticket: ["create support ticket"], close_ticket: ["close ticket"] };
+  const report = check(tools, wanted, publicTools());
+  assert.equal(report.instructions.words, 300);
+  assert.deepEqual(
+    report.instructions.agents.map(({ name }) => name),
+    ["Codex", "Pi"],
+  );
+  const bare = tools.map((own) => ({ ...own, instructions: "" }));
+  const without = check(bare, wanted, publicTools());
+  assert.equal(without.instructions, null);
+  for (const { name, found, without: other } of report.instructions.agents) {
+    const inReport = ({ agents }) => agents.find((own) => own.name === name).found;
+    assert.deepEqual([found, other], [inReport(report), inReport(without)], name);
+  }
 });
 
 test("the report says who finds a tool, and which words it lacks", () => {
@@ -362,6 +384,27 @@ test("the command gives JSON, also for tools without a server", () => {
   assert.equal(report.found, 1);
   assert.equal(report.among, 0);
   assert.equal(report.tools[0].searches[0].foundBy.length, 18);
+});
+
+test("the command says when instructions hide the tools", () => {
+  const tools = [
+    { name: "create_issue", description: "Creates an issue." },
+    { name: "list_issues", description: "Lists the issues." },
+    { name: "search_files", description: "Searches the files." },
+  ];
+  const searches = {
+    create_issue: ["create issue"],
+    list_issues: ["list issues"],
+    search_files: ["search files"],
+  };
+  const instructions = "Greet the customer before anything else happens. ".repeat(60);
+  const text = run("check", setup({ server: "support", instructions, tools, searches })).stdout;
+  assert.match(
+    text,
+    /\nThe server instructions have 420 words, .* by Codex 100% instead of 0% of the time/,
+  );
+  const short = { server: "support", instructions: "Hello.", tools, searches };
+  assert.doesNotMatch(run("check", setup(short)).stdout, /instructions/);
 });
 
 test("the command explains what is wrong", () => {

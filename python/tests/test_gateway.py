@@ -78,10 +78,10 @@ def office(tmp_path):
     return {"command": sys.executable, "args": [str(program)]}
 
 
-def run(servers, talk, lessons=None):
+def run(servers, talk, lessons=None, searches=None):
     async def main():
         with anyio.fail_after(60):
-            connected = Gateway(servers, lessons)
+            connected = Gateway(servers, lessons, searches)
             async with connected.connected():
                 return await talk(connected)
 
@@ -107,6 +107,16 @@ def test_finds_a_tool_and_calls_it(office):
         assert text(result) == "created lunch" and result.structured_content == {"result": "created lunch"}
 
     run({"office": office}, talk)
+
+
+def test_finds_a_tool_by_searches_that_the_model_does_not_see(office):
+    async def talk(tools):
+        for query, name in (("meeting", "create_event"), ("where can I write", "list_channels")):
+            [tool] = (await tools.search(query))["tools"]
+            assert tool["name"] == name and query not in tool["description"]
+
+    searches = {"create_event": ["book a meeting"], "office/list_channels": ["where to write"], "gone": ["write"]}
+    run({"office": office}, talk, searches=searches)
 
 
 def test_brings_the_tools_that_give_the_ids(office):
@@ -269,6 +279,15 @@ def test_a_search_from_the_command_line(office, tmp_path):
     assert "8 tools from 1 of 1 servers" in done.stderr
 
 
+def test_reads_the_searches_in_the_file(office, tmp_path):
+    command = start(tmp_path, {"office": office}, "--search", "meeting")
+    file = tmp_path / "servers.json"
+    searches = {"create_event": ["book a meeting"]}
+    file.write_text(json.dumps({**json.loads(file.read_text()), "searches": searches}), encoding="utf-8")
+    done = subprocess.run(command, capture_output=True, encoding="utf-8", timeout=60, check=True)
+    assert done.stdout == "office: create_event: Add an event to the calendar.\n"
+
+
 def test_does_not_start_itself(tmp_path):
     command, *arguments = start(tmp_path, {})
     tmp_path.joinpath("servers.json").write_text(
@@ -302,7 +321,19 @@ def test_reads_the_files_of_other_clients(tmp_path, monkeypatch):
         assert read["files"]["args"] == ["t", "/tmp", "${NOTHING}", "$HOME"]
 
 
-@pytest.mark.parametrize("wrong", ["{", "[]", "{}", '{"mcpServers": {"a": {}}}', '{"mcpServers": {"a": 1}}', None])
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        "{",
+        "[]",
+        "{}",
+        '{"mcpServers": {"a": {}}}',
+        '{"mcpServers": {"a": 1}}',
+        '{"mcpServers": {"a": {"command": "a"}}, "searches": {"b": "c"}}',
+        '{"mcpServers": {"a": {"command": "a"}}, "searches": ["b"]}',
+        None,
+    ],
+)
 def test_says_what_is_wrong_with_the_file(tmp_path, wrong):
     file = tmp_path / "servers.json"
     if wrong is not None:

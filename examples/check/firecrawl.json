@@ -1,0 +1,90 @@
+{
+  "mcpServers": {
+    "firecrawl": {
+      "command": "npx",
+      "args": ["-y", "firecrawl-mcp@3.47.0"],
+      "env": {
+        "FIRECRAWL_API_KEY": "none"
+      }
+    }
+  },
+  "searches": {
+    "firecrawl_scrape": ["get content of web page", "scrape url", "read website text"],
+    "firecrawl_map": ["list all urls of site", "find pages on website", "sitemap"],
+    "firecrawl_search": ["search the web", "web search", "find pages about topic"],
+    "alexandria_library_search": ["find data provider", "search data library", "dataset catalogue"],
+    "alexandria_library_read": [
+      "read data provider docs",
+      "open library entry",
+      "read skill from library"
+    ],
+    "firecrawl_save_skill": ["save workflow as skill", "store skill", "save this procedure"],
+    "firecrawl_feedback": ["send feedback", "report bad result", "rate scrape"],
+    "firecrawl_crawl": ["crawl whole website", "download all pages of site", "crawl documentation"],
+    "firecrawl_check_crawl_status": ["is crawl finished", "crawl status", "get crawl results"],
+    "firecrawl_interact": ["click button on page", "fill form on website", "interact with page"],
+    "firecrawl_interact_stop": [
+      "stop browser session",
+      "end page interaction",
+      "close interactive session"
+    ],
+    "firecrawl_parse": ["parse pdf", "extract text from document", "read docx file"],
+    "firecrawl_monitor_create": [
+      "watch page for changes",
+      "notify when website changes",
+      "track price page"
+    ],
+    "firecrawl_monitor_list": ["list page monitors", "show my monitors", "which pages are watched"],
+    "firecrawl_monitor_get": ["monitor details", "show monitor settings", "get one monitor"],
+    "firecrawl_monitor_update": ["change monitor schedule", "edit monitor", "pause page monitor"],
+    "firecrawl_monitor_delete": ["delete monitor", "stop watching page", "remove page monitor"],
+    "firecrawl_monitor_run": ["run monitor now", "check page for changes now", "trigger monitor"],
+    "firecrawl_monitor_checks": ["monitor history", "list past checks", "when did page change"],
+    "firecrawl_monitor_check": ["result of one check", "show page diff", "what changed on page"],
+    "firecrawl_batch_create": ["scrape list of urls", "new batch job", "process many urls"],
+    "firecrawl_batch_run": ["start batch", "run batch job", "launch batch scrape"],
+    "firecrawl_job_run": ["run job", "start job", "launch job"],
+    "firecrawl_batch_status": ["batch progress", "is batch done", "batch status"],
+    "firecrawl_job_status": ["job progress", "is job done", "job status"],
+    "firecrawl_batch_export": [
+      "download batch results",
+      "export batch to csv",
+      "save batch output"
+    ],
+    "firecrawl_job_export": ["download job results", "export job to csv", "save job output"],
+    "firecrawl_batch_cancel": ["cancel batch", "stop batch job", "abort batch scrape"],
+    "firecrawl_job_cancel": ["cancel job", "stop job", "abort job"],
+    "firecrawl_research_search_papers": [
+      "search scientific papers",
+      "find research articles",
+      "academic search"
+    ],
+    "firecrawl_research_inspect_paper": ["paper abstract", "show paper details", "paper metadata"],
+    "firecrawl_research_related_papers": [
+      "related papers",
+      "similar articles",
+      "who cites this paper"
+    ],
+    "firecrawl_research_read_paper": [
+      "read full paper",
+      "paper full text",
+      "open research article"
+    ],
+    "firecrawl_research_lookup_protein": ["look up protein", "protein sequence", "uniprot entry"],
+    "firecrawl_developer_search": [
+      "search github code",
+      "find code examples",
+      "search library docs"
+    ],
+    "firecrawl_gov_search": [
+      "search government records",
+      "find regulations",
+      "public spending data"
+    ],
+    "people_company_search": ["find people at company", "search companies", "find email of ceo"],
+    "people_company_enrich": ["company details from domain", "enrich contact", "get company size"],
+    "jobs_search": ["find job openings", "search jobs", "remote developer jobs"],
+    "shopping_search": ["find product prices", "compare prices", "buy laptop"],
+    "firecrawl_credit_usage": ["remaining credits", "how many credits used", "api usage"]
+  }
+}
