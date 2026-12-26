@@ -10,6 +10,7 @@ This project follows [Semantic Versioning](https://semver.org). While it is belo
 - **`toolcue check` says what examples would change.** It tries each search while the others of its tool are examples in the description, for the mean and for each agent. For the popular servers it needs no file any more. It also takes `"instructions"` and `"disabledTools"` from the entry of a server.
 - `toolcue wrap` also helps with parameter names that make some agents leave out a tool, such as `$meta` in four tools of the MongoDB server.
 - The files of `examples/check` are now in [python/toolcue/searches](python/toolcue/searches).
+- On Windows, `check` passed an argument with a space that ends in a backslash, such as `C:\My Files\`, to the server wrongly.
 - Benchmark: [`known.mjs`](benchmark/known.mjs) and [`known.py`](benchmark/known.py) are new, and `whole.mjs` has 17 servers of today.
 
 The library is that of 0.7.0, in all three languages. The npm package grows by the searches, from 140 to 200 KB. Nothing of it gets into a bundle.

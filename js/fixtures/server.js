@@ -11,6 +11,10 @@ const PAGES = {
 const about = { capabilities: { tools: {} }, instructions: "Tickets of the support team." };
 const NEW = "2026-07-28";
 
+if (kind === "argv") {
+  const given = `${JSON.stringify(process.argv.slice(3))}\n`;
+  process.stdout.write(given, () => process.exit(0));
+}
 if (kind === "silent") console.error("Waiting for the database.");
 if (kind === "broken") {
   console.error("The token is missing.");

@@ -160,9 +160,14 @@ const COMMON = [
 ];
 
 const WINDOWS = process.platform === "win32";
-/** `npx` and `uvx` are scripts on Windows, which only a shell starts, and a shell needs quotes. */
+/**
+ * `npx` and `uvx` are scripts on Windows, which only a shell starts, and a shell needs quotes. A
+ * backslash before a quote, also before the closing one, has to be doubled.
+ */
 const quoted = (text: string) =>
-  /^[\w./:\\@=+-]+$/.test(text) ? text : `"${text.replace(/"/g, '""')}"`;
+  /^[\w./:\\@=+-]+$/.test(text)
+    ? text
+    : `"${text.replace(/(\\*)"/g, '$1$1""').replace(/\\+$/, "$&$&")}"`;
 
 /** Starts a local server. */
 export function launch(

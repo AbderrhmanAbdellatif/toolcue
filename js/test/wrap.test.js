@@ -131,6 +131,16 @@ test("a server is known by its tools", () => {
   assert.equal(known("mcp-fetch", ["constructor"]), undefined);
 });
 
+test("a server that lists its tools in pages is known by all of them", () => {
+  const improve = improver("x", {}, {});
+  const page = (...names) => improved(improve, { tools: tools(...names) }).tools;
+  page("git_status", "git_log", "git_diff", "git_add", "git_commit");
+  // Too few to know a server by, and a name that every object has.
+  const [show, odd] = page("git_show", "constructor");
+  assert.match(show.description, /For example: /);
+  assert.equal(odd.description, "Does constructor.");
+});
+
 test("own searches take the place of those of a known server", () => {
   const improve = improver("x", {}, { git_log: ["mine"], git_add: [] });
   const names = ["git_status", "git_log", "git_diff", "git_add", "git_commit"];
@@ -269,6 +279,13 @@ test("the server gets the variables, and its exit code is that of the command", 
   });
   assert.notEqual(missing.status, 0);
   if (process.platform !== "win32") assert.match(missing.stderr, /^toolcue: spawn .* ENOENT\n$/);
+});
+
+test("arguments reach the server as they are", () => {
+  const odd = ["C:\\My Files\\", "\\\\host\\a b\\", 'say "hi" & more', 'a\\"b', "", "a(b)^c|d<e>f"];
+  const args = [...behind("argv").args, ...odd];
+  const { stdout } = spawnSync(process.execPath, args, { encoding: "utf8" });
+  assert.deepEqual(JSON.parse(stdout), odd);
 });
 
 test("a signal ends the server too", { skip: process.platform === "win32" }, async () => {

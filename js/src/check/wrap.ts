@@ -7,6 +7,10 @@ import type { Schema } from "./searches.js";
 const isObject = (value: unknown): value is Schema =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+/** A tool may have a name that every object has, such as `constructor`. */
+const own = (searches: Wanted | undefined, key: string) =>
+  searches && Object.hasOwn(searches, key) ? searches[key] : undefined;
+
 type Tool = Schema & { readonly name: string };
 const isTool = (value: unknown): value is Tool => isObject(value) && typeof value.name === "string";
 
@@ -54,14 +58,18 @@ export function improver(
   say: (text: string) => void = () => {},
 ): (line: string) => string {
   let about = "";
+  // A server may list its tools in pages. Also the disabled ones say which server it is.
+  const names = new Set<string>();
   const list = (listed: readonly unknown[]): unknown[] => {
     const all = listed.filter(isTool);
-    // Also the disabled tools say which server it is.
-    const names = all.map((tool) => tool.name);
-    const popular = known(`${name} ${about}`, names);
+    for (const tool of all) names.add(tool.name);
+    const popular = known(`${name} ${about}`, [...names]);
     const tools = all.filter((tool) => !disabledTools.includes(tool.name));
     const textsOf = (tool: Tool) =>
-      searches[tool.name] ?? searches[`${name}/${tool.name}`] ?? popular?.searches[tool.name] ?? [];
+      own(searches, tool.name) ??
+      own(searches, `${name}/${tool.name}`) ??
+      own(popular?.searches, tool.name) ??
+      [];
     const having = tools.filter((tool) => textsOf(tool).length > 0).length;
     if (having > 0) {
       const from = popular === undefined ? "" : ` (${popular.server})`;

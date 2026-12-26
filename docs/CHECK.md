@@ -79,7 +79,7 @@ If the descriptions had the other searches as examples, it would be 33%.
 
 The server keeps what a user wants to be remembered. Its definitions speak of entities, relations and observations, and never say "remember", "forget" or "memory".
 
-To repeat it, run `npx toolcue check -- npx -y @modelcontextprotocol/server-memory@2.2.4`.
+To repeat it, save [`memory.json`](../python/toolcue/searches/memory.json) and run `npx toolcue check memory.json`.
 
 Two more kinds of tools are named below the searches, if there are any. Some have no description. Others have a parameter name that not every agent accepts: the tool search of Pi leaves out a tool if a name in its schema, at any depth, is not made of up to 64 of `a-z`, `A-Z`, `0-9`, `_`, `.` and `-`, because a model provider could refuse the whole request. In the MongoDB server 3.6.0, this happens to `find`, `aggregate`, `explain` and `export`, because of `$meta` and `$vectorSearch`.
 
@@ -114,7 +114,7 @@ The tools are the first right one of each task that needs a single tool. Six of 
 
 ### All tools of a server
 
-The tools of one server are alike, so with new words they also compete with each other. In the largest test, all 525 tools of 69 servers got six searches as examples at once. Three others, who had not seen them, searched for what 94 tasks need, and were shown a right tool for 66% instead of 55%, 78% instead of 64% and 65% instead of 53% of their searches ([all numbers](WRAP.md#what-it-brings)).
+The tools of one server are alike, so with new words they also compete with each other. In the largest test, all 525 tools of 69 servers got six searches as examples at once. Three others, who had not seen them, searched for what 94 tasks need, and were shown a right tool 66% of the time instead of 55%, 78% instead of 64% and 65% instead of 53% ([all numbers](WRAP.md#what-it-brings)).
 
 For your server, the command says what to expect. It tries each search of the file while the others of its tool are examples in the description. In 17 popular servers, that brings 0 to 17 points, and 8 on average. The searches of the file are more different from each other than those for real tasks: in the test with 76 tools, half of them as examples raised the other half from 57 to 66%, and the searches for the tasks by more than twice as much.
 
@@ -127,7 +127,7 @@ An MCP server can send [instructions](https://modelcontextprotocol.io/specificat
 | Server | Words | Without them | First 25 words | First 50 | All | As many other words |
 |---|---:|---:|---:|---:|---:|---:|
 | Firecrawl | 414 | 83% | 82% | 80% | 65% | 46% |
-| Supabase | 186 | 59% | 56% | 52% | 44% | 26% |
+| Supabase | 186 | 58% | 55% | 53% | 44% | 27% |
 | Sentry | 169 | 88% | 84% | 78% | 76% | 72% |
 | Postman | 25 | 85% | 83% | 83% | 83% | 82% |
 
