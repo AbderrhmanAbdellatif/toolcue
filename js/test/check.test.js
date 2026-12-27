@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { check, strangers } from "../dist/check/check.js";
-import { list } from "../dist/check/client.js";
+import { list, VERSION } from "../dist/check/client.js";
 import { definitions, publicTools } from "../dist/check/files.js";
 import { SEARCHES } from "../dist/check/searches.js";
 
@@ -374,6 +374,7 @@ test("the command checks the servers of a file", () => {
   assert.match(stdout, /By agent: /);
   assert.match(stdout, /18 agents and frameworks show the right tool \d+% of the time/);
   assert.match(stdout, /create_ticket: For example: file an issue; report a bug\./);
+  assert.ok(stdout.includes(`see npx toolcue@${VERSION} --help`), stdout);
   assert.match(
     stdout,
     /\nWithout searches: close_ticket\. With --prompt, you get a prompt for them\./,
@@ -466,7 +467,9 @@ test("the command explains what is wrong", () => {
     return stderr;
   };
   assert.match(says("check"), /name a file, a URL, or a command after --/);
-  assert.match(says("chekc", "x.json"), /see toolcue --help/);
+  for (const wrong of ["chekc", "doctor"]) {
+    assert.ok(says(wrong, "x.json").includes(`see npx toolcue@${VERSION} --help`), wrong);
+  }
   assert.match(says("check", "x.json", "--mni", "3"), /--mni/);
   assert.match(says("check", "x.json", "--min", "high"), /--min is a number from 0 to 100/);
   assert.match(says("check", join(folder, "none.json")), /none\.json/);
@@ -484,5 +487,8 @@ test("the command explains what is wrong", () => {
 test("the command knows its version", () => {
   const { version } = JSON.parse(readFileSync(here("../package.json"), "utf8"));
   assert.equal(run("--version").stdout.trim(), version);
-  assert.match(run("--help").stdout, /toolcue check toolcue\.json/);
+  const help = run("--help").stdout;
+  assert.match(help, /toolcue check toolcue\.json/);
+  assert.ok(help.includes(`npx -y toolcue@${version} wrap -- npx -y @sentry/mcp-server`), help);
+  assert.ok(help.includes(`npx -y toolcue@${version} wrap /home/me/toolcue.json tickets`), help);
 });

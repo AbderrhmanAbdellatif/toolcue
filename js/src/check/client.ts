@@ -47,6 +47,8 @@ const INITIALIZE = "2025-11-25";
 const STATELESS = "2026-07-28";
 const PACKAGE = readFileSync(new URL("../../package.json", import.meta.url), "utf8");
 export const VERSION: string = JSON.parse(PACKAGE).version;
+/** A command that runs this version: under the plain name, `npx` may keep an older one. */
+export const NPX = `npx toolcue@${VERSION}`;
 const ABOUT = { name: "toolcue", version: VERSION };
 const PAGES = 100;
 

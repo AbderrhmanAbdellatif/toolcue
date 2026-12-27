@@ -2,6 +2,14 @@
 
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a change of ranking or of the minimum Rust version comes with a new minor version.
 
+## 0.11.1
+
+- **The commands that toolcue prints now name its version**, such as `npx toolcue@0.11.1 doctor --fix`. Under the plain name, `npx` may run an older copy that it kept, and an old one has no `doctor`.
+- `doctor` now links to `docs/CHECK.md` and `docs/WRAP.md` on GitHub, at the tag of its version, because the npm package does not have these files.
+- `check` gives the same numbers as 0.11.0.
+
+The library is that of 0.7.0, in all three languages.
+
 ## 0.11.0
 
 - **Which of your tools will your agent miss? `npx toolcue doctor` says so.** It reads the MCP settings of Codex, Claude Code, Claude Desktop, Cursor, VS Code, OpenCode and Pi, starts their servers, and says for each server how often a search shows its tools, which tools are seldom found, and which words their definitions lack. For Codex, OpenCode and Pi it repeats their own search; for the others the number is a guide. It needs no model and no key. [How it works](docs/CHECK.md#your-own-agent).

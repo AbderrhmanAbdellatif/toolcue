@@ -1,4 +1,5 @@
 import type { Report, SearchReport, ToolReport } from "./check.js";
+import { NPX, VERSION } from "./client.js";
 import type { Known } from "./known.js";
 import { hasPlainParameters, type Definition } from "./searches.js";
 
@@ -12,6 +13,8 @@ const MISSING = 10;
 const LISTED = 10;
 /** A difference of two points can be chance. */
 const NOTABLE = 0.03;
+/** The npm package has no docs, so these are the ones on GitHub, at the tag of this version. */
+const DOCS = `https://github.com/AbderrhmanAbdellatif/toolcue/blob/v${VERSION}/docs`;
 
 const percent = (share: number | null) => (share === null ? "-" : `${Math.round(100 * share)}%`);
 const count = (number: number, thing: string) => `${number} ${thing}${number === 1 ? "" : "s"}`;
@@ -151,7 +154,7 @@ function advice(checked: readonly ToolReport[], label: (tool: Named) => string):
     return `  ${label(tool)}: For example: ${examples(tool).join("; ")}.`;
   });
   const more = weak.length > ADVISED ? `\n  and ${count(weak.length - ADVISED, "more tool")}` : "";
-  return `What helps: some of the searches in the description, as examples. They no longer count here, and the others show what it changed.\n${lines.join("\n")}${more}\nIf the server is not yours, "toolcue wrap" gives your agent such descriptions: see toolcue --help`;
+  return `What helps: some of the searches in the description, as examples. They no longer count here, and the others show what it changed.\n${lines.join("\n")}${more}\nIf the server is not yours, "toolcue wrap" gives your agent such descriptions: see ${NPX} --help`;
 }
 
 function start(report: Report, tools: readonly Definition[], file: string): string {
@@ -211,7 +214,7 @@ function diagnosis(server: Diagnosis): string {
     : direct === tools
       ? "all shown without a search"
       : rows.length === 0
-        ? 'no searches for them. "npx toolcue doctor --prompt" asks a model for some'
+        ? `no searches for them. "${NPX} doctor --prompt" asks a model for some`
         : `shown ${percent(mean((row) => row.found!))} of the time, ${percent(mean((row) => row.withExamples!))} with toolcue wrap`;
   const lines = [`${name}: ${count(tools, "tool")}, ${how}`];
   if (direct > 0 && direct < tools) lines.push(`  ${count(direct, "tool")} shown without a search`);
@@ -227,8 +230,8 @@ function diagnosis(server: Diagnosis): string {
         `  parameter names that some agents leave out: ${listed(odd)}. toolcue wrap moves them into the descriptions`,
       );
     }
-    if (plugin) lines.push("  from a plugin: --fix leaves it. docs/CHECK.md says how to wrap it");
-    if (remote) lines.push("  a URL server: --fix leaves it. docs/WRAP.md shows how to wrap it");
+    if (plugin) lines.push(`  from a plugin: --fix leaves it. ${DOCS}/CHECK.md says how to wrap it`);
+    if (remote) lines.push(`  a URL server: --fix leaves it. ${DOCS}/WRAP.md shows how to wrap it`);
   }
   return lines.join("\n");
 }

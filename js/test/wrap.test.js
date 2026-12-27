@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { withExamples, withPlainNames } from "../dist/check/better.js";
-import { list } from "../dist/check/client.js";
+import { list, VERSION } from "../dist/check/client.js";
 import { publicTools } from "../dist/check/files.js";
 import { known } from "../dist/check/known.js";
 import { hasPlainParameters } from "../dist/check/searches.js";
@@ -116,6 +116,15 @@ test("only the list of tools and the instructions change", () => {
   ]) {
     assert.equal(improve(line), line);
   }
+});
+
+test("a server without examples is told how to write them", () => {
+  const said = [];
+  const improve = improver("support", {}, {}, (text) => said.push(text));
+  improved(improve, { tools: tools("open") });
+  assert.deepEqual(said, [
+    `there are no examples for these tools. "npx toolcue@${VERSION} check" helps to write some`,
+  ]);
 });
 
 test("a server is known by its tools", () => {

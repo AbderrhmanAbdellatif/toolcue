@@ -1,6 +1,6 @@
 import { withExamples, withPlainNames } from "./better.js";
 import type { Wanted } from "./check.js";
-import { eachLine, launch, type Server } from "./client.js";
+import { eachLine, launch, NPX, type Server } from "./client.js";
 import { known } from "./known.js";
 import type { Schema } from "./searches.js";
 
@@ -75,7 +75,7 @@ export function improver(
       const from = popular === undefined ? "" : ` (${popular.server})`;
       say(`${having} of ${tools.length} tools have examples${from}`);
     } else if (tools.length > 0) {
-      say('there are no examples for these tools. "npx toolcue check" helps to write some');
+      say(`there are no examples for these tools. "${NPX} check" helps to write some`);
     }
     return tools.map((tool) => {
       const texts = textsOf(tool);

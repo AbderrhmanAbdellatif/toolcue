@@ -19,7 +19,7 @@ import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { isDeepStrictEqual } from "node:util";
 import { check, type Report } from "./check.js";
-import { list, VERSION, type Listing } from "./client.js";
+import { list, NPX, VERSION, type Listing } from "./client.js";
 import { jsonc, rewrite, rewriteToml } from "./edit.js";
 import { definitions } from "./files.js";
 import {
@@ -569,7 +569,7 @@ export async function doctor(options: Options, where: Where = here()): Promise<n
   if (worth.size === 0) return 0;
   const names = [...worth].map(([name, titles]) => `${name} (${titles.join(", ")})`).join(", ");
   say(
-    `\ntoolcue wrap would help: ${names}. Run "npx toolcue doctor --fix": it shows the change, asks, and keeps a copy of each file.`,
+    `\ntoolcue wrap would help: ${names}. Run "${NPX} doctor --fix": it shows the change, asks, and keeps a copy of each file.`,
   );
   return 0;
 }

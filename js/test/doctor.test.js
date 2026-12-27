@@ -20,6 +20,7 @@ import { delimiter, dirname, join } from "node:path";
 import { PassThrough } from "node:stream";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { VERSION } from "../dist/check/client.js";
 import { confirm, question } from "../dist/check/doctor.js";
 import { jsonc, tomlServer } from "../dist/check/edit.js";
 import { AGENTS, find } from "../dist/check/hosts.js";
@@ -29,6 +30,7 @@ const CLI = here("../dist/check/cli.js");
 const FAKE = here("../fixtures/server.js");
 const NODE = process.execPath;
 const WINDOWS = process.platform === "win32";
+const DOCS = `https://github.com/AbderrhmanAbdellatif/toolcue/blob/v${VERSION}/docs`;
 const root = mkdtempSync(join(tmpdir(), "toolcue-doctor-"));
 after(() => rmSync(root, { recursive: true }));
 
@@ -316,12 +318,12 @@ env = { K = "v" }
   assert.match(out, /Codex shows the model 8 tools for a search/);
   assert.match(out, /How Claude Code searches is not published/);
   assert.match(out, /git: 5 tools, shown \d+% of the time, \d+% with toolcue wrap/);
-  assert.match(out, /tickets: 2 tools, no searches for them\. "npx toolcue doctor --prompt" asks a model for some/);
+  assert.ok(out.includes(`tickets: 2 tools, no searches for them. "npx toolcue@${VERSION} doctor --prompt" asks a model for some`), out);
   assert.match(out, /claude\.ai connectors are not read/);
   assert.match(out, /broken: did not start: it stopped with code 3/);
   assert.match(out, /leaky: did not start: it stopped with code 3/);
   assert.match(out, /far: did not start/);
-  assert.match(out, /--fix/);
+  assert.ok(out.includes(`Run "npx toolcue@${VERSION} doctor --fix"`), out);
 
   const one = run(where, "--agent", "cursor");
   assert.match(one.out, /starting 1 server to list its tools/);
@@ -603,7 +605,7 @@ test("--fix leaves a URL server as it is", async () => {
   await new Promise((done) => child.once("close", done));
   server.close();
   assert.match(out, /git: 5 tools, shown \d+% of the time, \d+% with toolcue wrap/);
-  assert.match(out, /a URL server: --fix leaves it/);
+  assert.ok(out.includes(`a URL server: --fix leaves it. ${DOCS}/WRAP.md shows how to wrap it`), out);
   assert.match(out, /Nothing to change/);
   assert.equal(readFileSync(file, "utf8"), before);
 });
@@ -919,7 +921,7 @@ test("--fix leaves the servers of plugins, and says so", () => {
   assert.equal(status, 0, out);
   assert.match(out, /^Claude Code \(~[\\/]\.claude[\\/]plugins\)/m);
   assert.match(out, /plugin:alpha:git: 5 tools, shown \d+% of the time, \d+% with toolcue wrap/);
-  assert.match(out, /from a plugin: --fix leaves it/);
+  assert.ok(out.includes(`from a plugin: --fix leaves it. ${DOCS}/CHECK.md says how to wrap it`), out);
   assert.match(out, /Nothing to change/);
   assert.deepEqual(files.map((file) => readFileSync(file, "utf8")), before);
 });

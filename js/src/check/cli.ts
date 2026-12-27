@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
 import { check, strangers, type Wanted } from "./check.js";
-import { list, VERSION, type Server } from "./client.js";
+import { list, NPX, VERSION, type Server } from "./client.js";
 import { doctor } from "./doctor.js";
 import { definitions, publicTools, readSetup, type Setup } from "./files.js";
 import { more } from "./known.js";
@@ -50,8 +50,8 @@ its search misses. It changes nothing.
 
 Or put it there yourself. In the settings of your agent, start the server like this:
 
-  npx -y toolcue wrap -- npx -y @sentry/mcp-server
-  npx -y toolcue wrap /home/me/toolcue.json tickets
+  npx -y toolcue@${VERSION} wrap -- npx -y @sentry/mcp-server
+  npx -y toolcue@${VERSION} wrap /home/me/toolcue.json tickets
 
 It passes everything on, but the descriptions get searches as examples: for popular servers
 those that toolcue knows, and for a server from a file those in the file.
@@ -134,11 +134,11 @@ async function main(): Promise<number> {
   const command = end < 0 ? [] : process.argv.slice(end + 1);
   if (action === "wrap") return wrapped(names, command);
   if (action === "doctor") {
-    if (names.length > 0 || command.length > 0) throw new Error("see toolcue --help");
+    if (names.length > 0 || command.length > 0) throw new Error(`see ${NPX} --help`);
     const { agent, fix = false, yes = false, project = false, prompt = false } = values;
     return doctor({ agent, fix, yes, project, prompt });
   }
-  if (action !== "check" || names.length > 1) throw new Error("see toolcue --help");
+  if (action !== "check" || names.length > 1) throw new Error(`see ${NPX} --help`);
   const least = values.min === undefined ? 0 : Number(values.min);
   if (!(least >= 0 && least <= 100)) throw new Error("--min is a number from 0 to 100");
 
