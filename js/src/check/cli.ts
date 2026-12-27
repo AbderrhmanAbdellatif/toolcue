@@ -2,6 +2,7 @@
 import { parseArgs } from "node:util";
 import { check, strangers, type Wanted } from "./check.js";
 import { list, VERSION, type Server } from "./client.js";
+import { doctor } from "./doctor.js";
 import { definitions, publicTools, readSetup, type Setup } from "./files.js";
 import { more } from "./known.js";
 import { print, prompt } from "./report.js";
@@ -32,7 +33,22 @@ lets a model write them.
   --json          print the result as JSON
   --version
 
-Does your agent not find them? In its settings, start the server like this:
+Does your agent miss the tools of your servers?
+
+  toolcue doctor
+
+This reads the MCP settings of Codex, Claude Code, Claude Desktop, Cursor, VS Code,
+OpenCode and Pi, starts their servers as the agents do, and says for each agent what
+its search misses. It changes nothing.
+
+  --agent NAME    only codex, claude-code, claude-desktop, cursor, vscode, opencode or pi
+  --fix           put "toolcue wrap" before the servers where it helps, after you say yes;
+                  the old files are kept
+  --yes           with --fix, change without asking
+  --project       also start the servers of files in this folder, without asking
+  --prompt        print a prompt for the tools that have no searches
+
+Or put it there yourself. In the settings of your agent, start the server like this:
 
   npx -y toolcue wrap -- npx -y @sentry/mcp-server
   npx -y toolcue wrap /home/me/toolcue.json tickets
@@ -104,6 +120,10 @@ async function main(): Promise<number> {
       prompt: { type: "boolean" },
       alone: { type: "boolean" },
       json: { type: "boolean" },
+      agent: { type: "string" },
+      fix: { type: "boolean" },
+      yes: { type: "boolean" },
+      project: { type: "boolean" },
       help: { type: "boolean", short: "h" },
       version: { type: "boolean" },
     },
@@ -113,6 +133,11 @@ async function main(): Promise<number> {
   if (values.help || action === undefined) return say(HELP);
   const command = end < 0 ? [] : process.argv.slice(end + 1);
   if (action === "wrap") return wrapped(names, command);
+  if (action === "doctor") {
+    if (names.length > 0 || command.length > 0) throw new Error("see toolcue --help");
+    const { agent, fix = false, yes = false, project = false, prompt = false } = values;
+    return doctor({ agent, fix, yes, project, prompt });
+  }
   if (action !== "check" || names.length > 1) throw new Error("see toolcue --help");
   const least = values.min === undefined ? 0 : Number(values.min);
   if (!(least >= 0 && least <= 100)) throw new Error("--min is a number from 0 to 100");

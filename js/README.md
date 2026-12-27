@@ -8,6 +8,7 @@ Tool search for AI agents. Give it hundreds of tools and a short request, and it
 | [Pi](#pi), the coding agent | `pi install npm:toolcue` |
 | MCP servers in an agent with a tool search, such as Codex | [`npx -y toolcue wrap --`](#your-agent-does-not-find-a-tool) before the command of a server |
 | Your own MCP server, which agents should find | [`npx toolcue check`](#do-agents-find-your-tools) |
+| An agent with MCP servers, and you want to know what it misses | [`npx toolcue doctor`](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/CHECK.md#your-own-agent) |
 
 ## Your agent does not find a tool?
 

@@ -34,6 +34,7 @@ An agent with many MCP servers cannot send every tool definition to the model on
 |---|---|
 | MCP servers in an agent with a tool search, such as Codex | `npx -y toolcue wrap --` [before the command of a server](#your-agent-does-not-find-a-tool) |
 | Your own MCP server, which agents should find | `npx toolcue check`, [a check without a model](#do-agents-find-your-tools) |
+| An agent with MCP servers, and you want to know what it misses | `npx toolcue doctor`, [it reads the settings of your agent](docs/CHECK.md#your-own-agent) |
 | An MCP client without a tool search, such as LM Studio | `uvx "toolcue[mcp]"`, [one server in front of all others](#mcp-gateway) |
 | Rust | `cargo add toolcue`, then the example below |
 | AI SDK | `npm install toolcue`, [one argument](#ai-sdk) |
@@ -74,6 +75,8 @@ assert_eq!(hits[0].server, "github");
 `add_json` reads an MCP `tools/list` result and the tool formats of the OpenAI, Anthropic and Gemini APIs. Without the feature, build tools with `Tool::new("name").description("...")`.
 
 ## Your agent does not find a tool?
+
+`npx toolcue doctor` reads the settings of your agent and says which tools its search misses. With `--fix`, it puts the line below there for you, after you say yes ([more](docs/CHECK.md#your-own-agent)).
 
 Agents such as Codex and OpenCode do not show all tools of your MCP servers to the model. The model searches for them, mostly by words, and the descriptions often lack these words. Put `npx -y toolcue wrap --` before the command of a server, and your agent gets better descriptions:
 

@@ -20,6 +20,8 @@ export interface ToolReport {
   readonly found: number | null;
   /** The same if its description had no examples of them. */
   readonly withoutExamples: number | null;
+  /** The same if its description had examples: for each search, the others. */
+  readonly withExamples: number | null;
   readonly searches: readonly SearchReport[];
   /** Words of its searches that are not in its name, server, title or description. */
   readonly missingWords: readonly string[];
@@ -214,30 +216,37 @@ export function check(
       })),
     };
   };
-  const improved = (): Trial[] => {
+  /** The trials of each tool again, each with the other searches of its tool as examples. */
+  const improved = (): Trial[][] => {
     const rounds = Math.min(ROUNDS, Math.max(0, ...tried.map(({ length }) => length)));
-    return Array.from({ length: rounds }, (_, round) => {
-      const tested = tried.flatMap((own) => own.filter((_, at) => at % rounds === round));
-      const hidden = new Set(tested.map(({ text }) => text));
+    const again: Trial[][] = tools.map(() => []);
+    for (let round = 0; round < rounds; round++) {
+      const turn = (_: unknown, at: number) => at % rounds === round;
+      const hidden = new Set(tried.flatMap((own) => own.filter(turn)).map(({ text }) => text));
       const better = tools.map((tool) => {
         const texts = (asked.get(tool) ?? []).filter((text) => !hidden.has(text));
         return { ...tool, description: withExamples(tool.description, texts) };
       });
       const find = over([...better, ...others]);
-      return tested.map((trial) => ({ ...trial, now: find(trial.text) }));
-    }).flat();
+      tried.forEach((own, tool) => {
+        const made = own.filter(turn).map((trial) => ({ ...trial, now: find(trial.text) }));
+        again[tool]!.push(...made);
+      });
+    }
+    return again;
   };
   const then = improved();
+  const thenAll = then.flat();
   return {
     found: share(trials, "now"),
     withoutExamples: share(trials, "before"),
-    withExamples: share(then, "now"),
+    withExamples: share(thenAll, "now"),
     among: others.length,
     agents: agents.map(({ name, shows }, at) => ({
       name,
       shows,
       found: shareOf(trials, at),
-      withExamples: shareOf(then, at),
+      withExamples: shareOf(thenAll, at),
     })),
     instructions: [...said].some((text) => text.trim() !== "") ? instructions() : null,
     tools: tools.map((tool, at): ToolReport => {
@@ -248,6 +257,7 @@ export function check(
         name: tool.name,
         found: share(own, "now"),
         withoutExamples: share(own, "before"),
+        withExamples: share(then[at]!, "now"),
         searches: own.map((trial) => describe(trial, agents)),
         missingWords: missingWords(
           tool,

@@ -176,3 +176,71 @@ export function prompt(report: Report, tools: readonly Definition[]): string {
 
 ${lines.join("\n")}`;
 }
+
+/** Tools that are shown less often than this are named by `doctor`. */
+const SELDOM = 0.5;
+const NAMED = 3;
+
+/** What `doctor` knows about one server for one agent. */
+export type Diagnosis =
+  | { readonly name: string; readonly problem: string }
+  | {
+      readonly name: string;
+      readonly tools: number;
+      /** Tools that the model gets without a search. */
+      readonly direct: number;
+      readonly wrapped: boolean;
+      readonly checked: readonly ToolReport[];
+      /** Tools with parameter names that some agents leave out. */
+      readonly odd: readonly string[];
+      /** A server with a URL, where `wrap` would help but `--fix` cannot put it. */
+      readonly remote: boolean;
+      /** A server of a plugin, where `wrap` would help but `--fix` does not put it. */
+      readonly plugin: boolean;
+    };
+
+function diagnosis(server: Diagnosis): string {
+  if ("problem" in server) return `${server.name}: ${server.problem}`;
+  const { name, tools, direct, wrapped, checked, odd, remote, plugin } = server;
+  const rows = checked.filter(({ found }) => found !== null);
+  const searched = rows.reduce((sum, row) => sum + row.searches.filter(counts).length, 0);
+  const mean = (of: (row: ToolReport) => number) =>
+    rows.reduce((sum, row) => sum + of(row) * row.searches.filter(counts).length, 0) / searched;
+  const how = wrapped
+    ? "behind toolcue wrap already"
+    : direct === tools
+      ? "all shown without a search"
+      : rows.length === 0
+        ? 'no searches for them. "npx toolcue doctor --prompt" asks a model for some'
+        : `shown ${percent(mean((row) => row.found!))} of the time, ${percent(mean((row) => row.withExamples!))} with toolcue wrap`;
+  const lines = [`${name}: ${count(tools, "tool")}, ${how}`];
+  if (direct > 0 && direct < tools) lines.push(`  ${count(direct, "tool")} shown without a search`);
+  if (!wrapped) {
+    const seldom = rows.filter(({ found }) => found! < SELDOM).sort((a, b) => a.found! - b.found!);
+    for (const { name, found, missingWords } of seldom.slice(0, NAMED)) {
+      const words = missingWords.slice(0, MISSING).join(", ");
+      const lacks = words && `, not in its definition: ${words}`;
+      lines.push(`  seldom found: ${name} ${percent(found)}${lacks}`);
+    }
+    if (odd.length > 0) {
+      lines.push(
+        `  parameter names that some agents leave out: ${listed(odd)}. toolcue wrap moves them into the descriptions`,
+      );
+    }
+    if (plugin) lines.push("  from a plugin: --fix leaves it. docs/CHECK.md says how to wrap it");
+    if (remote) lines.push("  a URL server: --fix leaves it. docs/WRAP.md shows how to wrap it");
+  }
+  return lines.join("\n");
+}
+
+/** What `doctor` says about one agent. */
+export function section(
+  head: string,
+  about: string,
+  servers: readonly Diagnosis[],
+  report: Report | null,
+): string {
+  const rows = servers.map((server) => `  ${diagnosis(server).replace(/\n/g, "\n  ")}`);
+  const parts = [`${head}\n${about}`, rows.join("\n"), report ? instructions(report) : ""];
+  return parts.filter(Boolean).join("\n\n");
+}

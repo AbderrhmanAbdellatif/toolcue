@@ -42,7 +42,9 @@ The tools of the server then have examples of what agents search for:
 > Shows the working tree status
 > For example: which files have i changed; uncommitted changes; see modified files; is my repo clean; untracked files; what is not committed yet.
 
-It needs Node 20 or newer, no model and no key. It starts the server, passes everything on, and sends nothing to anybody else. In the log of the server, it says how many tools have examples. It sees the variables and the messages of the server, so if you fix the versions of your servers, fix this one too: `toolcue@0.10.0`.
+Before you change several servers at once, run `npx -y toolcue@0.11.0 --version` once. Agents start their servers at the same moment, and before npm 11.6.1 several `npx` that install one package at once can break its cache.
+
+It needs Node 20 or newer, no model and no key. It starts the server, passes everything on, and sends nothing to anybody else. In the log of the server, it says how many tools have examples. It sees the variables and the messages of the server, so if you fix the versions of your servers, fix this one too: `toolcue@0.11.0`.
 
 ## What it brings
 

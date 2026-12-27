@@ -4,9 +4,10 @@ An agent with many MCP servers does not show all their tools to its model. The m
 
 `toolcue check` shows whether that happens to your MCP server. It repeats the tool searches of 18 open agents and frameworks, puts your tools among 525 tools of 69 other public servers, and counts who finds them. It needs Node 20 or newer, no model and no key, and takes a few seconds.
 
-Do you use a server that somebody else makes? Then [`toolcue wrap`](WRAP.md) helps your agent to find its tools.
+Do you use a server that somebody else makes? Then [`toolcue wrap`](WRAP.md) helps your agent to find its tools, and [`toolcue doctor`](#your-own-agent) says which ones it misses.
 
 - [Start](#start)
+- [Your own agent](#your-own-agent)
 - [Read the result](#read-the-result)
 - [What helps](#what-helps)
 - [In CI](#in-ci)
@@ -50,6 +51,49 @@ npx toolcue check toolcue.json
 - Write searches in every language in which your users write. Two of the 18 searches read only the letters a to z.
 
 Real searches are better than those of a model. If your server or client has logs of them, use these.
+
+## Your own agent
+
+`doctor` says which of your tools your agent will not find. `check` is for the maker of a server; this is for those who use servers that others made:
+
+```sh
+npx toolcue doctor
+npx toolcue doctor --agent codex
+npx toolcue doctor --fix
+```
+
+It reads the MCP settings of your agents, starts their servers as each agent does, and says for each server how often a search shows its tools, which tools are seldom found and with which words. It uses the searches that toolcue knows for [popular servers](WRAP.md#popular-servers); for others, `--prompt` prints a prompt that lets a model write some. For Codex, OpenCode and Pi it repeats their own search. Claude Code, Claude Desktop and Cursor do not publish theirs, and that of VS Code is not repeated, so there the numbers are the mean of the 18, as a guide. It changes nothing.
+
+`--fix` puts `npx -y toolcue@VERSION wrap --` before the command of the servers where [it helps](WRAP.md), with the version of `doctor` itself. It shows each change, asks, and keeps a copy of the old file next to it. Only your own settings change: for a file in a project folder, which others may use too, it says what to put there. First `npx` fetches toolcue once, because before npm 11.6.1 several servers that install it at the same moment can break its cache.
+
+| Agent | Settings that it reads |
+|---|---|
+| Codex | what `codex mcp list` says; `--fix` changes `config.toml` |
+| Claude Code | `~/.claude.json`, `.mcp.json`, and [its plugins](#servers-of-plugins) |
+| Claude Desktop | `claude_desktop_config.json` |
+| Cursor | `~/.cursor/mcp.json` and `.cursor/mcp.json` |
+| VS Code | `mcp.json` of your profile and of the project, `~/.copilot/mcp-config.json` and `.mcp.json` |
+| OpenCode | `opencode.json` of your settings and of the project |
+| Pi | `~/.pi/agent/mcp.json` and `.pi/mcp.json` |
+
+- **Your servers start from your home folder**, so that nothing in the current folder takes part: there, `npx` would run a package of its `node_modules`.
+- **Servers of files in the current folder**, and those of yours that use it, such as with `${workspaceFolder}` or `${CLAUDE_PROJECT_DIR}`, start only after you say yes, or with `--project`: whoever wrote the folder chose what they run. The question shows the command, the folder and the names of the variables that the files set, and marks those that can run other code, such as `NODE_OPTIONS`.
+- **Not read:** claude.ai connectors, plugins that are not from a marketplace (such as those of claude.ai, of a skills folder or of `--plugin-dir`), other profiles of VS Code, and managed settings.
+- **A server can fail to start** where it needs a sign-in that only your agent has, or a variable that your agent does not give it.
+- **A server with a URL** is checked, but `--fix` leaves it, since `wrap` needs a command ([how](WRAP.md#start)).
+- **No secret is printed:** values of `env` and of headers, and what looks like a key, are hidden.
+
+### Servers of plugins
+
+For the plugins of Claude Code, `doctor` asks `claude plugin list --json`, so `claude` has to be on your `PATH`. As Claude Code does, it takes the servers of the plugins that are on in this folder, without those that you turned off in `/mcp` and those with the same command or URL as one of yours. A plugin that only a file of this folder turns on starts only after your yes. A server that takes settings that you gave the plugin is not started.
+
+`--fix` leaves these servers: the next update of the plugin would overwrite the change. To have `wrap` for one all the same, turn it off in `/mcp`, which Claude Code remembers for this project, and add your own:
+
+```sh
+claude mcp add --scope user playwright -- npx -y toolcue@0.11.0 wrap -- npx @playwright/mcp@latest
+```
+
+The words after the last `--` are the command in the plugin, as `claude plugin list --json` shows it. This is only for a command that does not use a file of the plugin (`${CLAUDE_PLUGIN_ROOT}`), whose folder changes with each update; a server with a URL needs [a program that makes a local one of it](WRAP.md#start). The tools then have other names, such as `mcp__playwright__…` instead of `mcp__plugin_playwright_playwright__…`, so rules and skills that name the old ones no longer match.
 
 ## Read the result
 
@@ -167,7 +211,7 @@ npx toolcue check toolcue.json --min 60
 As a GitHub Action, with the result in the summary of the run:
 
 ```yaml
-- uses: AbderrhmanAbdellatif/toolcue@v0.10.0
+- uses: AbderrhmanAbdellatif/toolcue@v0.11.0
   with:
     file: toolcue.json
     min: 60

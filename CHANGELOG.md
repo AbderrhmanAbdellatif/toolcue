@@ -2,6 +2,17 @@
 
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a change of ranking or of the minimum Rust version comes with a new minor version.
 
+## 0.11.0
+
+- **Which of your tools will your agent miss? `npx toolcue doctor` says so.** It reads the MCP settings of Codex, Claude Code, Claude Desktop, Cursor, VS Code, OpenCode and Pi, starts their servers, and says for each server how often a search shows its tools, which tools are seldom found, and which words their definitions lack. For Codex, OpenCode and Pi it repeats their own search; for the others the number is a guide. It needs no model and no key. [How it works](docs/CHECK.md#your-own-agent).
+- **`--fix` puts `toolcue wrap` in for you**, before the commands of the servers where it helps. It shows each change, asks, and keeps a copy of the old file next to it.
+- **What it reads, and what it leaves alone.** For Claude Code it also reads the servers of your plugins. `--fix` changes your own settings only: for a file of a project folder it says what to put there, and it leaves the servers of plugins and servers with a URL. Without `--fix` it changes no settings. It does not read claude.ai connectors, plugins that are not from a marketplace, other profiles of VS Code, or managed settings.
+- **A folder's commands run only after your yes.** Your own servers start from your home folder. Servers of files in the current folder, and those of yours that use it, start after you say yes, or with `--project`. What it prints hides the values of `env` and of headers, and what looks like a key.
+- `toolcue check --json` also says for each tool how often it is found with examples (`withExamples`). Its other numbers are those of 0.10.0.
+- [docs/WRAP.md](docs/WRAP.md) now warns that several `npx` that install one package at the same moment can break its cache before npm 11.6.1, and says to run `npx -y toolcue@0.11.0 --version` once before you change several servers. `--fix` does this itself.
+
+The library is that of 0.7.0, in all three languages. The npm package grows from 208 to 226 KB. Nothing of it gets into a bundle.
+
 ## 0.10.0
 
 - **Your agent finds more tools of the servers that others make.** Put `npx -y toolcue wrap --` before the command of an MCP server, in the settings of your agent. It starts the server and passes everything on, but the descriptions get examples of what agents search for. With examples in all 525 tools of 69 servers, the tool searches of 18 agents and frameworks showed a needed tool more often in each of three tests: 66% instead of 55%, 78% instead of 64%, and 65% instead of 53%. The searches there were those of three models that had not seen the examples. [How to use it, and what the numbers do not say](docs/WRAP.md).
