@@ -53,8 +53,12 @@ const inScript = (input: unknown) =>
     ([, name]) => name!,
   );
 
+/** Codex and Pi run scripts with these tools. Other tools only write names, as into a file. */
+const SCRIPTS = new Set(["exec", "codemode"]);
+
 function call(id: unknown, name: string, input: unknown): Step {
-  return { kind: "call", id, tools: isMcp(name) ? [name] : inScript(input) };
+  const tools = isMcp(name) ? [name] : SCRIPTS.has(name) ? inScript(input) : [];
+  return { kind: "call", id, tools };
 }
 
 /** The tools that an answer lists, as references or as definitions in a text. */

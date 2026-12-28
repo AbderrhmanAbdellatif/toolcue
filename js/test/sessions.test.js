@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import {
   appendFileSync,
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -208,6 +209,16 @@ test("Pi: its search and its code mode", () => {
   ]);
 });
 
+test("a name of a tool in a file that the agent writes is no call", () => {
+  const mention = "Run tools.mcp__tickets__create_ticket({}) from a script.";
+  const written = read(SOURCES["claude-code"], [
+    agent(text("Writing the example."), use("1", "Write", { content: mention })),
+  ]);
+  assert.deepEqual([written.calls, written.tools.size, written.lessons], [0, 0, []]);
+  const patch = { type: "custom_tool_call", call_id: "2", name: "apply_patch", input: mention };
+  assert.equal(read(SOURCES.codex, [{ type: "response_item", payload: patch }]).calls, 0);
+});
+
 test("only general words are kept", () => {
   assert.equal(phrase(search("send the invoice of Jane Doe to ACME"), NONE), "send invoice");
   assert.equal(
@@ -232,6 +243,8 @@ test("only general words are kept", () => {
   const text = "Great! I found 3 bugs.\n\nNow let me try to close the ticket:\n";
   assert.equal(phrase(said(text), NONE), "close ticket");
   assert.equal(phrase(said("Let me try again."), NONE), "");
+  // Arabic puts its article and prepositions right before an English word.
+  assert.equal(phrase(said("هفحص الticket وبالreport"), NONE), "ticket report");
   const long = "read write list search open close create delete update send move copy rename";
   assert.equal(phrase(search(long), NONE).split(" ").length, 12);
   assert.equal(phrase(said(long), NONE), "read write list search open close");
@@ -418,6 +431,31 @@ test("toolcue learn keeps the words of all agents, and each session only once", 
   assert.equal(words().servers.tickets.create_ticket["report bug"], 2);
 });
 
+test("toolcue learn counts several searches", () => {
+  const { run } = place({
+    [`${SESSIONS}/1.jsonl`]: [
+      agent(find("1", "report a bug"), find("2", "close a ticket")),
+      user(result("1", []), result("2", [])),
+    ],
+  });
+  assert.match(run().stdout, /, 2 tool searches, 0 showed/);
+});
+
+/** Permissions do not stop root, and Windows has none of this kind. */
+const openToAll = process.platform === "win32" || process.getuid?.() === 0;
+
+test("a learned file that cannot be read stays", { skip: openToAll }, () => {
+  const { run, learned } = place({ [`${SESSIONS}/1.jsonl`]: TASK });
+  run();
+  const before = readFileSync(learned, "utf8");
+  chmodSync(learned, 0o000);
+  const { status, stderr } = run();
+  chmodSync(learned, 0o600);
+  assert.equal(status, 2);
+  assert.match(stderr, /learned\.json cannot be read\. Delete it to start again\./);
+  assert.equal(readFileSync(learned, "utf8"), before);
+});
+
 test("toolcue learn says so when there is nothing", () => {
   const { run, learned } = place({});
   assert.equal(run().stdout, "No new sessions of Claude Code, Codex or Pi.\n");
@@ -462,6 +500,19 @@ test("wrap uses what was learned, and starts also if the file is broken", async 
   const broken = await wrapped(env);
   assert.equal(broken.tool.description, "Creates a ticket.");
   assert.match(broken.log, /learned\.json cannot be read: /);
+});
+
+test("--daily goes on with the one agent that was chosen", async () => {
+  const { env, learned, run, words } = place({ [`${SESSIONS}/1.jsonl`]: TASK });
+  run("--daily", "--agent", "codex");
+  const yesterday = new Date(Date.now() - DAY - 1000).toISOString();
+  writeFileSync(learned, JSON.stringify({ ...words(), until: { codex: yesterday } }));
+  await wrapped(env);
+  for (let tries = 0; tries < 100 && words().until.codex === yesterday; tries++) {
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  assert.notEqual(words().until.codex, yesterday);
+  assert.deepEqual([words().only, words().servers], ["codex", {}]);
 });
 
 test("with --daily, wrap learns again in the background after a day", async () => {

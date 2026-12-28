@@ -35,7 +35,8 @@ type Name = keyof typeof SOURCES;
 
 const say = (text: string) => console.log(text);
 const note = (text: string) => console.error(`toolcue: ${text}`);
-const count = (number: number, thing: string) => `${number} ${thing}${number === 1 ? "" : "s"}`;
+const count = (number: number, thing: string) =>
+  `${number} ${thing}${number === 1 ? "" : thing.endsWith("ch") ? "es" : "s"}`;
 const total = (numbers: readonly number[]) => numbers.reduce((sum, number) => sum + number, 0);
 
 /** What one agent did, in a line. */
@@ -88,7 +89,13 @@ export async function learn({ agent, daily }: Options, where: Where = here()): P
     throw new Error(`--agent is one of ${names.join(", ")}`);
   }
   const file = learnedFile(where);
-  const old = readLearned(file);
+  let old: Learned | undefined;
+  try {
+    old = readLearned(file);
+  } catch (error) {
+    const why = (error as Error).message;
+    throw new Error(`${tilde(file, where)} cannot be read. Delete it to start again. ${why}`);
+  }
   const now = new Date();
   const until: Record<string, string> = { ...old?.until };
   const seen = new Set<string>();
@@ -116,7 +123,8 @@ export async function learn({ agent, daily }: Options, where: Where = here()): P
     lines.push(line(source, own));
   }
   const servers = add({ servers: old?.servers ?? {} }, sessions);
-  const learned = { about: ABOUT, until, daily: daily || (old?.daily ?? false), servers };
+  const only = daily ? agent : old?.only;
+  const learned = { about: ABOUT, until, daily: daily || (old?.daily ?? false), only, servers };
   if (old !== undefined || sessions.length > 0 || daily) writeLearned(file, learned);
   rmSync(busy(file), { recursive: true, force: true });
   const words = taught(learned);
@@ -140,7 +148,7 @@ const busy = (file: string) => `${file}.busy`;
  * Learns in the background, if the user wants it every day and the last time was before today. An
  * agent starts its servers at the same moment, and one of them is enough.
  */
-export function learnDaily(file: string, { daily, until }: Learned): void {
+export function learnDaily(file: string, { daily, until, only }: Learned): void {
   const last = Math.max(...Object.values(until).map((time) => Date.parse(time)));
   if (!daily || Date.now() - last < DAY) return;
   const mark = busy(file);
@@ -153,7 +161,8 @@ export function learnDaily(file: string, { daily, until }: Learned): void {
     return;
   }
   const program = fileURLToPath(new URL("./cli.js", import.meta.url));
-  const child = spawn(process.execPath, [program, "learn"], {
+  const agent = only === undefined ? [] : ["--agent", only];
+  const child = spawn(process.execPath, [program, "learn", ...agent], {
     detached: true,
     stdio: "ignore",
     windowsHide: true,

@@ -18,6 +18,8 @@ export interface Learned {
   readonly until: Readonly<Record<string, string>>;
   /** Whether `toolcue wrap` may learn again every day. */
   readonly daily: boolean;
+  /** The one agent whose sessions it may read then, if the user chose one. */
+  readonly only?: string | undefined;
   /** Servers, their tools and the phrases for each. Tools without phrases say which server it is. */
   readonly servers: Readonly<Record<string, Readonly<Record<string, Phrases>>>>;
 }
@@ -71,6 +73,9 @@ const lastSentence = (text: string) =>
     .filter((sentence) => /[\p{L}\p{N}]/u.test(sentence))
     .at(-1) ?? "";
 
+/** An agent that writes Arabic puts "ال" and its like right before an English word. */
+const ARTICLE = /^\p{Script=Arabic}+(?=[a-z])/u;
+
 /** The words that have a capital letter although they are not the first: most often names. */
 function capitals(text: string): ReadonlySet<string> {
   const [, ...others] = text.match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -86,7 +91,8 @@ function capitals(text: string): ReadonlySet<string> {
 export function phrase({ text, from }: Lesson, own: ReadonlySet<string>): string {
   const part = from === "said" ? lastSentence(text) : text;
   const names = capitals(part);
-  const words = prose(part).filter((word) => {
+  const bare = prose(part).map((word) => word.replace(ARTICLE, ""));
+  const words = bare.filter((word) => {
     if (from === "said" && FILLERS.has(word)) return false;
     return own.has(stem(word)) || (isGeneral(word) && !names.has(word));
   });
@@ -273,15 +279,18 @@ export function readLearned(file: string): Learned | undefined {
   let text: string;
   try {
     text = readFileSync(file, "utf8");
-  } catch {
-    return undefined;
+  } catch (error) {
+    // A file that is there but cannot be read must not be written over.
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
   }
-  const { until, daily, servers } = JSON.parse(text) as Record<string, unknown>;
+  const { until, daily, only: agent, servers } = JSON.parse(text) as Record<string, unknown>;
   const times = Object.entries(only<string>(until, "string"));
   return {
     about: ABOUT,
     until: Object.fromEntries(times.filter(([, time]) => !Number.isNaN(Date.parse(time)))),
     daily: daily === true,
+    only: typeof agent === "string" ? agent : undefined,
     servers: Object.fromEntries(
       entries(servers).map(([server, tools]) => [
         server,

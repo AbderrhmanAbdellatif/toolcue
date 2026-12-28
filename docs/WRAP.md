@@ -163,11 +163,11 @@ The gain without examples is 3.9 (1.3 to 6.5), 2.9 (1.6 to 4.1) and 4.2 (2.2 to 
 
 `--agent codex` reads those of one agent. Other agents are not read. The [MCP gateway](../README.md#mcp-gateway) learns by itself.
 
-**What it keeps.** Sessions are private, so only general words get out of them: those of [a list](../js/data/words.txt), and those in the names of the server's own tools. Names of people and customers, numbers, addresses, paths and keys stay behind, and so does any other word that is not on the list. Of a search it takes up to 12 words, of what the agent said up to six, and each description gets three such phrases at most. They are in `~/.toolcue/learned.json`, or in the folder of `TOOLCUE_HOME`, and only you can read them. Change the file as you like, or delete it to start again. `learn` sends nothing to anybody. The model gets the words with the descriptions.
+**What it keeps.** Sessions are private, so only general words get out of them: those of [a list](../js/data/words.txt), and those in the names of the server's own tools. Names of people and customers, numbers, addresses, paths and keys stay behind, and so does any other word that is not on the list. Of a search it takes up to 12 words, of what the agent said up to six, and each description gets three such phrases at most. They are in `~/.toolcue/learned.json`, or in the folder of `TOOLCUE_HOME`, and only you can read them. Change the file as you like, or delete it to start again. `learn` sends nothing to anybody. The model gets the words with the descriptions, and so words from the sessions of one agent also reach the models of the others.
 
-One thing can get through: a name that is also an everyday word, such as Bill, if the agent wrote it in small letters. So look at the file before you give it to somebody.
+One thing can get through: a name that is also an everyday word, such as Bill, if the agent wrote it in small letters, or in a few words that all start with a capital. So look at the file before you give it to somebody.
 
-**Every day by itself.** `npx toolcue learn --daily` learns now, and then once a day in the background, when your agent starts a server behind `wrap`. For an end to that, write `"daily": false` in the file.
+**Every day by itself.** `npx toolcue learn --daily` learns now, and then once a day in the background, when your agent starts a server behind `wrap`. With `--agent`, it goes on with that one only. For an end to that, write `"daily": false` in the file.
 
 An agent also speaks about what it has read, so a web page could get a word into a description. That is why there are no sentences, only a few general words after "For example:".
 
