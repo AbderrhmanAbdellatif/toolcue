@@ -3,6 +3,7 @@
  * they can say comes from the documentation or the source of each agent, December 2026.
  */
 import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import * as util from "node:util";
 import { launch, type Server } from "./client.js";
@@ -25,6 +26,17 @@ export interface Where {
   readonly env: NodeJS.ProcessEnv;
   readonly platform: NodeJS.Platform;
 }
+
+export const here = (): Where => ({
+  home: homedir(),
+  cwd: process.cwd(),
+  env: process.env,
+  platform: process.platform,
+});
+
+/** A path as a person writes it. */
+export const tilde = (file: string, { home }: Where) =>
+  file.startsWith(home + sep) ? `~${file.slice(home.length)}` : file;
 
 /** How the agent reaches a tool: by its search, without one, or not at all. */
 export type Use = "search" | "direct" | "hidden";

@@ -160,6 +160,49 @@ The tool then has two scores, from its definition and from its requests. It gets
 
 What a tool gains is divided among the shared words by weight, and covered words count less here too. Requests stay when their tool is removed, because a server that connects again brings it back, but they count only while it is there. For each tool, the 50 different requests that were learned last are kept, and 20,000 in all.
 
+## What past sessions teach
+
+This is not a part of the library. `npx toolcue learn` reads the sessions that agents keep as files, and `toolcue wrap` puts the words into descriptions, so that the agent's own search finds the tool ([how to use it](WRAP.md#learn-from-your-past-sessions)).
+
+**What a text of the agent meant.** The files say what the agent searched for, which tools it got, what it said and what it called. The idea is that of [query chains](https://arxiv.org/abs/cs/0605035) in web search, where the result that somebody opens at last says what all queries before it were for. Here, the call takes the place of the click.
+
+- A search meant each tool that it showed and that the agent called later. If several searches showed the tool, it is the last one.
+- The search before it meant this tool too, if it did not show it, if nothing was called in between, and if the two share at least 40% of their words. Then the agent asked the same again in other words.
+- The last sentence before a call meant the tool of that call. If the agent calls several tools before the next answer, it meant none of them. For agents that write scripts, the calls are read from the script.
+
+**What is kept.** The first 12 words of a search and the first six of a sentence, if they are on the [list of general words](../js/data/words.txt) or in the names of the server's tools. Words such as "the" do not count, and in a sentence neither do those with which agents speak about their own work, such as "now" or "try". The list has 3,215 words: common words of English, of offices, shops, science and software, and those that two or more of the 88 [known servers](../python/toolcue/searches) or their searches use. Names are not on it, and neither are words about health, faith, crime, money that somebody earns or owes, and private life. Some names look like a word of the list, such as "Mark" or "Carter". So a word with a capital letter in the middle of a sentence is left out, unless the server's tools have it or all words have one, and words that end in "er" or "or" have to be on the list as they are, not only as a form of another word. A phrase counts once for each session, and the last 50 of a tool stay.
+
+**What goes into a description.** At most three phrases. A word that the name, the title and the description of the tool lack is worth
+
+```text
+w = sessions with the word for this tool × ln(1 + T / t)
+```
+
+where `T` is the number of tools with phrases and `t` the number of those that have the word. The first phrase is the one with the highest sum, divided by 1 + 0.05 × its number of words. Its words are worth nothing for the next one, and a phrase without any worth is not taken.
+
+What each part brings, in the test of [WRAP.md](WRAP.md#learn-from-your-past-sessions): points of 100 that the 18 searches gain, with 95% intervals.
+
+| Version | The same agent | Claude Sonnet 5.6 | Claude Haiku 5.5 |
+|---|---:|---:|---:|
+| **As shipped** | 3.9 (1.3 to 6.5) | 2.9 (1.6 to 4.1) | 4.2 (2.2 to 6.4) |
+| Only from searches | 3.3 (0.9 to 5.8) | 2.7 (1.4 to 4.3) | 3.6 (1.7 to 5.5) |
+| Only from what the agent said | 1.8 (0.1 to 3.6) | 2.2 (1.2 to 3.4) | 3.3 (1.6 to 5.2) |
+| From 10 sessions, not from about 84 | 1.4 (-0.4 to 3.4) | 2.2 (1.3 to 3.3) | 2.7 (1.0 to 4.5) |
+| From 25 sessions | 2.0 (-0.4 to 4.7) | 2.4 (1.3 to 3.7) | 3.5 (1.7 to 5.5) |
+| From 50 sessions | 3.5 (1.0 to 6.2) | 3.3 (1.9 to 4.7) | 3.5 (1.4 to 5.7) |
+| With what the agent got | 5.0 (1.8 to 8.2) | 3.9 (2.1 to 5.8) | 4.6 (2.4 to 7.2) |
+
+In this test, each of the 18 learns from what it would have shown itself for the searches of the past. "What the agent got" are the results of the embedding model that the agent really had, which found more of the right tools. The settings above, such as the 40% and the three phrases, were chosen with the same 93 sessions. The others that were tried gave much the same, but the gain on sessions of somebody else can be a little smaller.
+
+Tried and left out, with an earlier version of the rules above, so these numbers are only good for the comparison:
+
+- **Words for tools without any history**, predicted from the 6,772 searches for the 1,212 known tools: a tool that deletes gets "remove", and so on. For servers that had no part in it, this gained 7 points for searches of the model that wrote those 6,772, but only 0.4 to 1.9 for searches of the others.
+- **All searches that came before a call**, not only those that ask the same. They were right less often, and brought nothing.
+- **Five phrases, longer ones, or other ways to divide by the length.** It is the same within half a point. Shorter phrases, of eight and four words, lose a point for the same agent.
+- **The new words alone, without the phrase around them.** That gains two points less for the same agent.
+
+And if the phrases are given to other tools of the same past by chance, the 18 searches find five to nine points less than without them. So it is the right words that help, not more text.
+
 ## Same tools, same answer
 
 Results depend on the set of tools and never on the order in which they were added, replaced or removed. Equal scores are ordered by name, then by server. This matters because tool definitions are part of the prompt, and a prompt that changes loses its cache.

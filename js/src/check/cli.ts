@@ -4,7 +4,10 @@ import { check, strangers, type Wanted } from "./check.js";
 import { list, NPX, VERSION, type Server } from "./client.js";
 import { doctor } from "./doctor.js";
 import { definitions, publicTools, readSetup, type Setup } from "./files.js";
+import { here } from "./hosts.js";
 import { more } from "./known.js";
+import { learn, learnDaily } from "./learn.js";
+import { learnedFile, readLearned, type Learned } from "./learned.js";
 import { print, prompt } from "./report.js";
 import type { Definition } from "./searches.js";
 import { wrap } from "./wrap.js";
@@ -48,13 +51,24 @@ its search misses. It changes nothing.
   --project       also start the servers of files in this folder, without asking
   --prompt        print a prompt for the tools that have no searches
 
+Let your agent's past sessions teach which words it uses:
+
+  toolcue learn
+
+This reads the sessions that Claude Code, Codex and Pi keep on this computer: what they
+searched for and said when they needed a tool of an MCP server. It keeps the general words
+of that for "toolcue wrap", and sends nothing anywhere.
+
+  --agent NAME    only claude-code, codex or pi
+  --daily         from now on, also learn once a day, when a server behind wrap starts
+
 Or put it there yourself. In the settings of your agent, start the server like this:
 
   npx -y toolcue@${VERSION} wrap -- npx -y @sentry/mcp-server
   npx -y toolcue@${VERSION} wrap /home/me/toolcue.json tickets
 
 It passes everything on, but the descriptions get searches as examples: for popular servers
-those that toolcue knows, and for a server from a file those in the file.
+those that toolcue knows, for a server from a file those in the file, and what "learn" found.
 `;
 
 /** For `npx`, which may have to install the server first. */
@@ -86,12 +100,26 @@ async function toolsOf([name, server]: [string, Server]): Promise<Definition[]> 
 const keysOf = (tools: readonly Definition[]) =>
   new Set(tools.flatMap(({ server, name }) => [name, `${server}/${name}`]));
 
+/** The server must start also if something is wrong with what was learned. */
+function learnedWords(): Learned | undefined {
+  const file = learnedFile(here());
+  try {
+    const learned = readLearned(file);
+    if (learned !== undefined) learnDaily(file, learned);
+    return learned;
+  } catch (error) {
+    console.error(`toolcue: ${file} cannot be read: ${(error as Error).message}`);
+    return undefined;
+  }
+}
+
 function wrapped(names: readonly string[], command: readonly string[]): Promise<number> {
   const [file, name, ...rest] = names;
   if (rest.length > 0 || (file === undefined) === (command.length === 0)) {
     throw new Error("wrap needs either a command after --, or a file and the name of a server");
   }
-  if (file === undefined) return wrap("", started(command), {});
+  const learned = learnedWords();
+  if (file === undefined) return wrap("", started(command), {}, learned);
   const { servers, searches } = readSetup(file);
   const [only = "", ...others] = Object.keys(servers);
   const chosen = name ?? only;
@@ -102,7 +130,7 @@ function wrapped(names: readonly string[], command: readonly string[]): Promise<
   if (server.command === undefined) {
     throw new Error(`"${chosen}" has no "command". For a URL, "npx -y mcp-remote URL" is one`);
   }
-  return wrap(chosen, server, searches);
+  return wrap(chosen, server, searches, learned);
 }
 
 function say(text: string): number {
@@ -124,6 +152,7 @@ async function main(): Promise<number> {
       fix: { type: "boolean" },
       yes: { type: "boolean" },
       project: { type: "boolean" },
+      daily: { type: "boolean" },
       help: { type: "boolean", short: "h" },
       version: { type: "boolean" },
     },
@@ -133,6 +162,10 @@ async function main(): Promise<number> {
   if (values.help || action === undefined) return say(HELP);
   const command = end < 0 ? [] : process.argv.slice(end + 1);
   if (action === "wrap") return wrapped(names, command);
+  if (action === "learn") {
+    if (names.length > 0 || command.length > 0) throw new Error(`see ${NPX} --help`);
+    return learn({ agent: values.agent, daily: values.daily ?? false });
+  }
   if (action === "doctor") {
     if (names.length > 0 || command.length > 0) throw new Error(`see ${NPX} --help`);
     const { agent, fix = false, yes = false, project = false, prompt = false } = values;

@@ -9,6 +9,7 @@ Tool search for AI agents. Give it hundreds of tools and a short request, and it
 | MCP servers in an agent with a tool search, such as Codex | [`npx -y toolcue wrap --`](#your-agent-does-not-find-a-tool) before the command of a server |
 | Your own MCP server, which agents should find | [`npx toolcue check`](#do-agents-find-your-tools) |
 | An agent with MCP servers, and you want to know what it misses | [`npx toolcue doctor`](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/CHECK.md#your-own-agent) |
+| An agent that has used your MCP servers for a while | [`npx toolcue learn`](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/WRAP.md#learn-from-your-past-sessions) |
 
 ## Your agent does not find a tool?
 
@@ -26,6 +27,8 @@ Agents with many MCP servers search for tools, mostly by words, and descriptions
 ```
 
 It starts the server and passes everything on, but the descriptions get examples of what agents search for. It knows them for 1,212 tools of 88 popular servers, and takes [your own](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/WRAP.md#all-other-servers) for all others. In a test with 525 tools of 69 servers, 18 tool searches showed a needed tool 11 to 14 points more often. [WRAP.md](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/WRAP.md) has the details and the limits.
+
+`npx toolcue learn` finds more words, in the past sessions of Claude Code, Codex and Pi on your computer: those that your agent used right before it called each tool. It keeps general words only, and sends nothing to anybody.
 
 ## Do agents find your tools?
 

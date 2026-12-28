@@ -138,7 +138,7 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: npm run build
-      - run: node --test test/check.test.js test/wrap.test.js test/doctor.test.js
+      - run: node --test test/check.test.js test/wrap.test.js test/doctor.test.js test/sessions.test.js
 
   action:
     runs-on: ubuntu-latest

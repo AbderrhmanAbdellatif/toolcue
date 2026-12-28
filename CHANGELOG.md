@@ -2,6 +2,16 @@
 
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a change of ranking or of the minimum Rust version comes with a new minor version.
 
+## 0.12.0
+
+- **Your agent's past sessions teach it to find tools: `npx toolcue learn`.** Claude Code, Codex and Pi keep their sessions as files on your computer. `learn` takes the words that your agent used right before it called a tool of an MCP server, and `toolcue wrap` adds those that the tool's own description lacks. It works for every server, and you write nothing. In a test with what an agent did in 93 tasks, the tool searches of 18 agents and frameworks then showed a needed tool of new tasks 3 to 4 points more often, and 1 to 3 more on top of the examples that `wrap` already has. [How to use it, what it reads and what it keeps](docs/WRAP.md#learn-from-your-past-sessions), and [how it chooses](docs/DESIGN.md#what-past-sessions-teach).
+- **It keeps general words only**, from a list without names. Numbers, paths and keys stay out. It sends nothing to anybody, and `~/.toolcue/learned.json` is yours to read, change and delete.
+- **With `--daily` it goes on by itself**: once a day, when a server behind `wrap` starts.
+- `doctor` says for how many tools of a server your past sessions have words, offers `wrap` for such servers too, and names an older `wrap` that does not add the words.
+- Benchmark: [`learned.mjs`](benchmark/learned.mjs) is new, and `prepare.py` also keeps the sessions of the agent that LiveMCPBench recorded.
+
+The library is that of 0.7.0, in all three languages. The npm package grows from 226 to 247 KB. Nothing of it gets into a bundle.
+
 ## 0.11.1
 
 - **The commands that toolcue prints now name its version**, such as `npx toolcue@0.11.1 doctor --fix`. Under the plain name, `npx` may run an older copy that it kept, and an old one has no `doctor`.

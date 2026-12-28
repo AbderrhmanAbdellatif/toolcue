@@ -52,6 +52,8 @@ script(
 import { readFileSync, writeFileSync } from "node:fs";
 const [, name, ...rest] = process.argv.slice(2);
 if (!/^toolcue@[\\d.]+$/.test(name)) process.exit(9);
+// An old version does not know what was learned.
+if (name !== ${JSON.stringify(`toolcue@${VERSION}`)}) process.env.TOOLCUE_HOME = "none";
 if (process.env.NPX_FAILS) { console.error("npm ERR! code ENOTFOUND"); process.exit(1); }
 if (process.env.NPX_CWD) writeFileSync(process.env.NPX_CWD, process.cwd());
 if (process.env.NPX_EDITS) {
@@ -982,4 +984,35 @@ process.stdin.setEncoding("utf8").on("data", (lines) => {
   const codex = run(where, "--agent", "codex").out;
   assert.match(codex, /The server instructions have 3000 words/);
   assert.doesNotMatch(run(where, "--agent", "claude-code").out, /instructions/);
+});
+
+test("it knows the words of past sessions, and which toolcue wrap does not", () => {
+  const phrases = { create_ticket: { "report crash": 2 }, close_ticket: {} };
+  const support = { command: NODE, args: [FAKE, "plain"] };
+  const wrapped = (version) => ({
+    command: "npx",
+    args: ["-y", `toolcue@${version}`, "wrap", "--", NODE, FAKE, "plain"],
+  });
+  const make = (server, learned) =>
+    place(({ home }) => ({
+      [join(home, ".claude.json")]: { mcpServers: { support: server } },
+      ...(learned && { [join(home, ".toolcue", "learned.json")]: learned }),
+    }));
+  const learned = { servers: { tickets: phrases } };
+
+  const { out } = run(make(support, learned));
+  assert.match(out, /your past sessions have words for 1 tool, which toolcue wrap adds/);
+  assert.match(out, /toolcue wrap would help: support \(Claude Code\)/);
+  assert.doesNotMatch(out, /toolcue@[\d.]+ learn/);
+  const without = run(make(support)).out;
+  assert.doesNotMatch(without, /would help/);
+  assert.match(without, /toolcue@[\d.]+ learn" reads the past sessions/);
+
+  const old = run(make(wrapped("0.11.0"), learned)).out;
+  const then = `for 1 tool, which toolcue 0.11.0 does not add. Write toolcue@${VERSION} in the settings`;
+  assert.ok(old.includes(then), old);
+  assert.match(run(make(wrapped(VERSION), learned)).out, /behind toolcue wrap already\ntoolcue:/);
+  const broken = run(make(support, "{"));
+  assert.equal(broken.status, 0);
+  assert.match(broken.out, /toolcue: ~[\\/]\.toolcue[\\/]learned\.json: /);
 });

@@ -20,7 +20,8 @@ another script.
 
 livemcp_agent holds the tool searches of an agent that LiveMCPBench recorded, each
 with all the tools that its task needs as one entry of "gold". "shown" are the tools
-that the agent got, and "first" marks the first search of a task.
+that the agent got, and "first" marks the first search of a task. "sessions" has all
+that it said, searched for and called, with the number of the task in livemcpbench.
 
 The sets that end in _searches have, in "q", what a model wrote for the requests of
 another set, one search in each line, and the requests themselves in "request". They
@@ -166,20 +167,30 @@ def livemcp_agent(cache):
     bench = next(livemcp(cache))
     needed = {r["q"].strip(): sorted({i for g in r["gold"] for i in g}) for r in bench["queries"]}
     places = {(t["server"].replace("_", " "), t["name"]): i for i, t in enumerate(bench["tools"])}
-    queries = []
+    tasks = {r["q"].strip(): i for i, r in enumerate(bench["queries"])}
+    queries, sessions = [], []
     path = os.path.join(cache, "livemcp", "baseline", "output", "claude-sonnet-4-20250514_Qwen3-Embedding-0.6B.json")
     for run in json.load(open(path, encoding="utf-8")):
-        calls, first = {}, True
+        calls, first, steps = {}, True, []
         for message in run["messages"] if run["Question"].strip() in needed else []:
             calls.update({c["id"]: c["function"] for c in message.get("tool_calls") or []})
             call = calls.get(message.get("tool_call_id"), {})
             shown = re.findall(r"server_name: (.+?)\\n\s+tool_name: (.+?)\\n", message["content"] or "")
+            if message["role"] == "assistant" and message["content"]:
+                steps.append({"said": message["content"]})
             if call.get("name") == "route" and shown:
                 parts = re.findall(r"(?m)^(?:server|tool): *(.+)$", json.loads(call["arguments"])["query"])
                 queries.append({"q": ". ".join(parts), "gold": [needed[run["Question"].strip()]], "first": first,
                                 "shown": [places[server.replace("_", " "), name] for server, name in shown]})
+                steps.append({"search": queries[-1]["q"], "shown": queries[-1]["shown"]})
                 first = False
-    yield {**bench, "name": "livemcp_agent", "queries": queries}
+            if call.get("name") == "execute-tool":
+                own = json.loads(call["arguments"])
+                if (at := (str(own.get("server_name")).replace("_", " "), own.get("tool_name"))) in places:
+                    steps.append({"call": places[at]})
+        if steps:
+            sessions.append({"task": tasks[run["Question"].strip()], "steps": steps})
+    yield {**bench, "name": "livemcp_agent", "queries": queries, "sessions": sessions}
 
 
 def ots(cache):

@@ -193,6 +193,10 @@ export type Diagnosis =
       /** Tools that the model gets without a search. */
       readonly direct: number;
       readonly wrapped: boolean;
+      /** The version of `wrap` before it, if that is another one and does not add these words. */
+      readonly outdated: string | undefined;
+      /** Tools for which past sessions have words. */
+      readonly words: number;
       readonly checked: readonly ToolReport[];
       /** Tools with parameter names that some agents leave out. */
       readonly odd: readonly string[];
@@ -204,7 +208,7 @@ export type Diagnosis =
 
 function diagnosis(server: Diagnosis): string {
   if ("problem" in server) return `${server.name}: ${server.problem}`;
-  const { name, tools, direct, wrapped, checked, odd, remote, plugin } = server;
+  const { name, tools, direct, wrapped, outdated, words, checked, odd, remote, plugin } = server;
   const rows = checked.filter(({ found }) => found !== null);
   const searched = rows.reduce((sum, row) => sum + row.searches.filter(counts).length, 0);
   const mean = (of: (row: ToolReport) => number) =>
@@ -218,6 +222,12 @@ function diagnosis(server: Diagnosis): string {
         : `shown ${percent(mean((row) => row.found!))} of the time, ${percent(mean((row) => row.withExamples!))} with toolcue wrap`;
   const lines = [`${name}: ${count(tools, "tool")}, ${how}`];
   if (direct > 0 && direct < tools) lines.push(`  ${count(direct, "tool")} shown without a search`);
+  const past = `your past sessions have words for ${count(words, "tool")}`;
+  if (outdated !== undefined) {
+    lines.push(
+      `  ${past}, which toolcue ${outdated} does not add. Write toolcue@${VERSION} in the settings`,
+    );
+  } else if (words > 0 && !wrapped) lines.push(`  ${past}, which toolcue wrap adds`);
   if (!wrapped) {
     const seldom = rows.filter(({ found }) => found! < SELDOM).sort((a, b) => a.found! - b.found!);
     for (const { name, found, missingWords } of seldom.slice(0, NAMED)) {

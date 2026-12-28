@@ -2,6 +2,7 @@ import { withExamples, withPlainNames } from "./better.js";
 import type { Wanted } from "./check.js";
 import { eachLine, launch, NPX, type Server } from "./client.js";
 import { known } from "./known.js";
+import { taughtFor, type Learned } from "./learned.js";
 import type { Schema } from "./searches.js";
 
 const isObject = (value: unknown): value is Schema =>
@@ -13,12 +14,18 @@ const own = (searches: Wanted | undefined, key: string) =>
 
 type Tool = Schema & { readonly name: string };
 const isTool = (value: unknown): value is Tool => isObject(value) && typeof value.name === "string";
+const textIn = (tool: Tool, key: string) => (typeof tool[key] === "string" ? tool[key] : "");
 
 /**
  * Stands between a client and a server, and changes only what the server says about its tools. All
  * other messages pass as they are. The result is the exit code of the server.
  */
-export async function wrap(name: string, server: Server, searches: Wanted): Promise<number> {
+export async function wrap(
+  name: string,
+  server: Server,
+  searches: Wanted,
+  learned?: Learned,
+): Promise<number> {
   // The client gave these variables for the server, and its signals are for the server too.
   const env = { ...(process.env as Record<string, string>), ...server.env };
   const child = launch({ ...server, env }, { stderr: "inherit" });
@@ -37,7 +44,7 @@ export async function wrap(name: string, server: Server, searches: Wanted): Prom
     if (text !== last) console.error(`toolcue: ${text}`);
     last = text;
   };
-  const better = improver(name, server, searches, say);
+  const better = improver(name, server, searches, say, learned);
   const passed = eachLine(child.stdout!, (line) => void process.stdout.write(`${better(line)}\n`));
   try {
     const [code] = await Promise.all([end, passed]);
@@ -56,33 +63,44 @@ export function improver(
   { instructions, disabledTools = [] }: Server,
   searches: Wanted,
   say: (text: string) => void = () => {},
+  learned?: Learned,
 ): (line: string) => string {
   let about = "";
   // A server may list its tools in pages. Also the disabled ones say which server it is.
-  const names = new Set<string>();
+  const seen = new Map<string, Tool>();
   const list = (listed: readonly unknown[]): unknown[] => {
     const all = listed.filter(isTool);
-    for (const tool of all) names.add(tool.name);
-    const popular = known(`${name} ${about}`, [...names]);
+    for (const tool of all) seen.set(tool.name, tool);
+    const popular = known(`${name} ${about}`, [...seen.keys()]);
+    const definitions = [...seen.values()].map((tool) => ({
+      name: tool.name,
+      title: textIn(tool, "title"),
+      description: textIn(tool, "description"),
+    }));
+    const taught = learned && taughtFor(learned, name || about, definitions);
     const tools = all.filter((tool) => !disabledTools.includes(tool.name));
     const textsOf = (tool: Tool) =>
       own(searches, tool.name) ??
-      own(searches, `${name}/${tool.name}`) ??
-      own(popular?.searches, tool.name) ??
-      [];
+      own(searches, `${name}/${tool.name}`) ?? [
+        ...(own(taught, tool.name) ?? []),
+        ...(own(popular?.searches, tool.name) ?? []),
+      ];
     const having = tools.filter((tool) => textsOf(tool).length > 0).length;
     if (having > 0) {
       const from = popular === undefined ? "" : ` (${popular.server})`;
-      say(`${having} of ${tools.length} tools have examples${from}`);
+      const words = tools.filter((tool) => own(taught, tool.name) !== undefined).length;
+      const past = words === 0 ? "" : `, ${words} of them words from your past sessions`;
+      say(`${having} of ${tools.length} tools have examples${from}${past}`);
     } else if (tools.length > 0) {
-      say(`there are no examples for these tools. "${NPX} check" helps to write some`);
+      say(
+        `there are no examples for these tools. "${NPX} learn" takes words from your past sessions, and "${NPX} check" helps to write some`,
+      );
     }
     return tools.map((tool) => {
       const texts = textsOf(tool);
-      const description = typeof tool.description === "string" ? tool.description : "";
       return {
         ...tool,
-        ...(texts.length > 0 && { description: withExamples(description, texts) }),
+        ...(texts.length > 0 && { description: withExamples(textIn(tool, "description"), texts) }),
         ...("inputSchema" in tool && { inputSchema: withPlainNames(tool.inputSchema) }),
       };
     });

@@ -13,8 +13,6 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
-import { sep } from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { isDeepStrictEqual } from "node:util";
@@ -26,13 +24,16 @@ import {
   AGENTS,
   codexList,
   find,
+  here,
   says,
+  tilde,
   type AgentId,
   type Entry,
   type Host,
   type Where,
 } from "./hosts.js";
 import { known } from "./known.js";
+import { learnedFile, readLearned, taughtFor, type Learned } from "./learned.js";
 import { prompt, section, type Diagnosis } from "./report.js";
 import { hasPlainParameters, SEARCHES, type Definition } from "./searches.js";
 
@@ -169,9 +170,6 @@ const secretsOf = (entry: Entry, where: Where) => [
 /** Variables that change which code a program runs. */
 const RUNS_CODE = /^(NODE_|LD_|DYLD_|PYTHON|PERL5|RUBY|GIT_|NPM_CONFIG_)|^(PATH|BASH_ENV|ENV|SHELL|IFS)$/i;
 
-const tilde = (file: string, { home }: Where) =>
-  file.startsWith(home + sep) ? `~${file.slice(home.length)}` : file;
-
 /** What to show before the programs of a folder start: all that the folder says, but no value. */
 export function question(entries: readonly Entry[], where: Where): string {
   // The values that the folder sets must not hide anything, so only the secrets of the shell do.
@@ -268,7 +266,16 @@ interface Diagnosed {
   readonly open: readonly Definition[];
 }
 
-function diagnose(host: Host, listed: Map<string, Listed>, skipped: Set<Entry>): Diagnosed {
+/** The version of `toolcue` in a command that goes through `wrap`, if it has one. */
+const versionIn = (command: readonly string[]) =>
+  command.flatMap((word) => /(?:^|[\\/])toolcue@(\d[\w.-]*)$/.exec(word)?.[1] ?? [])[0];
+
+function diagnose(
+  host: Host,
+  listed: Map<string, Listed>,
+  skipped: Set<Entry>,
+  learned: Learned | undefined,
+): Diagnosed {
   const tools: Definition[] = [];
   const searches: Record<string, readonly string[]> = {};
   const worth: Group[] = [];
@@ -298,7 +305,11 @@ function diagnose(host: Host, listed: Map<string, Listed>, skipped: Set<Entry>):
       listing.name,
       all.map((tool) => tool.name),
     );
+    const taught = learned === undefined ? {} : taughtFor(learned, listing.name, all);
+    const words = searched.filter((tool) => Object.hasOwn(taught, tool.name)).length;
     const wrapped = isWrapped(entry.written);
+    const version = versionIn(entry.written);
+    const outdated = wrapped && words > 0 && version !== VERSION ? version : undefined;
     let found = 0;
     for (const tool of searched) {
       if (popular !== undefined && Object.hasOwn(popular.searches, tool.name)) {
@@ -307,13 +318,13 @@ function diagnose(host: Host, listed: Map<string, Listed>, skipped: Set<Entry>):
       } else if (!wrapped) open.push(tool);
     }
     const odd = usable.filter(({ schema }) => !hasPlainParameters(schema)).map((tool) => tool.name);
-    const helps = !wrapped && searched.length > 0 && (found > 0 || odd.length > 0);
+    const helps = !wrapped && searched.length > 0 && found + odd.length + words > 0;
     // Without a command, there is nothing to put "wrap" before. In a plugin, an update would take it away.
     const plugin = helps && entry.plugin === true;
     const remote = helps && !plugin && entry.written.length === 0;
     if (helps && !plugin && !remote) worth.push(group);
     const direct = usable.length - searched.length;
-    return { name, tools: usable.length, direct, wrapped, odd, remote, plugin };
+    return { name, tools: usable.length, direct, wrapped, outdated, words, odd, remote, plugin };
   });
   const agents = host.search ? SEARCHES.filter(({ name }) => name === host.search) : SEARCHES;
   const report = tools.length > 0 ? check(tools, searches, [], agents) : null;
@@ -520,12 +531,15 @@ async function skippedFor(hosts: readonly Host[], options: Options, where: Where
   return new Set(project);
 }
 
-const here = (): Where => ({
-  home: homedir(),
-  cwd: process.cwd(),
-  env: process.env,
-  platform: process.platform,
-});
+function learnedWords(where: Where): Learned | undefined {
+  const file = learnedFile(where);
+  try {
+    return readLearned(file);
+  } catch (error) {
+    note(`${tilde(file, where)}: ${(error as Error).message}`);
+    return undefined;
+  }
+}
 
 export async function doctor(options: Options, where: Where = here()): Promise<number> {
   const { agent } = options;
@@ -547,7 +561,8 @@ export async function doctor(options: Options, where: Where = here()): Promise<n
     .flatMap(({ entries }) => entries)
     .filter((entry) => entry.skip === undefined && !skipped.has(entry));
   const listed = await listAll(startable, where);
-  const diagnosed = hosts.map((host) => diagnose(host, listed, skipped));
+  const learned = learnedWords(where);
+  const diagnosed = hosts.map((host) => diagnose(host, listed, skipped, learned));
   if (options.prompt) {
     const open = new Map<string, Definition>();
     for (const tool of diagnosed.flatMap((one) => one.open)) {
@@ -561,6 +576,9 @@ export async function doctor(options: Options, where: Where = here()): Promise<n
     if (at > 0) say("");
     print(one, where);
   });
+  if (learned === undefined) {
+    say(`\n"${NPX} learn" reads the past sessions of your agents, and takes the words that they used for these tools.`);
+  }
   if (options.fix) return fix(diagnosed, options, where);
   const worth = new Map<string, string[]>();
   for (const { host, worth: some } of diagnosed) {

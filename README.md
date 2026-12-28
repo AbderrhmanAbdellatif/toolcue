@@ -35,6 +35,7 @@ An agent with many MCP servers cannot send every tool definition to the model on
 | MCP servers in an agent with a tool search, such as Codex | `npx -y toolcue wrap --` [before the command of a server](#your-agent-does-not-find-a-tool) |
 | Your own MCP server, which agents should find | `npx toolcue check`, [a check without a model](#do-agents-find-your-tools) |
 | An agent with MCP servers, and you want to know what it misses | `npx toolcue doctor`, [it reads the settings of your agent](docs/CHECK.md#your-own-agent) |
+| An agent that has used your MCP servers for a while | `npx toolcue learn`, [its past sessions teach which words it uses](docs/WRAP.md#learn-from-your-past-sessions) |
 | An MCP client without a tool search, such as LM Studio | `uvx "toolcue[mcp]"`, [one server in front of all others](#mcp-gateway) |
 | Rust | `cargo add toolcue`, then the example below |
 | AI SDK | `npm install toolcue`, [one argument](#ai-sdk) |
@@ -96,6 +97,8 @@ They have examples of what agents search for, such as "uncommitted changes" for 
 [![For each of 18 tool searches, how often it shows a needed tool: between 19 and 72% with the descriptions as they are, and between 53 and 79% with examples](docs/examples.svg)](docs/WRAP.md#what-it-brings)
 
 This is with the examples in all 525 tools at once, and with the searches of three models that had not seen them. [WRAP.md](docs/WRAP.md) has all numbers, what they do not say, and how to add a server.
+
+**Your agent's past sessions help too.** `npx toolcue learn` reads the session files that Claude Code, Codex and Pi keep on your computer, and takes the words that your agent used right before it called a tool. `wrap` adds them to the description of this tool, for every server, and you write nothing. It keeps general words only, and sends nothing to anybody. On new tasks, a needed tool was then shown 3 to 4 points more often ([more](docs/WRAP.md#learn-from-your-past-sessions)).
 
 ## Do agents find your tools?
 

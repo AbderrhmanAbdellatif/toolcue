@@ -18,6 +18,8 @@ const FAKE = here("../fixtures/server.js");
 const FOLDER = new URL("../data/searches/", import.meta.url);
 const folder = mkdtempSync(join(tmpdir(), "toolcue-"));
 after(() => rmSync(folder, { recursive: true }));
+// Nothing that was learned on this computer may change the tests.
+process.env.TOOLCUE_HOME = folder;
 
 const answer = (result) => JSON.stringify({ jsonrpc: "2.0", id: 1, result });
 const tools = (...names) => names.map((name) => ({ name, description: `Does ${name}.` }));
@@ -123,7 +125,7 @@ test("a server without examples is told how to write them", () => {
   const improve = improver("support", {}, {}, (text) => said.push(text));
   improved(improve, { tools: tools("open") });
   assert.deepEqual(said, [
-    `there are no examples for these tools. "npx toolcue@${VERSION} check" helps to write some`,
+    `there are no examples for these tools. "npx toolcue@${VERSION} learn" takes words from your past sessions, and "npx toolcue@${VERSION} check" helps to write some`,
   ]);
 });
 
