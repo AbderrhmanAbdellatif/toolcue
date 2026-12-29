@@ -106,7 +106,9 @@ fn hidden_tools_never_decide_which_tools_are_found() {
         let tools: Vec<Tool> = (0..30).map(|_| random.tool()).collect();
         let is_open = |server: &str, name: &str| server != "a" && name.len() % 3 != 0;
         let all: Index = tools.iter().cloned().collect();
-        let open = tools.into_iter().filter(|t| is_open(t.server_name(), t.name()));
+        let open = tools
+            .into_iter()
+            .filter(|t| is_open(t.server_name(), t.name()));
         let open: Index = open.collect();
         for _ in 0..10 {
             let request = match random.next(2) {

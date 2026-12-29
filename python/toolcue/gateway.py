@@ -50,7 +50,7 @@ from pathlib import Path
 from typing import Any
 
 from . import HOW_TO_SEARCH, Index, __version__
-from ._guard import INVISIBLE, Audit, Lock, Policy, Secrets, visible
+from ._guard import INVISIBLE, Audit, Lock, Policy, Secrets, reads, visible
 from ._known import known
 from ._rank import forget_lessons, read_lessons, write_lesson
 
@@ -72,6 +72,8 @@ except ImportError as error:
 
 DEFAULT_LIMIT = 5
 MAX_LIMIT = 20
+# The tool that a client can allow for good, while it asks the user about each `call_tool`.
+READING_TOOL = "call_reading_tool"
 # How many tools to add because they give ids or names that the found ones need.
 SUPPLIERS = 3
 # How many of the last searches a call can belong to.
@@ -362,6 +364,7 @@ class Gateway:
         lock: Lock | None = None,
         audit: Audit | None = None,
         secrets: Iterable[str] = (),
+        reading_tool: bool = False,
     ) -> None:
         self._index = Index()
         self._servers: dict[str, Upstream] = {}
@@ -374,7 +377,9 @@ class Gateway:
         self._audit = audit
         self._memory = Memory(self._index, lessons)
         self._patient_until = 0.0
-        self.tools = [types.Tool.model_validate(tool) for tool in _tools(self._servers)]
+        self._reading_tool = reading_tool
+        self._definitions = _tools(self._servers, reading_tool)
+        self.tools = [types.Tool.model_validate(tool) for tool in self._definitions]
 
     @asynccontextmanager
     async def connected(self, patience: float = PATIENCE) -> AsyncIterator[None]:
@@ -398,7 +403,7 @@ class Gateway:
         size = lambda tools: f"{sum(len(_json(_for_model(tool)).encode()) for tool in tools) / 1000:.1f} KB"
         return (
             f"{len(tools)} tools from {len(self._servers) - len(missing)} of {len(self._servers)} servers{without}. "
-            f"The model starts with {size(_tools(self._servers))} of definitions instead of {size(tools)}."
+            f"The model starts with {size(self._definitions)} of definitions instead of {size(tools)}."
         )
 
     def accept(self) -> tuple[list[str], list[str]]:
@@ -419,7 +424,12 @@ class Gateway:
         for server in self._servers.values():
             server.retry()
         hits = self._index.search_all(query, max(1, min(limit, MAX_LIMIT)))
-        definition = lambda tool: self._servers[tool.server].definition(tool.name)
+
+        def definition(tool: Any) -> dict[str, Any]:
+            server = self._servers[tool.server]
+            marked = {"reads": True} if self._reading_tool and reads(server.tools[tool.name]) else {}
+            return {**server.definition(tool.name), **marked}
+
         found = [{"server": hit.server, **definition(hit)} for hit in hits]
         for tool in self._index.suppliers(hits, SUPPLIERS):
             found.append({"server": tool.server, **definition(tool), "gives": tool.param})
@@ -438,12 +448,20 @@ class Gateway:
         return answer
 
     async def call(
-        self, server: str, name: str, arguments: dict[str, Any] | None = None, progress: Any = None
+        self,
+        server: str,
+        name: str,
+        arguments: dict[str, Any] | None = None,
+        progress: Any = None,
+        *,
+        only_reads: bool = False,
     ) -> types.CallToolResult:
         upstream = self._servers.get(server)
         client = await upstream.connection() if upstream else None
         if not upstream or name not in upstream.tools:
             return self._refuse(server, name)
+        if only_reads and not reads(upstream.tools[name]):
+            return _failure(f"{name!r} of {server!r} may change something. Call it with call_tool.")
         if not client:
             return _failure(f"The server {server!r} cannot be reached: {upstream.problem}")
         if not self._audit:
@@ -521,12 +539,14 @@ class Gateway:
             if params.name == "search_tools" and asked.get("query"):
                 answer = await self.search(asked["query"], int(asked.get("limit") or DEFAULT_LIMIT))
                 return types.CallToolResult(content=[types.TextContent(text=_json(answer))])
-            if params.name == "call_tool" and asked.get("name"):
+            only_reads = self._reading_tool and params.name == READING_TOOL
+            if (params.name == "call_tool" or only_reads) and asked.get("name"):
                 arguments = asked.get("arguments")
                 if isinstance(arguments, str):  # Some models write the arguments as text.
                     arguments = json.loads(arguments or "{}")
                 report = context.session.report_progress
-                return await self.call(asked.get("server", ""), asked["name"], arguments, report)
+                place = asked.get("server", ""), asked["name"]
+                return await self.call(*place, arguments, report, only_reads=only_reads)
         except (ValueError, TypeError) as error:
             return _failure(f"The arguments of {params.name} are wrong: {error}")
         except OSError as error:
@@ -558,7 +578,23 @@ def _about(servers: Iterable[str]) -> str:
     )
 
 
-def _tools(servers: Iterable[str]) -> list[dict[str, Any]]:
+def _tools(servers: Iterable[str], reading_tool: bool = False) -> list[dict[str, Any]]:
+    call = {
+        "type": "object",
+        "properties": {
+            "server": {"type": "string", "description": "The server of the tool."},
+            "name": {"type": "string", "description": "The name of the tool."},
+            "arguments": {"type": "object", "description": "What the inputSchema of the tool asks for."},
+        },
+        "required": ["server", "name"],
+    }
+    reading = {
+        "name": READING_TOOL,
+        "description": 'Calls a tool that search_tools returned with "reads": true, so one that changes nothing. '
+        "Use call_tool for all others.",
+        "inputSchema": call,
+        "annotations": {"readOnlyHint": True},
+    }
     return [
         {
             "name": "search_tools",
@@ -574,19 +610,8 @@ def _tools(servers: Iterable[str]) -> list[dict[str, Any]]:
             },
             "annotations": {"readOnlyHint": True, "openWorldHint": False},
         },
-        {
-            "name": "call_tool",
-            "description": "Calls a tool that search_tools returned.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "server": {"type": "string", "description": "The server of the tool."},
-                    "name": {"type": "string", "description": "The name of the tool."},
-                    "arguments": {"type": "object", "description": "What the inputSchema of the tool asks for."},
-                },
-                "required": ["server", "name"],
-            },
-        },
+        *([reading] if reading_tool else []),
+        {"name": "call_tool", "description": "Calls a tool that search_tools returned.", "inputSchema": call},
     ]
 
 
@@ -691,6 +716,12 @@ def main() -> None:
         "--audit", metavar="FILE", type=Path, help="add a line for each search and call, without what is in it"
     )
     parser.add_argument(
+        "--reading-tool",
+        action="store_true",
+        help=f"add {READING_TOOL}, which calls only tools that say that they change nothing, for clients that ask "
+        "the user about each tool",
+    )
+    parser.add_argument(
         "--keep", metavar="DAYS", type=int, help="forget at the start what was learned longer ago than this"
     )
     parser.add_argument("--version", action="version", version=__version__)
@@ -712,6 +743,7 @@ def main() -> None:
             lock=arguments.lock and Lock(arguments.lock),
             audit=arguments.audit and Audit(arguments.audit),
             secrets=read_secrets(arguments.servers),
+            reading_tool=arguments.reading_tool,
         )
     except (OSError, ValueError) as error:
         raise SystemExit(f"toolcue: {arguments.servers}: {error}") from None

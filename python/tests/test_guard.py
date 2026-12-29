@@ -412,3 +412,45 @@ def test_sign_ins_can_be_encrypted(tmp_path, monkeypatch, value, used):
 
     run({"docs": {"url": "http://127.0.0.1:9/mcp"}}, talk)
     assert set(keys) == {used}
+
+
+def test_a_client_can_allow_reading_for_good(tmp_path):
+    mock = Mock(tmp_path, *FILES)
+
+    async def talk(tools):
+        assert [tool.name for tool in tools.tools] == ["search_tools", "call_reading_tool", "call_tool"]
+        assert [tool.annotations and tool.annotations.read_only_hint for tool in tools.tools] == [True, True, None]
+        marked = [tool["name"] for tool in (await tools.search("files"))["tools"] if tool.get("reads")]
+        assert sorted(marked) == ["list_files", "read_file"]
+        for each in FILES:
+            result = await tools.call("mock", each["name"], only_reads=True)
+            assert result.is_error is (each["name"] not in marked)
+        assert "call_tool" in result.content[0].text
+        assert not (await tools.call("mock", "delete_file")).is_error
+
+    run({"mock": mock.settings}, talk, reading_tool=True)
+    assert mock.calls() == ["read_file", "list_files", "delete_file"]
+
+    async def without(tools):
+        assert [tool.name for tool in tools.tools] == ["search_tools", "call_tool"]
+        assert not any("reads" in tool for tool in (await tools.search("files"))["tools"])
+
+    run({"mock": mock.settings}, without)
+
+
+def test_the_reading_tool_reads_through_the_protocol(tmp_path):
+    from mcp import Client, StdioServerParameters
+
+    mock = Mock(tmp_path, *FILES)
+    config = tmp_path / "servers.json"
+    config.write_text(json.dumps({"mcpServers": {"mock": mock.settings}}), encoding="utf-8")
+
+    async def talk(*more):
+        command = ["-m", "toolcue.gateway", str(config), *more]
+        async with Client(StdioServerParameters(command=sys.executable, args=command)) as client:
+            say = lambda tool, name: client.call_tool(tool, {"server": "mock", "name": name})
+            return [(await say("call_reading_tool", name)).is_error for name in ("read_file", "delete_file")]
+
+    assert anyio.run(talk, "--reading-tool") == [False, True]
+    assert anyio.run(talk) == [True, True]
+    assert mock.calls() == ["read_file"]

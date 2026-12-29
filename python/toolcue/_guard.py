@@ -42,7 +42,7 @@ class Policy:
             raise ValueError('"readOnly" is not true or false')
 
     def allows(self, tool: Tool) -> bool:
-        if self._read_only and (tool.get("annotations") or {}).get("readOnlyHint") is not True:
+        if self._read_only and not reads(tool):
             return False
         on = self._on is None or any(_fits(name, tool["name"]) for name in self._on)
         return on and not any(_fits(name, tool["name"]) for name in self._off)
@@ -51,6 +51,11 @@ class Policy:
         """What the settings name and the server does not have, as after a slip of the pen."""
         own = dict.fromkeys([*(self._on or ()), *self._off])
         return [name for name in own if "*" not in name and name not in names]
+
+
+def reads(tool: Tool) -> bool:
+    """Whether the server says that the tool changes nothing. Nobody has checked this."""
+    return (tool.get("annotations") or {}).get("readOnlyHint") is True
 
 
 def _names(settings: Mapping[str, Any], key: str) -> list[str] | None:
