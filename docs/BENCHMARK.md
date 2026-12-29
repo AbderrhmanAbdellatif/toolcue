@@ -32,6 +32,7 @@ npm install --no-save @opencode/codemode@2.6.7 effect@4.1.0 @tanstack/ai@1.16.0 
   @librechat/agents@4.2.41 pi-mcp-adapter@7.0.1 ../js
 node agents.mjs                                 # OpenCode, TanStack AI, LibreChat and others, hours
 node languages.mjs                              # 52 languages, downloads 40 MB, a minute
+node hinglish.mjs                               # Hindi in Latin letters, downloads 3 MB, half a minute
 node findable.mjs                               # examples in descriptions, about 10 minutes
 python3 findable.py                             # the same with embedding models, 2 minutes
 node known.mjs                                  # examples in 525 tools of 69 servers, half a minute
@@ -218,6 +219,23 @@ Models wrote these requests for the tools in the set, so they share more words w
 Among the other 41 languages, no number changed by more than 0.4 points. In 29 of the 52, every request of the parts `dev` and `test` gets the same five tools as before. [DESIGN.md](DESIGN.md#what-was-tried-and-left-out) has the other ways to cut Thai, Khmer and Burmese. Lao is cut like these, and is not in MASSIVE.
 
 On the 22 sets above and below, 47 of 12,905 requests get another list than from 0.12.0, in the npm package. One of them, in `itc_all`, loses its tool from the first 5.
+
+### Hindi in Latin letters, mixed with English
+
+Many people write and dictate Hindi in Latin letters and mix it with English: "subah 7 baje ke liye alarm set kare" sets an alarm for 7 in the morning. [Hinglish-TOP](https://github.com/google-research-datasets/Hinglish-TOP-Dataset) (Apache-2.0) has requests to a voice assistant that native speakers wrote a second time in this way. As above, each of the 58 things that they ask for is a tool, its name says nothing, and five requests of the training part are its description. The requests are the 5,642 different ones of the test part that the training part does not have. All numbers are means of ten draws of the five, and a single draw is up to 5 points off.
+
+| Tools described in | Requests in | Learned for each tool | Right tool in the first 5 | Right tool first |
+|---|---|---:|---:|---:|
+| English | English | 0 | 73.7 | 44.5 |
+| Hinglish | Hinglish | 0 | 74.7 | 45.4 |
+| English | Hinglish | 0 | 57.5 | 28.7 |
+| English | Hinglish | up to 1 | 68.1 | 34.2 |
+| English | Hinglish | up to 5 | 77.4 | 46.1 |
+| English | Hinglish | up to 20 | 87.3 | 63.5 |
+
+The English words in a request do the work, and nearly half of the words here are English ([paper](https://arxiv.org/abs/2211.07514), table 4). The 249 requests without any find their tool in 3.8% of the cases, and in 36.3% when each tool has learned up to one request.
+
+Learning has a price here. `toolcue` does not know small Hindi words such as "hai" and "ko", so a tool that has learned 20 requests fits a little to everything. For 13 of the 58 tools there was nothing to learn from. The 173 requests for these find their tool in 69.2% of the cases before the others learn, and in 42.6% after. With the same requests in English it is 75.7% and 68.3%.
 
 <a id="pydantic-ai-and-fastmcp"></a>
 
@@ -864,5 +882,5 @@ A small program that already uses `serde_json` grows by this much, with everythi
 - Most requests are sentences that people or models wrote for a benchmark. In an agent, the model writes the search, and can search again when the result is poor. For that there is [one recorded agent, and the searches of three models](#searches-that-a-model-wrote). All four are Claude models, and others may write other searches.
 - Whether an agent finishes its task more often, with the search or with suppliers. That needs runs with real models, which cost money and were not done.
 - Catalogs in languages other than English, Chinese and Arabic. `itc_all` has some requests in many of them, and [the test in 52 languages](#the-same-requests-in-52-languages) has no real tools.
-- Requests in one language for tools described in another. They share no words, so no word search helps until [a model writes the search](#searches-that-a-model-wrote) or it has [learned](#learning) from such requests.
+- Requests in one language for tools described in another. They share no words, so no word search helps until [a model writes the search](#searches-that-a-model-wrote) or it has [learned](#learning) from such requests. Requests that [mix both languages](#hindi-in-latin-letters-mixed-with-english) are in between.
 - How much an agent learns by itself in real use. Real requests repeat, and an agent finds some tools only with its second search. Both should help `learn`. For the first, [one model that searches after another](#what-one-model-teaches-another) is as close as public data comes.
