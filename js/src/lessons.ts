@@ -209,8 +209,8 @@ function weight(tools: number, spread: number): number {
 /** The words of a request that say what it is about. Numbers belong to one request alone. */
 export function content(request: string): string[] {
   const found = new Set<string>();
-  for (const { text, compound } of split(request)) {
-    if (compound || /^[0-9]+$/.test(text) || isStopWord(text)) continue;
+  for (const { text, compound, marked } of split(request)) {
+    if (compound || /^[0-9]+$/.test(text) || isStopWord(text, marked)) continue;
     found.add(stem(text));
     if (found.size === MOST_WORDS) break;
   }

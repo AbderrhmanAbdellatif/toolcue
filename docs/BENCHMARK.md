@@ -37,6 +37,7 @@ node known.mjs                                  # examples in 525 tools of 69 se
 python3 known.py                                # the same with embedding models, 5 minutes
 node whole.mjs                                  # examples in 17 popular servers, which it starts
 node instructions.mjs                           # the instructions of these servers, which it starts
+node languages.mjs                              # 52 languages, downloads 40 MB, a minute
 ```
 
 The last six are about definitions and not about searches: [CHECK.md](CHECK.md#what-helps) and [WRAP.md](WRAP.md#what-it-brings) have their results. [`ported.mjs`](../benchmark/ported.mjs) compares the searches that `toolcue check` repeats with the originals.
@@ -189,6 +190,30 @@ Requests and descriptions are both in Chinese, or both in Arabic. Names are most
 zeroclaw and rig split the request at spaces, and Chinese has none. The `bm25` crate that Codex uses writes every character as a Latin syllable ("tian", "qi"), and `toolcue` uses pairs of characters. For Arabic, `toolcue` has rules of its own, described in [DESIGN.md](DESIGN.md). They were written with `arabic_dev` at hand, and `arabic_test` was scored once, at the end.
 
 Models wrote these requests for the tools in the set, so they share more words with the descriptions than real ones do. The Arabic set has only 36 tools and 49 requests: one request is two points.
+
+### The same requests in 52 languages
+
+[MASSIVE](https://github.com/alexa/massive) 1.1 (CC BY 4.0) has requests to a voice assistant, such as "wake me up at nine am on friday", in 52 languages, and says which of 60 things each one is for. Here each of the 60 is a tool. Five requests of the training part are its description, and its name says nothing. The requests are the 2,974 of the test part. These are no real tools: the test says how well `toolcue` reads a language, and not how it does with a catalog in that language.
+
+| Language | Right tool in the first 5, 0.12.0 | 0.13.0 | Right tool first, 0.12.0 | 0.13.0 |
+|---|---:|---:|---:|---:|
+| Thai | 52.3 | 67.9 | 29.5 | 40.3 |
+| Khmer | 52.2 | 63.7 | 27.5 | 35.8 |
+| Burmese | 61.4 | 70.8 | 33.7 | 42.4 |
+| Vietnamese | 70.1 | 71.5 | 42.5 | 42.8 |
+| Vietnamese, typed without marks | 56.9 | 71.0 | 31.8 | 42.8 |
+| Greek | 60.9 | 62.7 | 33.8 | 35.2 |
+| Greek, typed without marks | 31.2 | 62.7 | 11.5 | 35.2 |
+| English | 66.7 | 66.7 | 38.9 | 38.9 |
+| Chinese, simplified | 66.8 | 66.8 | 36.4 | 36.4 |
+| Japanese | 69.9 | 69.9 | 43.4 | 43.4 |
+| Korean | 67.1 | 67.1 | 41.5 | 41.5 |
+| Arabic | 60.6 | 60.6 | 36.3 | 36.3 |
+| Hindi | 62.4 | 62.4 | 35.0 | 35.0 |
+
+Among the other 41 languages, no number changed by more than 0.4 points. In 29 of the 52, every request of the parts `dev` and `test` gets the same five tools as before. [DESIGN.md](DESIGN.md#what-was-tried-and-left-out) has the other ways to cut Thai, Khmer and Burmese. Lao is cut like these, and is not in MASSIVE.
+
+On the 22 sets above and below, 47 of 12,905 requests get another list than from 0.12.0, in the npm package. One of them, in `itc_all`, loses its tool from the first 5.
 
 <a id="pydantic-ai-and-fastmcp"></a>
 
@@ -834,6 +859,6 @@ A small program that already uses `serde_json` grows by this much, with everythi
 
 - Most requests are sentences that people or models wrote for a benchmark. In an agent, the model writes the search, and can search again when the result is poor. For that there is [one recorded agent, and the searches of three models](#searches-that-a-model-wrote). All four are Claude models, and others may write other searches.
 - Whether an agent finishes its task more often, with the search or with suppliers. That needs runs with real models, which cost money and were not done.
-- Languages other than English, Chinese and Arabic by themselves. `itc_all` has some requests in many of them. Japanese and Korean are split like Chinese.
+- Catalogs in languages other than English, Chinese and Arabic. `itc_all` has some requests in many of them, and [the test in 52 languages](#the-same-requests-in-52-languages) has no real tools.
 - Requests in one language for tools described in another. They share no words, so no word search helps until [a model writes the search](#searches-that-a-model-wrote) or it has [learned](#learning) from such requests.
 - How much an agent learns by itself in real use. Real requests repeat, and an agent finds some tools only with its second search. Both should help `learn`. For the first, [one model that searches after another](#what-one-model-teaches-another) is as close as public data comes.

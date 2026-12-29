@@ -276,6 +276,30 @@ fn other_languages_work() {
 }
 
 #[test]
+fn a_word_with_marks_is_no_english_stop_word() {
+    let index: Index = [
+        tool("", "find_job", "İş ilanlarını arar"),
+        tool("", "lock_card", "Khóa thẻ ngân hàng"),
+        tool("", "order_tea", "Commande du thé à la menthe"),
+        tool("", "send_message", "إرسال رسالة إلى شخص"),
+    ]
+    .into_iter()
+    .collect();
+    assert_eq!(names(&index, "iş", 5), ["find_job"]);
+    for request in ["thẻ", "the\u{309}"] {
+        assert_eq!(
+            names(&index, request, 5),
+            ["lock_card", "order_tea"],
+            "{request}"
+        );
+    }
+    // These still say nothing: English words, a single letter, and the Arabic word for "to".
+    for request in ["what is the weather", "à", "إلى"] {
+        assert!(index.search(request, 5).is_empty(), "{request}");
+    }
+}
+
+#[test]
 fn arabic_requests_meet_arabic_descriptions() {
     let index: Index = [
         tool("", "get_weather", "الحصول على حالة الطقس في مدينة"),

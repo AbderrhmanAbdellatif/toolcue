@@ -2,6 +2,8 @@
 export interface Word {
   readonly text: string;
   readonly compound: boolean;
+  /** Whether it had a letter outside of ASCII. */
+  readonly marked?: boolean;
 }
 
 const BREAK = 0;
@@ -13,7 +15,9 @@ const MARK = 5;
 const IDEOGRAPH = 6;
 
 const MARKS = /[\u0300-\u036F\u0610-\u061A\u0640\u064B-\u065F\u0670]/;
-const IDEOGRAPHS = /[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF]/;
+/** Thai, Lao, Burmese and Khmer without digits and punctuation, then kana, Chinese and Korean. */
+const IDEOGRAPHS =
+  /[\u0E01-\u0E3A\u0E40-\u0E4E\u0E81-\u0ECE\u0EDC-\u0EDF\u1000-\u103F\u1050-\u108F\u109A-\u109D\u1780-\u17D3\u17D7\u17DC\u17DD\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF]/;
 const NUMERIC = /\p{N}/u;
 const UPPERCASE = /\p{Uppercase}/u;
 const LOWERCASE = /\p{Lowercase}/u;
@@ -35,28 +39,41 @@ function kindOf(char: string): number {
 
 const PLAIN = new Map<string, string>();
 for (const [ranges, plain] of [
-  ["ÀÅàåĀą", "a"],
+  ["ÀÅàåĀąẠặ", "a"],
   ["ÆÆææ", "ae"],
   ["ÇÇççĆč", "c"],
   ["ÐÐððĎđ", "d"],
-  ["ÈËèëĒě", "e"],
+  ["ÈËèëĒěẸệ", "e"],
   ["Ĝģ", "g"],
   ["Ĥħ", "h"],
-  ["ÌÏìïĨı", "i"],
+  ["ÌÏìïĨıỈị", "i"],
   ["Ĵĵ", "j"],
   ["Ķĸ", "k"],
   ["Ĺł", "l"],
   ["ÑÑññŃŋ", "n"],
-  ["ÒÖØØòöøøŌő", "o"],
+  ["ÒÖØØòöøøŌőƠơỌợ", "o"],
   ["Œœ", "oe"],
   ["Ŕř", "r"],
   ["ŚšȘș", "s"],
   ["ßß", "ss"],
   ["ŢŧȚț", "t"],
-  ["ÙÜùüŨų", "u"],
+  ["ÙÜùüŨųƯưỤự", "u"],
   ["Ŵŵ", "w"],
-  ["ÝÝýýÿÿŶŸ", "y"],
+  ["ÝÝýýÿÿŶŸỲỹ", "y"],
   ["Źž", "z"],
+  ["ΆΆάά", "α"],
+  ["ΈΈέέ", "ε"],
+  ["ΉΉήή", "η"],
+  ["ΊΊΪΪίίϊϊΐΐ", "ι"],
+  ["ΌΌόό", "ο"],
+  ["ΎΎΫΫύύϋϋΰΰ", "υ"],
+  ["ΏΏώώ", "ω"],
+  ["ЀЁѐё", "е"],
+  ["ЙЙЍЍййѝѝ", "и"],
+  ["ЇЇїї", "і"],
+  ["ЎЎўў", "у"],
+  ["ЃЃѓѓ", "г"],
+  ["ЌЌќќ", "к"],
   ["آأإإٱٱ", "ا"],
   ["ىىئئیی", "ي"],
   ["ةةہہ", "ه"],
@@ -82,11 +99,17 @@ function fold(char: string): string {
 /** Whether a text has only lower case letters of ASCII. */
 export const isPlain = (text: string) => /^[a-z]*$/.test(text);
 
+const PARTS =
+  /[\u3046-\u30FD][\u3099\u309A]|[\u1100-\u1112][\u1161-\u1175][\u11A8-\u11C2]?|[\uAC00-\uD7A3][\u11A8-\u11C2]/g;
+
+/** The text with every Japanese and Korean letter in one piece, see `join` in the Rust library. */
+const whole = (text: string) => text.replace(PARTS, (letter) => letter.normalize("NFC"));
+
 /** The letters and digits of `text`, folded and joined. */
 export function compact(text: string): string {
   if (isAscii(text)) return text.replace(/[^A-Za-z0-9]+/g, "").toLowerCase();
   let out = "";
-  for (const char of text) {
+  for (const char of whole(text)) {
     if (kindOf(char) !== BREAK) out += fold(char);
   }
   return out;
@@ -125,13 +148,15 @@ export function split(text: string): Word[] {
     return words;
   }
   let word = "";
+  let marked = false;
   let nameStart = 0;
   let lastIdeograph = "";
 
   const push = (text: string, compound: boolean) => words.push({ text, compound });
   const endWord = () => {
-    if (word) push(word, false);
+    if (word) words.push({ text: word, compound: false, marked });
     word = "";
+    marked = false;
   };
   const endName = () => {
     if (words.length > nameStart + 1) {
@@ -141,14 +166,17 @@ export function split(text: string): Word[] {
     nameStart = words.length;
   };
 
-  const chars = [...text];
+  const chars = [...whole(text)];
   const kinds = chars.map(kindOf);
   let previous = BREAK;
   for (let at = 0; at < chars.length; at++) {
     const char = chars[at]!;
     const current = kinds[at]!;
     const next = kinds[at + 1] ?? BREAK;
-    if (current === MARK) continue;
+    if (current === MARK) {
+      marked = true;
+      continue;
+    }
     if (current === BREAK) {
       const link = (char === "_" || char === "-") && previous !== BREAK && next !== BREAK;
       endWord();
@@ -167,6 +195,7 @@ export function split(text: string): Word[] {
       const hump =
         current === UPPER && (previous === LOWER || (previous === UPPER && next === LOWER));
       if (hump || (current === DIGIT) !== (previous === DIGIT)) endWord();
+      marked ||= char >= "\u0080";
       word += fold(char);
     }
     previous = current;
@@ -270,11 +299,15 @@ const STOP_WORDS = new Set(
 /** The words of a text that say something about a tool. */
 export function prose(text: string): string[] {
   if (isAscii(text)) return wordsOf(text).filter((word) => !isStopWord(word));
-  const says = split(text).filter((word) => !word.compound && !isStopWord(word.text));
+  const says = split(text).filter((word) => !word.compound && !isStopWord(word.text, word.marked));
   return says.map((word) => word.text);
 }
 
-/** Whether a word says nothing about which tool is meant. */
-export function isStopWord(word: string): boolean {
+/**
+ * Whether a word says nothing about which tool is meant. With their marks, "iş" (job in Turkish)
+ * and "thẻ" (card in Vietnamese) are not the English words "is" and "the".
+ */
+export function isStopWord(word: string, marked = false): boolean {
+  if (marked && word.length > 1 && isAscii(word)) return false;
   return (word.length === 1 && word < "\u0080") || STOP_WORDS.has(word);
 }

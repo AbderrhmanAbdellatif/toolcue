@@ -5,7 +5,8 @@ import { HOW_TO_SEARCH, Index } from "toolcue";
 
 const file = new URL("../../tests/same.json", import.meta.url);
 const same = JSON.parse(readFileSync(file, "utf8"));
-const { servers, searches, lessons, learned, several, supply, suppliers } = same;
+const { servers, searches, scripts, languages, lessons, learned } = same;
+const { several, supply, suppliers } = same;
 
 function indexOf(servers) {
   const index = new Index();
@@ -31,6 +32,8 @@ function compare(index, cases) {
 test("the results are those of the Rust library", () => {
   assert.ok(searches.length > 100);
   compare(indexOf(servers), searches);
+  assert.ok(languages.length > 5);
+  compare(indexOf(scripts), languages);
 });
 
 test("the results after learning are those of the Rust library", () => {

@@ -592,7 +592,7 @@ function gives({ core, many }: Phrase, thing: string, follow: readonly string[])
 
 /** The words of a description, without endings. */
 function stemsOf(description: string): Set<string> {
-  const words = split(description).filter(({ text, compound }) => !compound && !isStopWord(text));
+  const words = split(description).filter((w) => !w.compound && !isStopWord(w.text, w.marked));
   const stems = words.map(({ text }) => stem(text));
   return new Set(stems.flatMap((word) => [word, root(word) ?? word]));
 }

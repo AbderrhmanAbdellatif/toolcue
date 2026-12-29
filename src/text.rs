@@ -23,7 +23,18 @@ fn kind(c: char) -> Kind {
         | '\u{0640}'
         | '\u{064B}'..='\u{065F}'
         | '\u{0670}' => Kind::Mark,
-        '\u{3040}'..='\u{30FF}'
+        // Thai, Lao, Burmese and Khmer, without their digits and punctuation.
+        '\u{0E01}'..='\u{0E3A}'
+        | '\u{0E40}'..='\u{0E4E}'
+        | '\u{0E81}'..='\u{0ECE}'
+        | '\u{0EDC}'..='\u{0EDF}'
+        | '\u{1000}'..='\u{103F}'
+        | '\u{1050}'..='\u{108F}'
+        | '\u{109A}'..='\u{109D}'
+        | '\u{1780}'..='\u{17D3}'
+        | '\u{17D7}'
+        | '\u{17DC}'..='\u{17DD}'
+        | '\u{3040}'..='\u{30FF}'
         | '\u{3400}'..='\u{4DBF}'
         | '\u{4E00}'..='\u{9FFF}'
         | '\u{AC00}'..='\u{D7AF}'
@@ -42,28 +53,41 @@ fn fold(c: char, out: &mut String) {
             out.push(c.to_ascii_lowercase());
             return;
         }
-        'À'..='Å' | 'à'..='å' | 'Ā'..='ą' => "a",
+        'À'..='Å' | 'à'..='å' | 'Ā'..='ą' | 'Ạ'..='ặ' => "a",
         'Æ' | 'æ' => "ae",
         'Ç' | 'ç' | 'Ć'..='č' => "c",
         'Ð' | 'ð' | 'Ď'..='đ' => "d",
-        'È'..='Ë' | 'è'..='ë' | 'Ē'..='ě' => "e",
+        'È'..='Ë' | 'è'..='ë' | 'Ē'..='ě' | 'Ẹ'..='ệ' => "e",
         'Ĝ'..='ģ' => "g",
         'Ĥ'..='ħ' => "h",
-        'Ì'..='Ï' | 'ì'..='ï' | 'Ĩ'..='ı' => "i",
+        'Ì'..='Ï' | 'ì'..='ï' | 'Ĩ'..='ı' | 'Ỉ'..='ị' => "i",
         'Ĵ' | 'ĵ' => "j",
         'Ķ'..='ĸ' => "k",
         'Ĺ'..='ł' => "l",
         'Ñ' | 'ñ' | 'Ń'..='ŋ' => "n",
-        'Ò'..='Ö' | 'Ø' | 'ò'..='ö' | 'ø' | 'Ō'..='ő' => "o",
+        'Ò'..='Ö' | 'Ø' | 'ò'..='ö' | 'ø' | 'Ō'..='ő' | 'Ơ' | 'ơ' | 'Ọ'..='ợ' => "o",
         'Œ' | 'œ' => "oe",
         'Ŕ'..='ř' => "r",
         'Ś'..='š' | 'Ș' | 'ș' => "s",
         'ß' => "ss",
         'Ţ'..='ŧ' | 'Ț' | 'ț' => "t",
-        'Ù'..='Ü' | 'ù'..='ü' | 'Ũ'..='ų' => "u",
+        'Ù'..='Ü' | 'ù'..='ü' | 'Ũ'..='ų' | 'Ư' | 'ư' | 'Ụ'..='ự' => "u",
         'Ŵ' | 'ŵ' => "w",
-        'Ý' | 'ý' | 'ÿ' | 'Ŷ'..='Ÿ' => "y",
+        'Ý' | 'ý' | 'ÿ' | 'Ŷ'..='Ÿ' | 'Ỳ'..='ỹ' => "y",
         'Ź'..='ž' => "z",
+        'Ά' | 'ά' => "α",
+        'Έ' | 'έ' => "ε",
+        'Ή' | 'ή' => "η",
+        'Ί' | 'Ϊ' | 'ί' | 'ϊ' | 'ΐ' => "ι",
+        'Ό' | 'ό' => "ο",
+        'Ύ' | 'Ϋ' | 'ύ' | 'ϋ' | 'ΰ' => "υ",
+        'Ώ' | 'ώ' => "ω",
+        'Ѐ' | 'Ё' | 'ѐ' | 'ё' => "е",
+        'Й' | 'Ѝ' | 'й' | 'ѝ' => "и",
+        'Ї' | 'ї' => "і",
+        'Ў' | 'ў' => "у",
+        'Ѓ' | 'ѓ' => "г",
+        'Ќ' | 'ќ' => "к",
         'أ' | 'إ' | 'آ' | 'ٱ' => "ا",
         'ى' | 'ئ' | 'ی' => "ي",
         'ة' | 'ہ' => "ه",
@@ -88,10 +112,62 @@ fn fold(c: char, out: &mut String) {
     out.push_str(plain);
 }
 
+/// Japanese letters, each followed by the one that it is with the sound mark U+3099.
+const VOICED: &str = "うゔかがきぎくぐけげこごさざしじすずせぜそぞただちぢ\
+    つづてでとどはばひびふぶへべほぼゝゞ\
+    ウヴカガキギクグケゲコゴサザシジスズセゼソゾタダチヂ\
+    ツヅテデトドハバヒビフブヘベホボワヷヰヸヱヹヲヺヽヾ";
+/// The same for U+309A.
+const HALF_VOICED: &str = "はぱひぴふぷへぺほぽハパヒピフプヘペホポ";
+
+/// The Japanese or Korean letter that a letter and the part after it make, as in NFC of Unicode.
+fn join(letter: char, part: char) -> Option<char> {
+    let partner = |pairs: &str| {
+        let mut letters = pairs.chars();
+        while let Some(plain) = letters.next() {
+            let whole = letters.next();
+            if plain == letter {
+                return whole;
+            }
+        }
+        None
+    };
+    let (first, second) = (u32::from(letter), u32::from(part));
+    match (first, second) {
+        (_, 0x3099) => partner(VOICED),
+        (_, 0x309A) => partner(HALF_VOICED),
+        (0x1100..=0x1112, 0x1161..=0x1175) => {
+            char::from_u32(0xAC00 + (first - 0x1100) * 588 + (second - 0x1161) * 28)
+        }
+        (0xAC00..=0xD7A3, 0x11A8..=0x11C2) if (first - 0xAC00) % 28 == 0 => {
+            char::from_u32(first + second - 0x11A7)
+        }
+        _ => None,
+    }
+}
+
+/// The text with every Japanese and Korean letter in one piece.
+fn whole(text: &str) -> Cow<'_, str> {
+    let is_part = |c| matches!(c, '\u{1161}'..='\u{11C2}' | '\u{3099}' | '\u{309A}');
+    if text.is_ascii() || !text.contains(is_part) {
+        return Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        let joined = out.chars().next_back().and_then(|last| join(last, c));
+        if joined.is_some() {
+            out.pop();
+        }
+        out.push(joined.unwrap_or(c));
+    }
+    Cow::Owned(out)
+}
+
 /// The letters and digits of `text`, folded and joined.
 pub(crate) fn compact(text: &str) -> String {
+    let text = &whole(text);
     let mut out = String::with_capacity(text.len());
-    let mut rest = text;
+    let mut rest = text.as_ref();
     loop {
         rest = take_plain(rest, &mut out);
         let mut chars = rest.chars();
@@ -118,6 +194,16 @@ fn take_plain<'a>(text: &'a str, out: &mut String) -> &'a str {
 pub(crate) struct Word<'a> {
     pub(crate) text: &'a str,
     pub(crate) compound: bool,
+    marked: bool,
+}
+
+impl Word<'_> {
+    /// Whether a word says nothing about which tool is meant. With their marks, "iş" (job in
+    /// Turkish) and "thẻ" (card in Vietnamese) are not the English words "is" and "the".
+    pub(crate) fn is_stop_word(&self) -> bool {
+        let is_foreign = self.marked && self.text.len() > 1 && self.text.is_ascii();
+        !is_foreign && is_stop_word(self.text)
+    }
 }
 
 /// The folded words of a text. Reading the next one uses the same memory again.
@@ -127,6 +213,8 @@ pub(crate) struct Words {
     places: Vec<Place>,
     word_start: usize,
     name_start: usize,
+    /// Whether the word that is being read had a letter outside of ASCII.
+    marked: bool,
 }
 
 /// Where a word stands in the letters. A name covers the words that it is made of.
@@ -135,6 +223,7 @@ struct Place {
     start: usize,
     end: usize,
     compound: bool,
+    marked: bool,
 }
 
 /// Splits a text into folded words.
@@ -150,13 +239,15 @@ pub(crate) fn split(text: &str) -> Words {
 impl Words {
     /// Forgets the words of the last text and splits this one, see [`split`].
     pub(crate) fn read(&mut self, text: &str) -> &Self {
+        let text = &whole(text);
         self.letters.clear();
         self.places.clear();
         self.word_start = 0;
         self.name_start = 0;
+        self.marked = false;
         let mut previous = Kind::Break;
         let mut ideograph = None;
-        let mut rest = text;
+        let mut rest = text.as_ref();
         loop {
             if rest.starts_with(|c: char| c.is_ascii_lowercase()) {
                 if previous == Kind::Digit {
@@ -196,7 +287,10 @@ impl Words {
                     self.end_word();
                     self.name_start = self.places.len();
                 }
-                Kind::Mark => continue,
+                Kind::Mark => {
+                    self.marked = true;
+                    continue;
+                }
                 _ => {
                     let hump = current == Kind::Upper
                         && (previous == Kind::Lower
@@ -204,6 +298,7 @@ impl Words {
                     if hump || (current == Kind::Digit) != (previous == Kind::Digit) {
                         self.end_word();
                     }
+                    self.marked |= !c.is_ascii();
                     fold(c, &mut self.letters);
                 }
             }
@@ -218,6 +313,7 @@ impl Words {
         self.places.iter().map(|place| Word {
             text: &self.letters[place.start..place.end],
             compound: place.compound,
+            marked: place.marked,
         })
     }
 
@@ -227,12 +323,14 @@ impl Words {
     }
 
     fn end_word(&mut self) {
+        let marked = std::mem::take(&mut self.marked);
         let (start, end) = (self.word_start, self.letters.len());
         if start < end {
             self.places.push(Place {
                 start,
                 end,
                 compound: false,
+                marked,
             });
             self.word_start = end;
         }
@@ -244,6 +342,7 @@ impl Words {
                 start: self.places[self.name_start].start,
                 end: self.letters.len(),
                 compound: true,
+                marked: false,
             });
         }
         self.name_start = self.places.len();
@@ -409,8 +508,8 @@ const fn number(letters: &[u8]) -> u64 {
     number
 }
 
-/// Whether a word says nothing about which tool is meant.
-pub(crate) fn is_stop_word(word: &str) -> bool {
+/// Whether a folded word is one of the stop words.
+fn is_stop_word(word: &str) -> bool {
     let letters = word.as_bytes();
     (letters.len() == 1 && word.is_ascii())
         || (letters.len() <= 8 && STOP_NUMBERS.binary_search(&number(letters)).is_ok())
@@ -494,25 +593,38 @@ mod tests {
     #[test]
     fn every_accented_letter_has_a_plain_form() {
         for (letters, plain) in [
-            ("ÀÅàåĀą", 'a'),
+            ("ÀÅàåĀąẠặ", 'a'),
             ("ÇçĆč", 'c'),
             ("ÐðĎđ", 'd'),
-            ("ÈËèëĒě", 'e'),
+            ("ÈËèëĒěẸệ", 'e'),
             ("Ĝģğ", 'g'),
             ("Ĥħ", 'h'),
-            ("ÌÏìïĨıİ", 'i'),
+            ("ÌÏìïĨıİỈị", 'i'),
             ("Ĵĵ", 'j'),
             ("Ķĸ", 'k'),
             ("Ĺł", 'l'),
             ("ÑñŃŋ", 'n'),
-            ("ÒÖØòöøŌő", 'o'),
+            ("ÒÖØòöøŌőƠơỌợ", 'o'),
             ("Ŕř", 'r'),
             ("ŚšşȘș", 's'),
             ("ŢŧȚț", 't'),
-            ("ÙÜùüŨų", 'u'),
+            ("ÙÜùüŨųƯưỤự", 'u'),
             ("Ŵŵ", 'w'),
-            ("ÝýÿŶŸ", 'y'),
+            ("ÝýÿŶŸỲỹ", 'y'),
             ("Źž", 'z'),
+            ("Άά", 'α'),
+            ("Έέ", 'ε'),
+            ("Ήή", 'η'),
+            ("ΊΪίϊΐ", 'ι'),
+            ("Όό", 'ο'),
+            ("ΎΫύϋΰ", 'υ'),
+            ("Ώώ", 'ω'),
+            ("ЀЁѐё", 'е'),
+            ("ЙЍйѝ", 'и'),
+            ("Її", 'і'),
+            ("Ўў", 'у'),
+            ("Ѓѓ", 'г'),
+            ("Ќќ", 'к'),
             ("أإآٱ", 'ا'),
             ("ىئی", 'ي'),
             ("ةہ", 'ه'),
@@ -525,7 +637,7 @@ mod tests {
         assert_eq!(compact("ÆæŒœß"), "aeaeoeoess");
         assert_eq!(compact("٠١٢٣٤٥٦٧٨٩"), "0123456789");
         assert_eq!(compact("۰۱۲۳۴۵۶۷۸۹"), "0123456789");
-        assert_eq!(compact("Привет Γειά"), "приветγειά");
+        assert_eq!(compact("Привет Γεια"), "приветγεια");
     }
 
     #[test]
@@ -550,6 +662,39 @@ mod tests {
         assert_eq!(words("图"), ["图"]);
         assert_eq!(words("查询weather"), ["查询", "weather"]);
         assert_eq!(words("get天气 now"), ["get", "天气", "now"]);
+        // Thai, Lao, Khmer and Burmese. Vowels and tone marks count like letters.
+        assert_eq!(words("ส่งเมล"), ["ส่", "่ง", "งเ", "เม", "มล"]);
+        assert_eq!(
+            words("อากาศ ก PDF๒"),
+            ["อา", "าก", "กา", "าศ", "ก", "pdf", "๒", "=pdf๒"]
+        );
+        assert_eq!(words("ຂໍຮູບ"), ["ຂໍ", "ໍຮ", "ຮູ", "ູບ"]);
+        assert_eq!(words("ក្រុង។ធាតុ"), ["ក្", "្រ", "រុ", "ុង", "ធា", "ាត", "តុ"]);
+        assert_eq!(words("ရာသီ။ဥတု"), ["ရာ", "ာသ", "သီ", "ဥတ", "တု"]);
+    }
+
+    #[test]
+    fn a_letter_and_its_mark_may_come_apart() {
+        // One sign for a letter with its mark, and one for each of the two: NFC and NFD in Unicode.
+        for (whole, parts) in [
+            ("ぎんこう", "き\u{3099}んこう"),
+            (
+                "ゔ ヴ ヷ ヺ ゞ",
+                "う\u{3099} ウ\u{3099} ワ\u{3099} ヲ\u{3099} ゝ\u{3099}",
+            ),
+            ("ポスト ぱ", "ホ\u{309A}スト は\u{309A}"),
+            ("날씨", "\u{1102}\u{1161}\u{11AF}\u{110A}\u{1175}"),
+            ("각 힣", "가\u{11A8} \u{1112}\u{1175}\u{11C2}"),
+            ("thời tiết", "tho\u{31B}\u{300}i tie\u{302}\u{301}t"),
+            ("файл отчёт їжа", "фаи\u{306}л отче\u{308}т і\u{308}жа"),
+            ("καιρός προϊόν", "καιρο\u{301}ς προι\u{308}ο\u{301}ν"),
+        ] {
+            assert_eq!(words(parts), words(whole), "{whole}");
+            assert_eq!(compact(parts), compact(whole), "{whole}");
+        }
+        // Parts that make no letter stay as they are.
+        assert_eq!(words("あ\u{3099}い"), ["あ\u{3099}", "\u{3099}い"]);
+        assert_eq!(compact("\u{1100}a\u{1161}"), "\u{1100}a\u{1161}");
     }
 
     #[test]

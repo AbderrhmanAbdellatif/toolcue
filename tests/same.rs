@@ -56,10 +56,12 @@ fn the_results_are_those_in_the_file() {
         let [request, server, name] = [0, 1, 2].map(|at| lesson[at].as_str().unwrap());
         taught.learn(request, server, name);
     }
+    let scripts = self::index(&file["scripts"]);
     let supply = self::index(&file["supply"]);
     if std::env::var_os("UPDATE_SAME").is_some() {
         for (list, index) in [
             ("searches", &index),
+            ("languages", &scripts),
             ("learned", &taught),
             ("several", &taught),
         ] {
@@ -79,6 +81,7 @@ fn the_results_are_those_in_the_file() {
     assert_eq!(file["how_to_search"], HOW_TO_SEARCH);
     let of = |list: &str| file[list].as_array().unwrap().iter();
     let plain = of("searches").map(|search| (&index, search));
+    let plain = plain.chain(of("languages").map(|search| (&scripts, search)));
     let after_learning = of("learned").chain(of("several"));
     for (index, search) in plain.chain(after_learning.map(|search| (&taught, search))) {
         let request = format!("{}{}", search["request"], search["searches"]);
@@ -111,11 +114,13 @@ fn lines(file: &Map<String, Value>) -> String {
         parts.collect::<Vec<_>>().join(",\n")
     };
     format!(
-        "{{\n\"about\": {},\n\"how_to_search\": {},\n\"servers\": [\n{}],\n\"searches\": [\n{}],\n\"lessons\": [\n{}],\n\"learned\": [\n{}],\n\"several\": [\n{}],\n\"supply\": [\n{}],\n\"suppliers\": [\n{}]\n}}\n",
+        "{{\n\"about\": {},\n\"how_to_search\": {},\n\"servers\": [\n{}],\n\"searches\": [\n{}],\n\"scripts\": [\n{}],\n\"languages\": [\n{}],\n\"lessons\": [\n{}],\n\"learned\": [\n{}],\n\"several\": [\n{}],\n\"supply\": [\n{}],\n\"suppliers\": [\n{}]\n}}\n",
         file["about"],
         file["how_to_search"],
         servers(&file["servers"]),
         joined(&file["searches"]),
+        servers(&file["scripts"]),
+        joined(&file["languages"]),
         joined(&file["lessons"]),
         joined(&file["learned"]),
         joined(&file["several"]),

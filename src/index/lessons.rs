@@ -366,7 +366,7 @@ fn content(request: &str) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
     for word in text::split(request).iter() {
         let is_number = word.text.bytes().all(|b| b.is_ascii_digit());
-        if word.compound || is_number || text::is_stop_word(word.text) {
+        if word.compound || is_number || word.is_stop_word() {
             continue;
         }
         let stem = text::stem(word.text);

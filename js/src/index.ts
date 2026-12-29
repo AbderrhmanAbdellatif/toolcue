@@ -575,18 +575,18 @@ export class Index {
 
   #clues(request: string): Clue[][] {
     const words = split(request);
-    const onlyStopWords = words.every((w) => w.compound || isStopWord(w.text));
+    const onlyStopWords = words.every((w) => w.compound || isStopWord(w.text, w.marked));
     const seen = new Set<Term | number | string>();
     const isNew = (item: Term | number | string) => !seen.has(item) && !!seen.add(item);
     const clues: Clue[][] = [];
     let previous: Term | undefined;
-    for (const { text, compound } of words) {
+    for (const { text, compound, marked } of words) {
       if (compound) {
         const term = this.#terms.get(text);
         if (term && isNew(term)) clues.push([clueOf(term, 1)]);
         continue;
       }
-      if (!onlyStopWords && isStopWord(text)) continue;
+      if (!onlyStopWords && isStopWord(text, marked)) continue;
       const short = stem(text);
       const known = this.#terms.get(short);
       if (previous && known) {

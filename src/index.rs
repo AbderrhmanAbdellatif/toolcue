@@ -661,9 +661,7 @@ impl Index {
 
     fn clues(&self, request: &str) -> Vec<Vec<Clue<'_>>> {
         let words = text::split(request);
-        let only_stop_words = words
-            .iter()
-            .all(|w| w.compound || text::is_stop_word(w.text));
+        let only_stop_words = words.iter().all(|w| w.compound || w.is_stop_word());
         let mut seen = HashSet::new();
         let mut seen_pairs = HashSet::new();
         let mut unknown = HashSet::new();
@@ -678,7 +676,7 @@ impl Index {
                 }
                 continue;
             }
-            if !only_stop_words && text::is_stop_word(word.text) {
+            if !only_stop_words && word.is_stop_word() {
                 continue;
             }
             let stem = text::stem(word.text);
@@ -996,7 +994,7 @@ impl Reader<'_> {
     }
 
     fn prose(&mut self, field: Field, text: &str) {
-        self.text(field, text, |w| !w.compound && !text::is_stop_word(w.text));
+        self.text(field, text, |w| !w.compound && !w.is_stop_word());
     }
 
     fn text(&mut self, field: Field, text: &str, counts: impl Fn(&text::Word<'_>) -> bool) {

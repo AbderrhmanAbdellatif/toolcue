@@ -235,6 +235,8 @@ The same measure, with both the requests and the descriptions in Chinese or Arab
 
 \* 49 new requests, but the Arabic rules of `toolcue` were written with other requests for the same 36 tools, which flatters it.
 
+And with the same requests in 52 languages, for 60 made-up tools, the right one is among the first five for 67% in English, 68% in Thai, 64% in Khmer and 71% in Burmese ([more languages](docs/BENCHMARK.md#the-same-requests-in-52-languages)).
+
 The searches of eight frameworks and of Pi are [further down](#compared).
 
 The requests were written by models that knew the tools, so real ones will do worse everywhere. A request in one language does not find tools described in another, unless [a model writes the search](#tell-the-model-how-to-search) or the index has [learned](#it-learns-from-use) from one like it.
@@ -727,7 +729,7 @@ The package is the same ranking in TypeScript, without dependencies: 15 KB compr
 
 ## Good to know
 
-- English and Arabic word forms are matched ("creating" finds "create", "احسب" finds "حساب"). Chinese, Japanese and Korean match by pairs of characters, and other languages by whole words, without accents.
+- English and Arabic word forms are matched ("creating" finds "create", "احسب" finds "حساب"). Chinese, Japanese, Korean, Thai, Lao, Khmer and Burmese match by pairs of characters, and other languages by whole words, without accents.
 - Rust 1.74 or newer. Raising it is a minor version.
 - [docs/DESIGN.md](docs/DESIGN.md) explains the ranking and what was tried and dropped.
 

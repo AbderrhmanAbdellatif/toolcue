@@ -2,6 +2,16 @@
 
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a change of ranking or of the minimum Rust version comes with a new minor version.
 
+## 0.13.0
+
+- **Thai, Lao, Khmer and Burmese.** They are written without spaces between words, and a word was only found at the start of a phrase. Now they are split into pairs of characters, like Chinese. With the same requests in 52 languages and 60 made-up tools, the right tool is among the first five for 68% of the requests in Thai instead of 52%, for 64% in Khmer instead of 52%, and for 71% in Burmese instead of 61%. In English it is 67%. Lao is not in this test. [All numbers](docs/BENCHMARK.md#the-same-requests-in-52-languages).
+- **Vietnamese, Greek and Russian, with and without their marks.** "thoi tiet" finds "thời tiết", "καιρος" finds "καιρός", and "отчет" finds "отчёт", as "meteo" already found "météo". When people type without marks, the right tool is among the first five for 71% of the requests in Vietnamese instead of 57%, and for 63% in Greek instead of 31%.
+- **A word with a mark is no longer taken for an English one.** "iş" (job in Turkish), "thêm" (add in Vietnamese) and "thé" (tea in French) were dropped like "is", "them" and "the", and a search for them alone found nothing.
+- **One letter, two ways to write it.** Unicode has "が", "날" and "ờ" as one character each, and also as a letter and its marks. A search in one form now finds a tool in the other.
+- Benchmark: [`languages.mjs`](benchmark/languages.mjs) is new.
+
+This changes the results for these languages only, and a little for others with accents: 29 of the 52 languages have the same results as before, and in none does the right tool leave the first five for more than 0.2% of the requests. Of 12,905 requests of the other benchmarks, 47 get another list, and one of them loses its tool. A search takes up to 4% longer, and the npm package keeps its 15 KB.
+
 ## 0.12.0
 
 - **Your agent's past sessions teach it to find tools: `npx toolcue learn`.** Claude Code, Codex and Pi keep their sessions as files on your computer. `learn` takes the words that your agent used right before it called a tool of an MCP server, and `toolcue wrap` adds those that the tool's own description lacks. It works for every server, and you write nothing. In a test with what an agent did in 93 tasks, the tool searches of 18 agents and frameworks then showed a needed tool of new tasks 3 to 4 points more often, and 1 to 3 more on top of the examples that `wrap` already has. [How to use it, what it reads and what it keeps](docs/WRAP.md#learn-from-your-past-sessions), and [how it chooses](docs/DESIGN.md#what-past-sessions-teach).

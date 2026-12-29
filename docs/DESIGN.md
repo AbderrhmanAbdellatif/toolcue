@@ -8,11 +8,13 @@ Every text is split into words, and each word is folded: lower case, no accents,
 
 Names split at `_`, `-`, humps (`createEvent`) and between letters and digits (`sha256`). The whole name is kept too, so `getweather` still meets `get_weather`. Other marks, such as `.`, `/` or the `__` of `mcp__server__tool`, separate one name from the next.
 
-English endings are cut, so "creating", "creates" and "creation" become the same word. Words such as "the" and "please", and single letters and digits, are dropped from descriptions and requests, unless a request has no other words. They stay in names.
+English endings are cut, so "creating", "creates" and "creation" become the same word. Words such as "the" and "please", and single letters and digits, are dropped from descriptions and requests, unless a request has no other words. They stay in names. A word that lost a mark is no English word: "iş" is a job in Turkish and "thẻ" a card in Vietnamese, and both count.
 
 Arabic words lose their article, "and", and common endings by the light10 rules of Larkey, Ballesteros and Connell, so "الفنادق" and "فنادق" become the same word. The eight most common particles are dropped like "the".
 
-Chinese and Japanese text has no spaces to split at, and Korean words carry their particles, so all three are indexed as pairs of neighboring characters.
+Chinese, Japanese, Thai, Lao, Khmer and Burmese text has no spaces to split at, and Korean words carry their particles, so all seven are indexed as pairs of neighboring characters. In Thai, Lao, Khmer and Burmese, a vowel or tone mark above or below a letter is a character of its own.
+
+Unicode can write a letter and its mark as one character or as two, and both look the same. Here they are the same: "が" is also "か" with its sound mark, and "날" the three letters that it is made of. The letters of Vietnamese, modern Greek and the larger languages with Cyrillic letters lose their marks either way, like those of French. Rare letters, such as those of ancient Greek, keep them.
 
 ## Scoring
 
@@ -278,6 +280,19 @@ None of these raised the tuning data by more than 0.2 points. The test data woul
 | Tools with few requests get a lead | +6.1 | -0.8 | +1.8 | +0.1 |
 
 Adding the requests to the descriptions needs no code at all, and finds as much. It costs new tools more than twice as much, and an agent that has just connected a new server needs these. Where nearly every request needs a tool that was used before, it is the better way: on the test part of ITC it finds 76.3%, and `learn` 73.5%. The lead for tools with few requests looks best in the first two columns. But then teaching a tool makes it worse for all requests that it already answered well, which nobody would expect.
+
+**Scripts without spaces.** How often the right tool is in the first 5, for the part `dev` of [the requests in 52 languages](BENCHMARK.md#the-same-requests-in-52-languages):
+
+| Thai, Khmer and Burmese text is cut into | Thai | Khmer | Burmese | Mean |
+|---|---:|---:|---:|---:|
+| **Pairs of characters, as shipped.** Each mark is one | 68.1 | 62.0 | 69.9 | 66.7 |
+| The same without tone marks | 66.6 | 60.6 | 70.8 | 66.0 |
+| Pairs of letters with their marks | 69.5 | 60.8 | 68.7 | 66.3 |
+| The same without tone marks | 67.8 | 60.7 | 69.0 | 65.8 |
+| Pairs of letters, without any marks | 66.0 | 55.9 | 60.7 | 60.9 |
+| What stands between two spaces, as in 0.12.0 | 51.5 | 51.6 | 59.8 | 54.3 |
+
+Pairs and triples together did worse than pairs alone for Khmer, 58.6 instead of 60.8.
 
 **A small embedding model.** WordLlama (256 dimensions, 16 MB) was joined with the word ranking by reciprocal rank, equal weights, 100 results from each. On the test datasets the mean nDCG@10 went from 57.1 to 56.7 and "all in 5" from 47.4% to 44.5%. It helped on five of the nine sets, most where descriptions are short and vague (MetaTool), and hurt most where requests need several tools (Seal-Tools, ToolBench). That is not enough to ask every user for a 16 MB file.
 
