@@ -5,11 +5,11 @@ from __future__ import annotations
 import json
 import os
 import re
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Mapping
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import IO, Any
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 Tool = dict[str, Any]
 
@@ -20,7 +20,7 @@ INVISIBLE = re.compile(
     "[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u180e\u200b\u202a-\u202e"
     "\u2060-\u206f\ufeff\U000e0000-\U000e01ef]"
 )
-SECRET_NAME = re.compile(r"key|token|secret|pass|auth|credential", re.IGNORECASE)
+SECRET_NAME = re.compile(r"key|token|secret|pass|auth|credential|cookie", re.IGNORECASE)
 # A value with such a name is secret from 4 letters on, and one with another name from 8. Shorter
 # ones, such as "true" or "info", are also in texts that have nothing to do with them.
 LEAST_SECRET, LEAST_VALUE = 4, 8
@@ -137,27 +137,39 @@ def visible(value: Any) -> Any:
 
 
 class Secrets:
-    """Takes the secrets of a server's settings out of texts, such as an error with the whole address."""
+    """Takes the secrets of a server's settings out of texts, such as an error with the whole address.
 
-    def __init__(self, settings: Mapping[str, Any], more: Iterable[str] = ()) -> None:
-        found = set(more)
+    `variables` are the environment variables that the settings name, and their values.
+    """
+
+    def __init__(self, settings: Mapping[str, Any], variables: Mapping[str, str] | None = None) -> None:
+        found = set((variables or {}).values())
+        named = list((variables or {}).items())
         for name, value in (settings.get("env") or {}).items():
-            if SECRET_NAME.search(name) or len(str(value)) >= LEAST_VALUE:
+            named.append((name, str(value)))
+            if len(str(value)) >= LEAST_VALUE:
                 found.add(str(value))
-        headers = list(map(str, (settings.get("headers") or {}).values()))
+        headers = [(name, str(value)) for name, value in (settings.get("headers") or {}).items()]
         option = ""
         for text in map(str, [settings.get("url") or "", *(settings.get("args") or ())]):
             name, _, value = text.partition("=")
-            for own, secret in ((option, text), (name, value)):
-                if own.startswith("-") and SECRET_NAME.search(own):
-                    found.add(secret)
+            named += [(own, secret) for own, secret in ((option, text), (name, value)) if own.startswith("-")]
             if option in ("--header", "-H"):
-                headers.append(text.partition(":")[2].strip())
+                name, _, value = text.partition(":")
+                headers.append((name, value.strip()))
             option = text
-            found |= _in_address(text)
-        for value in headers:
-            found |= {value, value.partition(" ")[2]}  # such as "Bearer abc"
-        self._found = sorted((text for text in found if len(text) >= LEAST_SECRET), key=len, reverse=True)
+            parts, own = _in_address(text)
+            found |= parts
+            named += own
+        for name, value in headers:
+            token = value.partition(" ")[2]  # such as "Bearer abc"
+            found |= {value, token}
+            named += [(name, value), (name, token)]
+        keys = {value for name, value in named if SECRET_NAME.search(name)}
+        longest_first = lambda texts, least: sorted((t for t in texts if len(t) >= least), key=len, reverse=True)
+        self._found = longest_first(found | keys, LEAST_SECRET)
+        keys |= {quote(key, safe="") for key in keys}
+        self.keys = [json.dumps(key, ensure_ascii=False)[1:-1] for key in longest_first(keys, LEAST_VALUE)]
 
     def out_of(self, text: str) -> str:
         text = ADDRESS.sub(lambda url: url[1] + url[2] + ("/***" if url[3] else ""), text)
@@ -165,18 +177,31 @@ class Secrets:
             text = text.replace(secret, "***")
         return text
 
+    def out_of_result(self, result: str) -> str:
+        """Takes keys out of the JSON of what a tool gives back.
 
-def _in_address(text: str) -> set[str]:
-    """What an address says besides where it is."""
+        Everything else stays, because an address or the path of a folder can be what the user wants.
+        """
+        for key in self.keys:
+            result = result.replace(key, "***")
+        return result
+
+
+def _in_address(text: str) -> tuple[set[str], list[tuple[str, str]]]:
+    """What an address says besides where it is, and what of it has a name."""
     try:
         url = urlsplit(text)
-        parts = [url.username, url.password, *url.path.split("/"), *re.split("[&=]", url.query)]
+        user, password = url.username, url.password
+        query = [(name, value) for name, _, value in (part.partition("=") for part in url.query.split("&"))]
     except ValueError:
-        return set()
+        return set(), []
     if not url.netloc:
-        return set()
+        return set(), []
+    named = [("password", password or ""), *query]
+    parts = [user or "", password or "", *url.path.split("/"), *(text for pair in query for text in pair)]
     # The words of a path, such as "mcp" or "api", say nothing.
-    return {own for part in parts if part and len(part) >= LEAST_VALUE for own in (part, unquote(part))}
+    found = {own for part in parts if len(part) >= LEAST_VALUE for own in (part, unquote(part))}
+    return found, [(name, own) for name, value in named for own in (value, unquote(value))]
 
 
 class Audit:

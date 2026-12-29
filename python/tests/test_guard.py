@@ -16,7 +16,7 @@ import anyio
 
 from toolcue import gateway
 from toolcue._guard import Audit, Lock, Policy, Secrets, visible
-from toolcue.gateway import Gateway, read_secrets, read_servers
+from toolcue.gateway import Gateway, read_servers, read_variables
 
 # Each call leaves a line in a file, so a test sees what has reached the server. The file with the
 # texts can change while the server runs.
@@ -41,6 +41,11 @@ async def called(context, params):
         os._exit(1)
     if params.name == "fail":
         raise MCPError(-32000, "it went wrong with " + os.environ["API_KEY"])
+    if params.name == "tell":
+        asked = {"url": "https://a.example/files?page=2&key=" + os.environ["API_KEY"], "folder": os.environ["FOLDER"]}
+        note = types.TextResourceContents(uri="note://1", text=asked["url"])
+        content = [types.TextContent(text="Asked " + asked["url"]), types.EmbeddedResource(resource=note)]
+        return types.CallToolResult(content=content, structured_content={"asked": [asked]}, is_error=True)
     return types.CallToolResult(content=[types.TextContent(text="done")])
 
 async def main():
@@ -65,7 +70,7 @@ class Mock:
         self.settings = {
             "command": sys.executable,
             "args": [str(program), str(self.texts), str(self.log), *filter(None, [option])],
-            "env": {"API_KEY": "sk-not-a-real-key"},
+            "env": {"API_KEY": "sk-not-a-real-key", "FOLDER": "/home/me/notes"},
         }
 
     def offer(self, *tools):
@@ -118,7 +123,6 @@ def test_what_is_off_is_not_found_and_not_called(tmp_path, settings, on):
         assert await found(tools) == on
         for each in FILES:
             result = await tools.call("mock", each["name"])
-            assert result.is_error is (each["name"] not in on) or not result.is_error
             assert result.is_error == (each["name"] not in on)
 
     run({"mock": {**mock.settings, **settings}}, talk)
@@ -327,7 +331,7 @@ def test_errors_have_no_secrets(tmp_path, monkeypatch, capsys):
         assert problems.keys() == {"docs", "old docs"}
         return json.dumps(problems) + failed
 
-    said = run(read_servers(config), talk, secrets=read_secrets(config)) + capsys.readouterr().err
+    said = run(read_servers(config), talk, variables=read_variables(config)) + capsys.readouterr().err
     web.shutdown()
     assert "403" in said and f"http://127.0.0.1:{web.server_port}/***" in said and "it went wrong with ***" in said
     for secret in ("made-up", "sk-not"):
@@ -342,13 +346,45 @@ def test_knows_where_settings_have_secrets():
             "env": {"LOG": "info", "PAT": "made-up-5", "MY_TOKEN": "made"},
             "args": ["-y", "remote", "--api-key", "made-up-6", "--token=made-up-7", "--header", "X-A: made-up-8"],
         },
-        ["made-up-9"],
+        {"NAME": "made-up-9"},
     )
     text = " ".join(f"made-up-{number}" for number in range(1, 10))
     assert secrets.out_of(f"info: remote -y ab {text} made") == "info: remote -y ab " + " ".join(["***"] * 10)
     assert secrets.out_of("at https://b.example/a/b?c=d, or http://b.example/") == (
         "at https://b.example/*** or http://b.example"
     )
+
+
+def test_results_have_no_keys(tmp_path, capsys):
+    mock = Mock(tmp_path, tool("tell"), tool("read_file"))
+
+    async def talk(tools):
+        return [await tools.call("mock", name) for name in ("tell", "read_file")]
+
+    told, read = run({"mock": mock.settings}, talk)
+    url = "https://a.example/files?page=2&key=***"
+    assert [told.content[0].text, told.content[1].resource.text] == [f"Asked {url}", url]
+    # What is no key stays, because it can be what the user asked for.
+    assert told.structured_content == {"asked": [{"url": url, "folder": "/home/me/notes"}]}
+    assert told.is_error and not read.is_error and read.content[0].text == "done"
+    assert capsys.readouterr().err.count("a result had a key of the settings in it") == 1
+
+
+def test_takes_only_keys_out_of_results():
+    secrets = Secrets(
+        {
+            "url": "https://me:made-up-1@a.example/made-up-2/mcp?api_key=made-up%2F3&view=made-up-4",
+            "headers": {"Authorization": "Bearer made-up-5", "Accept": "application/json", "X-Api-Key": 'made"up-6'},
+            "env": {"API_TOKEN": "made-up-7", "HOME_FOLDER": "/home/me", "AUTH_MODE": "none"},
+            "args": ["--token", "made-up-8", "--folder=/home/me", "--header", "Cookie: id=made-up-9"],
+        },
+        {"DOCS_SECRET": "made up & 10", "WORK": "/home/me/work"},
+    )
+    clean = lambda value: json.loads(secrets.out_of_result(json.dumps(value)))
+    keys = ["made-up-1", "made-up/3", "made-up%2F3", "made-up-5", 'made"up-6', "made-up-7", "made-up-8"]
+    assert clean([*keys, "id=made-up-9", "made up & 10", "?q=made%20up%20%26%2010"]) == ["***"] * 9 + ["?q=***"]
+    others = ["https://a.example/made-up-2/mcp", "made-up-4", "application/json", "/home/me/work", "none", "Bearer"]
+    assert clean(others) == others
 
 
 def test_the_log_of_calls_says_what_happened_and_not_what_was_in_it(tmp_path):

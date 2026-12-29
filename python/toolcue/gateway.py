@@ -109,7 +109,7 @@ class Upstream:
         index: Index,
         searches: Searches,
         lock: Lock | None = None,
-        secrets: Iterable[str] = (),
+        variables: Mapping[str, str] | None = None,
     ) -> None:
         self.name = name
         self.tools: Listing = {}
@@ -128,7 +128,7 @@ class Upstream:
         self._searches = searches
         self._lock = lock
         self._policy = Policy(settings)
-        self._secrets = Secrets(settings, secrets)
+        self._secrets = Secrets(settings, variables)
         self._hints: Mapping[str, Mapping[str, str]] = {}
         self._failed_at = 0.0
         self._wake = anyio.Event()
@@ -164,6 +164,17 @@ class Upstream:
         while isinstance(error, BaseExceptionGroup):
             error = error.exceptions[0]
         return self._secrets.out_of(str(error)) or type(error).__name__
+
+    def without_keys(self, result: types.CallToolResult) -> types.CallToolResult:
+        """A server knows its keys and may say them, as in an error with the address that it asked."""
+        if not self._secrets.keys:
+            return result
+        text = result.model_dump_json(by_alias=True, exclude_none=True)
+        clean = self._secrets.out_of_result(text)
+        if clean == text:
+            return result
+        self._log("a result had a key of the settings in it, which is taken out")
+        return types.CallToolResult.model_validate_json(clean)
 
     def _log(self, text: str) -> None:
         _log(f"{self.name}: {text}")
@@ -363,14 +374,14 @@ class Gateway:
         *,
         lock: Lock | None = None,
         audit: Audit | None = None,
-        secrets: Iterable[str] = (),
+        variables: Mapping[str, str] | None = None,
         reading_tool: bool = False,
     ) -> None:
         self._index = Index()
         self._servers: dict[str, Upstream] = {}
         for name, settings in servers.items():
             try:
-                self._servers[name] = Upstream(name, settings, self._index, searches or {}, lock, secrets)
+                self._servers[name] = Upstream(name, settings, self._index, searches or {}, lock, variables)
             except ValueError as error:
                 raise ValueError(f'the server "{name}": {error}') from None
         self._lock = lock
@@ -528,7 +539,7 @@ class Gateway:
             return _failure(f"The server {server!r} answered with an error: {upstream.reason(error)}")
         if not result.is_error:
             self._memory.called(server, name)
-        return result
+        return upstream.without_keys(result)
 
     async def _list_tools(self, _context: Any, _params: Any) -> types.ListToolsResult:
         return types.ListToolsResult(tools=self.tools)
@@ -629,10 +640,10 @@ def read_servers(path: Path) -> dict[str, dict[str, Any]]:
     return {name: _filled(server) for name, server in servers.items() if not server.get("disabled")}
 
 
-def read_secrets(path: Path) -> set[str]:
-    """The values of the environment variables that a configuration file names."""
+def read_variables(path: Path) -> dict[str, str]:
+    """The environment variables that a configuration file names, and their values."""
     named = VARIABLE.findall(json.dumps(_read(path)))
-    return {os.environ[name] for name, _ in named if name in os.environ}
+    return {name: os.environ[name] for name, _ in named if name in os.environ}
 
 
 def read_searches(path: Path) -> dict[str, list[str]]:
@@ -744,7 +755,7 @@ def main() -> None:
             read_searches(arguments.servers),
             lock=arguments.lock and Lock(arguments.lock),
             audit=arguments.audit and Audit(arguments.audit),
-            secrets=read_secrets(arguments.servers),
+            variables=read_variables(arguments.servers),
             reading_tool=arguments.reading_tool,
         )
     except (OSError, ValueError) as error:

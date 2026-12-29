@@ -42,7 +42,8 @@ The borders are the start of a server, its answer to `tools/list`, each call, an
 ### 3. Secrets in logs and errors
 
 - **Stopped** in the gateway: errors for the model and for the log are without the variables and headers of the settings, and without the path and query of an address ([`test_guard.py`](../python/tests/test_guard.py)). Before 0.15.0 they were in there.
-- **Open:** what a tool itself writes into its result, and what a local server prints to its error output. It reaches the client as it is.
+- **Stopped** there too: a server that says its own key in a result, as in an error with the address that it asked. What the settings give it under a name with "key", "token", "secret", "password" or the like is taken out if it has 8 letters or more.
+- **Open:** other secrets in results, such as those in a file that a tool reads. And what a local server prints to its error output reaches the log of the client as it is.
 
 ### 4. Past sessions of agents
 

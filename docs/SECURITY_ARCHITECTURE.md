@@ -73,6 +73,7 @@ It stands before one local server. `"enabledTools"`, `"disabledTools"` and `"rea
 - `${NAME}` in `servers.json` takes a value from the environment, so the file itself needs no secret.
 - A server gets only the variables that its entry names, besides `PATH` and the like. `wrap` passes on what the client gave it, because the client chose it for this server.
 - Errors go to the model and into the log. Before that, the gateway takes out the values of the variables and headers in the settings, and all of an address but its host.
+- Results of tools go to the model as they are, but for the keys in the settings of that server: a server can say its own key by mistake. Other values, such as the path of a folder, stay, because they can be what the user asked for.
 - Sign-ins at remote servers are kept in `~/.toolcue`, in a file that only the user can read. With a secret of 32 letters or more in `TOOLCUE_TOKENS_KEY`, they are encrypted with AES-256-GCM by the MCP SDK, and a copy of the file is of no use without it.
 
 ## How a package comes about
