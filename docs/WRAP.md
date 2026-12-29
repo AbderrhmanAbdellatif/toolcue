@@ -193,7 +193,16 @@ In the test, a tenth of the tasks is new, and the runs of the same model in all 
 - **It takes some sessions.** After 5 runs with a server, 8% were known, after 10 runs 16%, and after 20 runs 21%.
 - **It does not take your own.** When each model learned from the runs of the other five instead, 238 calls were known, and 7 of 16,816 had the form of a mistake but worked. That is why `wrap` can know some already.
 - **Calls in a script are not compared.** Codex can call tools from a script that it writes, and `learn` does not read the arguments there.
-- **What a model does with a hint is not measured yet.** The table says which mistakes `learn` knew, not how many an agent then avoids. And a failed call is not a failed task: most agents find the right way in the end, and a hint can only save the detour. [`hints.mjs`](../benchmark/hints.mjs) measures it with Claude Code and Notion's server, without an account of Notion. If you run it, please [tell what came out](https://github.com/AbderrhmanAbdellatif/toolcue/issues).
+- **A failed call is not a failed task.** Most agents find the right way in the end, and a hint can only save the detour.
+
+The table says which mistakes `learn` knew, not how many an agent then avoids. This was tried with the mistake in Notion's tool. Claude Code with Claude Sonnet 5.6 got ten small tasks on a page, such as renaming a heading, once with Notion's server 2.7.0 as it is and once behind `wrap`:
+
+| Notion's server | Tasks with a wrong call | Tasks done | Turns | Cost |
+|---|---:|---:|---:|---:|
+| As it is | 10 of 10 | 10 of 10 | 61 | $0.74 |
+| Behind `toolcue wrap` | **0 of 10** | 10 of 10 | 40 | $0.50 |
+
+These are five tasks, each done twice, with one model and one tool. A stand-in took the place of Notion's API and refused what Notion refuses, and the cost is what Claude Code says. [`hints.mjs`](../benchmark/hints.mjs) repeats it without an account of Notion. If you run it with another model, please [tell what came out](https://github.com/AbderrhmanAbdellatif/toolcue/issues).
 
 [DESIGN.md](DESIGN.md#what-failed-calls-teach) says what counts as a mistake and what each rule brings, and [`mistakes.mjs`](../benchmark/mistakes.mjs) prints the numbers.
 
