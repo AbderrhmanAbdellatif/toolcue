@@ -95,7 +95,7 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install pytest "./python[mcp]"
-      - run: pytest python/tests/test_gateway.py python/tests/test_rank.py
+      - run: pytest python/tests/test_gateway.py python/tests/test_guard.py python/tests/test_rank.py
 
   oldest-python:
     runs-on: ubuntu-24.04 # The newest one for which GitHub has Python 3.9.

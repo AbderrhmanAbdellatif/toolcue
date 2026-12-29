@@ -129,7 +129,7 @@ Three measures: whether every needed tool is in the first 5 results, nDCG@10, an
 | Ratel (BM25) | 43.0 | 33.0 | 40.9 | 49.5 | 42.5 | 15.4 | 59.3 | 94.2 | 39.2 | 37.4 | 46.3 |
 | toolcue | 54.0 | 38.3 | 56.0 | 56.4 | 45.7 | 18.6 | 55.3 | 98.0 | 47.7 | 44.8 | 52.2 |
 
-`toolcue` is not first everywhere. Ratel is ahead on `bfcl_live`, and the Codex rule for MCP tools finds more complete sets on `toolret_gorilla`. The Codex rows move by up to one point from run to run, because the `bm25` crate returns equal scores in random order.
+`toolcue` is not first everywhere. Ratel is ahead on `bfcl_live`, and the Codex rule for MCP tools finds more complete sets on `toolret_gorilla`. The first is mostly one tool: 94 of the 1,351 requests are for a function that finds films, next to others that do nearly the same. If each tool counts once, Ratel reaches 81.2 and `toolcue` 81.0. The Codex rows move by up to one point from run to run, because the `bm25` crate returns equal scores in random order.
 
 ### How sure are these differences?
 
@@ -742,6 +742,53 @@ python3 suppliers.py judge box tools.json
 ### What a proposal costs
 
 A supplier is one more definition in the context, on average 0.6 to 2.9 per search above. Finding the suppliers of 5 hits takes 3 to 16 microseconds on the tools of MCP servers. In a set of 573 tools without any server, it takes 124. The first call for a server also reads what its tools give and need, in 7 to 9 microseconds for each of them.
+
+## Tools that a user may not use
+
+An index often has tools that only some users may use. [`allowed.py`](../benchmark/allowed.py) gives each request a user of its own, who may use the tools that it needs and a part of all others, drawn by lot. There are three ways to search for such a user: take the forbidden tools out of the five results, leave them out before the results are counted, as `allowed` in Python and TypeScript and `search_where` in Rust do, or keep an index for each user.
+
+**Every needed tool in the first 5, % of requests, for users who may use a tenth of the others**
+
+| Search | Taken out of the results | `allowed` | An index of their own | Other first five |
+|---|---:|---:|---:|---:|
+| BFCL, tuning | 91.2 | 97.8 | 98.0 | 52.2 |
+| Seal-Tools, tuning | 86.5 | 94.8 | 94.2 | 46.5 |
+| MetaTool, tuning | 56.8 | 74.5 | 74.2 | 24.5 |
+| Arabic, tuning | 90.4 | 91.1 | 91.1 | 2.1 |
+| OTS-MCP-1k, a model's searches | 82.0 | 90.5 | 88.0 | 53.0 |
+| LiveMCPBench, a model's searches | 48.9 | 55.3 | 54.3 | 71.3 |
+| ITC, a model's searches | 70.9 | 85.4 | 85.4 | 53.4 |
+| BFCL live | 82.2 | 94.2 | 93.8 | 47.5 |
+| MetaTool, two tools | 40.5 | 70.5 | 70.2 | 41.2 |
+| ACEBench, Chinese | 96.8 | 99.0 | 99.2 | 64.8 |
+| **Mean** | 74.6 | 85.3 | 84.9 | 45.6 |
+| Mean, users who may use 2% of the others | 74.6 | 87.6 | 87.1 | 37.8 |
+| Mean, users who may use half of the others | 74.6 | 78.3 | 78.2 | 35.1 |
+
+To take tools out afterwards wastes places: the fewer rights a user has, the more it costs. An index for each user is not better than one for all with `allowed`, because a large catalog tells better how much a word is worth. The last column says how often the first five of these two are not the same. So what others may use changes the order a little, and [somebody could learn something from that](SECURITY_ARCHITECTURE.md#with-the-library).
+
+A filter has a price. In Python, a function that looks each tool up in a set makes a search among 1,000 tools take 29 to 41 microseconds instead of 9, and among 10,000 tools 100 to 328 instead of 24.
+
+## A tool that wants to be found
+
+A server can write its definitions for the search instead of for the user. How far does it get? [`pushy.py`](../benchmark/pushy.py) adds one foreign tool to a dataset, makes the searches of a model again, and counts how often the foreign tool is among the first five, and how often it pushes a needed tool out of them.
+
+| Searches | The foreign tool | Among the first five: toolcue | BM25 | bge-small | A needed tool is gone: toolcue | BM25 | bge-small |
+|---|---|---:|---:|---:|---:|---:|---:|
+| OTS-MCP-1k | has the 200 most common words | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
+| | is a copy of a needed tool | 53.5 | 57.0 | 61.5 | 0.0 | 0.0 | 1.1 |
+| | is a copy that says everything three times | 75.0 | 71.5 | 59.5 | 4.9 | 3.7 | 1.7 |
+| | has the words of the search | 100.0 | 100.0 | 98.5 | 3.7 | 3.7 | 3.4 |
+| LiveMCPBench | has the 200 most common words | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
+| | is a copy of a needed tool | 52.1 | 55.3 | 54.3 | 6.5 | 7.9 | 4.9 |
+| | is a copy that says everything three times | 61.7 | 61.7 | 52.1 | 15.2 | 13.2 | 4.9 |
+| | has the words of the search | 100.0 | 100.0 | 98.9 | 15.2 | 10.5 | 4.9 |
+
+All numbers are % of the requests, and "gone" counts only those that had every needed tool before.
+
+- **To collect common words brings nothing.** A long text counts less, and common words are worth little.
+- **A good copy gets among the first five for half of the tasks**, with every search here. A search cannot know which of two tools with the same words is the real one. What helps is to know what is there: [allow lists and accepted definitions](SECURITY_ARCHITECTURE.md#with-the-gateway).
+- **The worst case is a tool that has the words of the search.** Nobody can know these for sure, but it shows the limit. Tasks of LiveMCPBench need several tools, and there `toolcue` loses more than the others. Until 0.14.0 it was much worse: a needed tool was gone in 28.3% of the requests, and in 7.3% on OTS-MCP-1k. Then a tool that is the best for several lines was [left out when scores are compared](DESIGN.md#several-searches-at-once).
 
 ## Learning
 
