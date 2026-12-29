@@ -62,7 +62,7 @@ This is the reason that `Hit::score` depends on the results before it.
 
 ## Several searches at once
 
-`search_all` is for the lines that a model writes when it is told [how to search](../README.md#tell-the-model-how-to-search). It runs one search with all lines together and one with each line. The scores of each search are divided by its best one, and then joined:
+`search_all` is for the lines that a model writes when it is told [how to search](../README.md#tell-the-model-how-to-search). It runs one search with all lines together and one with each line. The scores of each search are divided by its best one, which gives shares, and then joined:
 
 ```text
 score = (2 × share in the search with all lines + best share in the search of one line) / 3
@@ -82,6 +82,8 @@ The rule was chosen on 285 requests of the four tuning sets, for which a model h
 | The best tool of each line first, then as shipped | 83.0 | 80.6 | 80.8 | 79.3 |
 
 These requests were made for their tools and share words with them, so they gain little from a model: as they are, they reach 80.3 and 76.5. What real ones gain is in [BENCHMARK.md](BENCHMARK.md#searches-that-a-model-wrote).
+
+**A tool that is the best for several lines** is left out when the scores are divided. Otherwise a tool that has the words of all lines makes the shares of all others small in the lines that it fits best, and pushes the tools of these lines out of the results. So it takes one place and no more. Its own score can be above that of all others together, so the scores are divided once more to end at 1. For requests without such a tool this changes nothing: on seven sets with searches of a model, every needed tool was among the first five for the same requests as before. What it does against a tool that wants to be found is in [BENCHMARK.md](BENCHMARK.md#a-tool-that-wants-to-be-found). It has a price if a model writes several lines for one tool and one for another: the second best for the first line can then come before the best for the other. In 2,400 tasks that were put together from the tuning sets, three found more of their tools and five fewer.
 
 ## What a tool needs, and what gives it
 

@@ -227,9 +227,8 @@ export class Index {
     const lines = linesOf(searches);
     const text = lines.join("\n");
     if (lines.length < 2) return this.#hits(shares(this.#find(text, limit, allowed)));
-    const sharesOf = (search: string) =>
-      shares(this.#find(search, limit + EXTRA_CANDIDATES, allowed));
-    const found = joined(lines.flatMap(sharesOf), sharesOf(text));
+    const find = (search: string) => this.#find(search, limit + EXTRA_CANDIDATES, allowed);
+    const found = joined(lines.map(find), find(text));
     return this.#hits(found.sort(this.#bestFirst).slice(0, limit));
   }
 

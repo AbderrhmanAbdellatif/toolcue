@@ -35,23 +35,51 @@ export function linesOf(searches: string | readonly string[]): string[] {
   return [...new Set(lines)].filter(Boolean).slice(0, MOST_SEARCHES);
 }
 
-/** The scores as shares of the best one. */
-export function shares(found: readonly Candidate[]): Candidate[] {
-  const best = found.reduce((best, { score }) => Math.max(best, score), 0);
-  return found.map((tool) => ({ ...tool, score: best > 0 ? f(tool.score / best) : tool.score }));
+type Found = readonly Candidate[];
+
+const bestScore = (found: Found, atLeast = 0): number =>
+  found.reduce((best, { score }) => Math.max(best, score), atLeast);
+
+const divided = (found: Found, by: number): Candidate[] =>
+  found.map((tool) => ({ ...tool, score: f(tool.score / by) }));
+
+/**
+ * The scores as shares of the best one, but not of one that a `wide` tool has.
+ *
+ * Such a tool would make the shares of all others small in the searches that it fits best, and
+ * push the tools for these searches back. It gets a share above 1 instead.
+ */
+export function shares(found: Found, wide: ReadonlySet<number> = new Set()): Candidate[] {
+  const best = bestScore(found.filter(({ slot }) => !wide.has(slot))) || bestScore(found);
+  return divided(found, best || 1);
+}
+
+/** The tools that have the best score of more than one search. */
+function bestOfSeveral(single: readonly Found[]): Set<number> {
+  const seen = new Set<number>();
+  const twice = new Set<number>();
+  for (const found of single) {
+    const best = bestScore(found);
+    for (const { slot, score } of found) {
+      if (score >= best) (seen.has(slot) ? twice : seen).add(slot);
+    }
+  }
+  return twice;
 }
 
 /** Joins what the searches found one by one and together. */
-export function joined(single: readonly Candidate[], together: readonly Candidate[]): Candidate[] {
+export function joined(single: readonly Found[], together: Found): Candidate[] {
+  const wide = bestOfSeveral(single);
   const found = new Map<number, Candidate>();
-  for (const tool of single) {
+  for (const tool of single.flatMap((found) => shares(found, wide))) {
     const known = found.get(tool.slot) ?? tool;
     const exact = known.exact || tool.exact;
     found.set(tool.slot, { ...tool, score: Math.max(known.score, tool.score), exact });
   }
-  for (const tool of together) {
+  for (const tool of shares(together, wide)) {
     const known = found.get(tool.slot) ?? { ...tool, score: 0 };
     found.set(tool.slot, { ...known, score: f(known.score + f(TOGETHER * tool.score)) });
   }
-  return [...found.values()].map((tool) => ({ ...tool, score: f(tool.score / (TOGETHER + 1)) }));
+  const all = [...found.values()];
+  return divided(all, bestScore(all, TOGETHER + 1));
 }

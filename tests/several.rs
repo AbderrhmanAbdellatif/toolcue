@@ -107,6 +107,28 @@ fn a_tool_that_fits_several_searches_moves_up() {
 }
 
 #[test]
+fn a_tool_with_all_the_words_pushes_no_other_back() {
+    let mut index = office();
+    let searches = [
+        "how warm will it be, days",
+        "how to go from home to work, places",
+        "look for messages",
+    ];
+    let needed = ["get_directions", "get_forecast", "search_emails"];
+    let sorted = |hits: &[Hit<'_>]| {
+        let mut names: Vec<String> = hits.iter().map(|hit| hit.name.into()).collect();
+        names.sort_unstable();
+        names
+    };
+    assert_eq!(sorted(&index.search_all(&searches, 3)), needed);
+
+    index.add(Tool::new("do_it_all").description(searches.join(" ")));
+    let hits = index.search_all(&searches, 4);
+    assert_eq!((hits[0].name, hits[0].score), ("do_it_all", 1.0));
+    assert_eq!(sorted(&hits[1..]), needed);
+}
+
+#[test]
 fn an_exact_name_comes_first() {
     let index = office();
     let hits = index.search_all(

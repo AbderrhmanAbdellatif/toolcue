@@ -26,8 +26,9 @@ impl Index {
     ///
     /// It counts how well a tool fits all of them together, and the one that it fits best.
     /// So a step that takes few words still brings its tool, and searches that are only
-    /// other words for the same tool do no harm. Scores are shares of the best score,
-    /// between 0 and 1.
+    /// other words for the same tool do no harm. A tool that is the best for several of them,
+    /// such as one whose definition has all the words, takes one place and does not push others
+    /// back. Scores are shares of the best score, between 0 and 1.
     ///
     /// ```
     /// use toolcue::{Index, Tool};
@@ -54,22 +55,24 @@ impl Index {
         S: AsRef<str>,
         F: Fn(&Hit<'_>) -> bool,
     {
-        let shares = |search: &str, limit: usize| {
-            let mut found = self.find(search, limit, &allowed);
-            let best = found.iter().map(|tool| tool.score).fold(0.0, f32::max);
-            if best > 0.0 {
-                found.iter_mut().for_each(|tool| tool.score /= best);
-            }
-            found
-        };
         let lines = lines(searches);
         let text = lines.join("\n");
         if lines.len() < 2 {
-            return self.hits(shares(&text, limit));
+            let mut found = self.find(&text, limit, &allowed);
+            as_shares(&mut found, &[]);
+            return self.hits(found);
         }
 
         let depth = limit.saturating_add(EXTRA_CANDIDATES);
-        let mut found: Vec<Candidate> = lines.iter().flat_map(|l| shares(l, depth)).collect();
+        let find = |search: &str| self.find(search, depth, &allowed);
+        let mut single: Vec<Vec<Candidate>> = lines.iter().map(|line| find(line)).collect();
+        let mut together = find(&text);
+        let wide = best_of_several(&single);
+        for found in single.iter_mut().chain([&mut together]) {
+            as_shares(found, &wide);
+        }
+
+        let mut found = single.concat();
         found.sort_unstable_by_key(|tool| tool.slot);
         found.dedup_by(|same, tool| {
             let is_same = same.slot == tool.slot;
@@ -80,20 +83,52 @@ impl Index {
             is_same
         });
         let singles = found.len();
-        for mut tool in shares(&text, depth) {
+        for mut tool in together {
             tool.score *= TOGETHER;
             match found[..singles].binary_search_by_key(&tool.slot, |known| known.slot) {
                 Ok(at) => found[at].score += tool.score,
                 Err(_) => found.push(tool),
             }
         }
-        for tool in &mut found {
-            tool.score /= TOGETHER + 1.0;
-        }
+        let best = found.iter().map(|tool| tool.score);
+        let best = best.fold(TOGETHER + 1.0, f32::max);
+        found.iter_mut().for_each(|tool| tool.score /= best);
         found.sort_unstable_by(|a, b| self.best_first(a, b));
         found.truncate(limit);
         self.hits(found)
     }
+}
+
+/// The tools that have the best score of more than one search.
+fn best_of_several(single: &[Vec<Candidate>]) -> Vec<u32> {
+    let mut slots: Vec<u32> = Vec::new();
+    for found in single {
+        let best = best_score(found, &[]);
+        let is_best = |tool: &&Candidate| tool.score >= best;
+        slots.extend(found.iter().filter(is_best).map(|tool| tool.slot));
+    }
+    slots.sort_unstable();
+    let twice = slots.windows(2).filter(|pair| pair[0] == pair[1]);
+    twice.map(|pair| pair[0]).collect()
+}
+
+/// Turns scores into shares of the best one, but not of one that a `wide` tool has.
+///
+/// Such a tool would make the shares of all others small in the searches that it fits best, and
+/// push the tools for these searches back. It gets a share above 1 instead.
+fn as_shares(found: &mut [Candidate], wide: &[u32]) {
+    let mut best = best_score(found, wide);
+    if best <= 0.0 {
+        best = best_score(found, &[]);
+    }
+    if best > 0.0 {
+        found.iter_mut().for_each(|tool| tool.score /= best);
+    }
+}
+
+fn best_score(found: &[Candidate], without: &[u32]) -> f32 {
+    let others = found.iter().filter(|tool| !without.contains(&tool.slot));
+    others.map(|tool| tool.score).fold(0.0, f32::max)
 }
 
 /// The searches of a list and their lines, without empty ones and repetitions.
