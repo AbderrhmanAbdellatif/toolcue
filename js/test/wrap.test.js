@@ -9,6 +9,7 @@ import { withExamples, withHints, withPlainNames } from "../dist/check/better.js
 import { list, VERSION } from "../dist/check/client.js";
 import { publicTools } from "../dist/check/files.js";
 import { known } from "../dist/check/known.js";
+import { Policy } from "../dist/check/policy.js";
 import { hasPlainParameters } from "../dist/check/searches.js";
 import { improver } from "../dist/check/wrap.js";
 
@@ -275,6 +276,117 @@ function talk({ command, args }, env = {}) {
   const end = new Promise((resolve) => child.once("close", resolve));
   return { child, say, heard, end };
 }
+
+const FILES = [
+  { name: "read_file", annotations: { readOnlyHint: true } },
+  { name: "list_files", annotations: { readOnlyHint: true } },
+  { name: "write_file", annotations: { readOnlyHint: false } },
+  { name: "delete_file" },
+];
+
+test("the settings say which tools are on", () => {
+  const on = (settings) =>
+    FILES.filter((tool) => new Policy(settings).allows(tool)).map(({ name }) => name);
+  const all = ["read_file", "list_files", "write_file", "delete_file"];
+  assert.deepEqual(on({}), all);
+  assert.deepEqual(on({ disabledTools: ["delete_file"] }), all.slice(0, 3));
+  assert.deepEqual(on({ disabledTools: ["*_file"] }), ["list_files"]);
+  assert.deepEqual(on({ enabledTools: ["read_file", "list_*"] }), all.slice(0, 2));
+  assert.deepEqual(on({ enabledTools: ["*"], disabledTools: ["delete_*"] }), all.slice(0, 3));
+  assert.deepEqual(on({ enabledTools: [] }), []);
+  assert.deepEqual(on({ readOnly: true }), all.slice(0, 2));
+  assert.deepEqual(on({ readOnly: true, enabledTools: ["*_file"] }), ["read_file"]);
+  const fits = (pattern, name) => new Policy({ enabledTools: [pattern] }).allows({ name });
+  assert.ok(fits("a.c", "a.c") && fits("x*z", "xz") && fits("x*z", "x\nz") && fits("*", "a"));
+  assert.ok(!fits("a.c", "abc") && !fits("x*z", "xza") && !fits("x*z", "axz") && !fits("A", "a"));
+  for (const wrong of [
+    { enabledTools: "read_*" },
+    { disabledTools: [1] },
+    { enabledTools: { a: 1 } },
+    { readOnly: "yes" },
+  ]) {
+    assert.throws(() => new Policy(wrong), /is not (a list of names|true or false)/);
+  }
+});
+
+test("calls of tools that are off stay here", () => {
+  const call = (id, name) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name } });
+  const error = (id, name) => ({
+    jsonrpc: "2.0",
+    id,
+    error: { code: -32602, message: `Unknown tool: ${name}` },
+  });
+  const policy = new Policy({ disabledTools: ["delete_file"] });
+  const off = (message) => {
+    const { on, back } = policy.filter(JSON.stringify(message));
+    return [
+      on && JSON.parse(on),
+      ...back
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line)),
+    ];
+  };
+  for (const line of [
+    JSON.stringify(call(1, "read_file")),
+    '{"id": 1, "method": "tools/list", "params": {"name": "delete_file"}}',
+    '{"id": 1, "result": {"method": "tools/call"}}',
+    "no message",
+    "[]",
+    "",
+  ]) {
+    assert.deepEqual(policy.filter(line), { on: line, back: "" });
+  }
+  assert.deepEqual(off(call(1, "delete_file")), ["", error(1, "delete_file")]);
+  assert.deepEqual(off(call("a", undefined)), ["", error("a", undefined)]);
+  assert.deepEqual(off([call(1, "read_file"), call(2, "delete_file")]), [
+    [call(1, "read_file")],
+    error(2, "delete_file"),
+  ]);
+  assert.deepEqual(off(call(undefined, "delete_file")), [""]);
+  // JSON has more than one way to write the same text.
+  const written = JSON.stringify(call(1, "delete_file")).replace(
+    "tools/call",
+    "\\u0074ools\\/call",
+  );
+  assert.deepEqual(policy.filter(written.replace("delete", "\\u0064elete")).on, "");
+
+  // What a tool says about itself is known when the server has listed it.
+  const reading = new Policy({ readOnly: true });
+  const passes = (name) => reading.filter(JSON.stringify(call(1, name))).on !== "";
+  assert.ok(!passes("read_file"));
+  FILES.forEach((tool) => reading.allows(tool));
+  assert.deepEqual(
+    [passes("read_file"), passes("write_file"), passes("delete_file")],
+    [true, false, false],
+  );
+  reading.allows({ name: "read_file" });
+  assert.ok(!passes("read_file"));
+});
+
+test("the server never hears of a call of a tool that is off", async () => {
+  const file = join(folder, "policy.json");
+  const server = { command: process.execPath, args: [FAKE, "plain"], disabledTools: ["close_*"] };
+  writeFileSync(file, JSON.stringify({ mcpServers: { tickets: server } }));
+  const { child, say, heard, end } = talk(wrapped(file));
+  const call = (id, name) => say({ jsonrpc: "2.0", id, method: "tools/call", params: { name } });
+  call(1, "close_ticket");
+  const [refused] = (await heard(1)).map((line) => JSON.parse(line));
+  assert.deepEqual([refused.id, refused.error.message], [1, "Unknown tool: close_ticket"]);
+  call(2, "create_ticket");
+  const answer = JSON.parse((await heard(2))[1]);
+  assert.deepEqual([answer.id, answer.result.params], [2, { name: "create_ticket" }]);
+  child.stdin.end();
+  assert.equal(await end, 0);
+
+  writeFileSync(
+    file,
+    JSON.stringify({ mcpServers: { tickets: { ...server, disabledTools: "all" } } }),
+  );
+  const { status, stderr } = spawnSync(process.execPath, [CLI, "wrap", file], { encoding: "utf8" });
+  assert.equal(status, 2);
+  assert.match(stderr, /the server "tickets": "disabledTools" is not a list of names/);
+});
 
 test("everything else passes as it is, also many large messages", async () => {
   const COUNT = 40;

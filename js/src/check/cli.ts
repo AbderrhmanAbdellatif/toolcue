@@ -8,6 +8,7 @@ import { here } from "./hosts.js";
 import { more } from "./known.js";
 import { learn, learnDaily } from "./learn.js";
 import { learnedFile, readLearned, type Learned } from "./learned.js";
+import { Policy } from "./policy.js";
 import { print, prompt } from "./report.js";
 import type { Definition } from "./searches.js";
 import { wrap } from "./wrap.js";
@@ -180,9 +181,7 @@ async function main(): Promise<number> {
   const setup = setupOf(names[0], command);
   const listed = await Promise.all(Object.entries(setup.servers).map(toolsOf));
   const all = [...setup.tools, ...listed.flat()];
-  const tools = all.filter(({ server, name }) => {
-    return !setup.servers[server]?.disabledTools?.includes(name);
-  });
+  const tools = all.filter((tool) => new Policy(setup.servers[tool.server] ?? {}).allows(tool));
   if (tools.length === 0) throw new Error("the servers have no tools");
   const on = keysOf(tools);
   const off = keysOf(all.filter((tool) => !tools.includes(tool)));

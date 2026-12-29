@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { Wanted } from "./check.js";
 import type { Listing, Server } from "./client.js";
+import { Policy } from "./policy.js";
 import type { Definition, Schema } from "./searches.js";
 
 /** What a file for the check holds. It can also be the file of a client, or an answer to `tools/list`. */
@@ -11,6 +12,9 @@ export interface Setup {
   readonly tools: readonly Definition[];
   readonly searches: Wanted;
 }
+
+/** A tool of a server that was started, with what the server says about its effects. */
+export type Found = Definition & { readonly annotations: unknown };
 
 const isObject = (value: unknown): value is Schema =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -30,7 +34,7 @@ function filled(value: unknown): unknown {
 }
 
 export function definitions(server: string, { instructions, tools }: Omit<Listing, "name">) {
-  return tools.map((tool, at): Definition => {
+  return tools.map((tool, at): Found => {
     const name = textIn(tool, "name");
     if (!isObject(tool) || name === "") throw new Error(`tool ${at + 1} has no name`);
     return {
@@ -41,6 +45,7 @@ export function definitions(server: string, { instructions, tools }: Omit<Listin
       description: textIn(tool, "description"),
       schema: isObject(tool.inputSchema) ? tool.inputSchema : {},
       instructions,
+      annotations: tool.annotations,
     };
   });
 }
@@ -63,6 +68,11 @@ export function readSetup(path: string): Setup {
   for (const [name, server] of Object.entries(servers)) {
     if (!textIn(server, "command") && !textIn(server, "url")) {
       throw new Error(`${path}: the server "${name}" has no "command" and no "url"`);
+    }
+    try {
+      new Policy(server as Server);
+    } catch (error) {
+      throw new Error(`${path}: the server "${name}": ${(error as Error).message}`);
     }
   }
   const on = Object.entries(servers).filter(([, server]) => (server as Schema).disabled !== true);

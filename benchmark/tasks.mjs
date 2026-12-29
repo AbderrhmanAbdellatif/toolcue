@@ -19,6 +19,13 @@ const own = tools.map(({ name, description, schema }) => ({
 }));
 const found = SEARCHES.map(({ name, over }) => {
   const search = over(own);
-  return [name, texts.map((text) => search(text).slice(0, 5).map((at) => tools[at].name))];
+  return [
+    name,
+    texts.map((text) =>
+      search(text)
+        .slice(0, 5)
+        .map((at) => tools[at].name),
+    ),
+  ];
 });
 console.log(JSON.stringify(Object.fromEntries(found)));

@@ -3,6 +3,7 @@ import type { Wanted } from "./check.js";
 import { eachLine, launch, NPX, type Server } from "./client.js";
 import { known } from "./known.js";
 import { hintsFor, taughtFor, type Learned } from "./learned.js";
+import { Policy } from "./policy.js";
 import type { Schema } from "./searches.js";
 
 const isObject = (value: unknown): value is Schema =>
@@ -18,7 +19,8 @@ const textIn = (tool: Tool, key: string) => (typeof tool[key] === "string" ? too
 
 /**
  * Stands between a client and a server, and changes only what the server says about its tools. All
- * other messages pass as they are. The result is the exit code of the server.
+ * other messages pass as they are, but for calls of tools that the settings turn off. The result is
+ * the exit code of the server.
  */
 export async function wrap(
   name: string,
@@ -26,6 +28,7 @@ export async function wrap(
   searches: Wanted,
   learned?: Learned,
 ): Promise<number> {
+  const policy = new Policy(server);
   // The client gave these variables for the server, and its signals are for the server too.
   const env = { ...(process.env as Record<string, string>), ...server.env };
   const child = launch({ ...server, env }, { stderr: "inherit" });
@@ -36,7 +39,13 @@ export async function wrap(
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
     process.on(signal, () => child.kill(signal));
   }
-  process.stdin.pipe(child.stdin!);
+  if (policy.isSet) {
+    void eachLine(process.stdin, (line) => {
+      const { on, back } = policy.filter(line);
+      if (on !== "") child.stdin!.write(`${on}\n`);
+      if (back !== "") process.stdout.write(`${back}\n`);
+    }).finally(() => child.stdin!.end());
+  } else process.stdin.pipe(child.stdin!);
   // The client is gone.
   process.stdout.on("error", () => child.kill());
   let last = "";
@@ -44,7 +53,7 @@ export async function wrap(
     if (text !== last) console.error(`toolcue: ${text}`);
     last = text;
   };
-  const better = improver(name, server, searches, say, learned);
+  const better = improver(name, server, searches, say, learned, policy);
   const passed = eachLine(child.stdout!, (line) => void process.stdout.write(`${better(line)}\n`));
   try {
     const [code] = await Promise.all([end, passed]);
@@ -60,11 +69,13 @@ export async function wrap(
  */
 export function improver(
   name: string,
-  { instructions, disabledTools = [] }: Server,
+  server: Server,
   searches: Wanted,
   say: (text: string) => void = () => {},
   learned?: Learned,
+  policy = new Policy(server),
 ): (line: string) => string {
+  const { instructions } = server;
   let about = "";
   // A server may list its tools in pages. Also the disabled ones say which server it is.
   const seen = new Map<string, Tool>();
@@ -79,7 +90,7 @@ export function improver(
     }));
     const taught = learned && taughtFor(learned, name || about, definitions);
     const hints = hintsFor(learned, name || about, definitions, popular);
-    const tools = all.filter((tool) => !disabledTools.includes(tool.name));
+    const tools = all.filter((tool) => policy.allows(tool));
     const textsOf = (tool: Tool) =>
       own(searches, tool.name) ??
       own(searches, `${name}/${tool.name}`) ?? [

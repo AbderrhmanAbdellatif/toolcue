@@ -12,7 +12,11 @@ export interface Server {
   readonly headers?: Readonly<Record<string, string>>;
   /** What the agent gets in place of the instructions of the server. */
   readonly instructions?: string;
+  /** Only these tools are on. In both lists, `*` stands for any letters. */
+  readonly enabledTools?: readonly string[];
   readonly disabledTools?: readonly string[];
+  /** Only the tools are on that say that they change nothing. */
+  readonly readOnly?: boolean;
 }
 
 /** What a server says about itself and its tools. */
