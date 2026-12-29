@@ -145,7 +145,9 @@ export class Index {
   #pairs = new Pairs();
   /** What the tools get for a word, by its list. Kept until the tools change. */
   #shares = new Map<number, Omit<Gains, "factor">>();
-  #sorted: string[] | undefined;
+  /** All words in order, for `#inOrder`. Some may be gone, and the new ones are not there yet. */
+  #sorted: string[] = [];
+  #unsorted: string[] = [];
   #totals = FIELDS.map(() => 0);
   #averages = FIELDS.map(() => 1);
   /** Made for a server when suppliers are asked for, and kept until its tools change. */
@@ -464,7 +466,7 @@ export class Index {
     if (!term) {
       term = { id: this.#made++, text, letters: root(text), list: NONE };
       this.#terms.set(text, term);
-      this.#sorted = undefined;
+      this.#unsorted.push(text);
     }
     return term;
   }
@@ -487,10 +489,7 @@ export class Index {
       term.list = this.#postings.without(term.list, slot);
       if (term.list === NONE) this.#terms.delete(term.text);
     }
-    if (this.#terms.size < words) {
-      this.#forms.clear();
-      this.#sorted = undefined;
-    }
+    if (this.#terms.size < words) this.#forms.clear();
     this.#count(entry, -1);
   }
 
@@ -632,23 +631,43 @@ export class Index {
     return clues;
   }
 
+  /** All words in order, and maybe some that are gone. To put in a few new ones takes little time. */
+  #inOrder(): readonly string[] {
+    const [known, added] = [this.#sorted, this.#unsorted];
+    if (added.length === 0 && known.length <= 2 * this.#terms.size) return known;
+    this.#unsorted = [];
+    if (added.length > known.length / 4 || known.length > 2 * this.#terms.size) {
+      return (this.#sorted = [...this.#terms.keys()].sort());
+    }
+    const words: string[] = [];
+    let from = 0;
+    for (const word of added.sort()) {
+      const to = firstFrom(known, word);
+      while (from < to) words.push(known[from++]!);
+      // A word that was gone has kept its place.
+      if (known[to] !== word && words.at(-1) !== word) words.push(word);
+    }
+    while (from < known.length) words.push(known[from++]!);
+    return (this.#sorted = words);
+  }
+
   /** Longer and shorter forms of a word that is not in the index. */
   #related(word: string): Clue[] {
     const letters = [...word];
     if (letters.length < 3 || /^[0-9]/.test(word)) return [];
     const found: Clue[] = [];
-    const near = (term: Term) => {
+    const near = (term: Term | undefined) => {
+      if (!term) return;
       const length = [...term.text].length;
       const [least, most] = [Math.min(letters.length, length), Math.max(letters.length, length)];
       found.push(clueOf(term, f(PREFIX_WEIGHT * f(least / most))));
     };
-    const sorted = (this.#sorted ??= [...this.#terms.keys()].sort());
+    const sorted = this.#inOrder();
     for (let at = firstFrom(sorted, word); sorted[at]?.startsWith(word); at++) {
-      near(this.#terms.get(sorted[at]!)!);
+      near(this.#terms.get(sorted[at]!));
     }
     for (let end = 4; end < Math.min(letters.length, LONGEST_PREFIX); end++) {
-      const shorter = this.#terms.get(letters.slice(0, end).join(""));
-      if (shorter) near(shorter);
+      near(this.#terms.get(letters.slice(0, end).join("")));
     }
     const shared = this.#terms.get(root(word) ?? "");
     if (shared) found.push(clueOf(shared, PREFIX_WEIGHT));

@@ -376,12 +376,8 @@ impl Index {
             if tools.slots.is_empty() {
                 self.servers.remove(server);
             }
-            self.forget_shares();
-            self.forget(slot, &entry);
+            self.forget(&[(slot, entry)]);
         }
-        self.lessons.moved(server, name, None);
-        self.free_slots.push(slot);
-        self.count -= 1;
         true
     }
 
@@ -390,11 +386,14 @@ impl Index {
     /// Together with [`add`](Index::add), this keeps the index current when an
     /// MCP server reports that its tool list changed.
     pub fn remove_server(&mut self, server: &str) -> usize {
-        let names: Vec<String> = match self.servers.get(server) {
-            Some(tools) => tools.slots.keys().cloned().collect(),
-            None => return 0,
+        let Some(tools) = self.servers.remove(server) else {
+            return 0;
         };
-        names.iter().filter(|n| self.remove(server, n)).count()
+        let slots = tools.slots.into_values();
+        let gone = slots.filter_map(|slot| Some((slot, self.entries[slot as usize].take()?)));
+        let gone: Vec<(u32, Entry)> = gone.collect();
+        self.forget(&gone);
+        gone.len()
     }
 
     /// Whether the index holds this tool.
@@ -621,33 +620,58 @@ impl Index {
         }
     }
 
-    fn forget(&mut self, slot: u32, entry: &Entry) {
-        for key in entry.keys() {
+    /// Takes the words of tools that are gone out of the index.
+    fn forget(&mut self, gone: &[(u32, Entry)]) {
+        match gone {
+            [] => {}
+            [(only, _)] => self.forget_all(gone, |slot| slot == *only),
+            _ => {
+                let slots = each_once(gone.iter().map(|(slot, _)| *slot));
+                let around = slots[0]..=slots[slots.len() - 1];
+                // The tools of a server mostly stand together, so most others are told apart at once.
+                self.forget_all(gone, |slot| {
+                    around.contains(&slot) && slots.binary_search(&slot).is_ok()
+                });
+            }
+        }
+    }
+
+    /// The list of a word is gone through once, however many of these tools have it.
+    fn forget_all(&mut self, gone: &[(u32, Entry)], is_gone: impl Fn(u32) -> bool) {
+        self.forget_shares();
+        let entries = || gone.iter().map(|(_, entry)| entry);
+        for key in each_once(entries().flat_map(Entry::keys)) {
             if let Some(slots) = self.names.get_mut(&key) {
-                slots.retain(|s| *s != slot);
+                slots.retain(|slot| !is_gone(*slot));
                 if slots.is_empty() {
                     self.names.remove(&key);
                 }
             }
         }
-        for pair in entry.pairs.iter() {
-            if let Place::Occupied(mut postings) = self.pairs.entry(*pair) {
-                if postings.get_mut().remove(slot) {
+        for pair in each_once(entries().flat_map(|entry| entry.pairs.iter().copied())) {
+            if let Place::Occupied(mut postings) = self.pairs.entry(pair) {
+                if postings.get_mut().remove(&is_gone) {
                     postings.remove();
                 }
             }
         }
-        for &id in entry.terms.iter() {
+        for id in each_once(entries().flat_map(|entry| entry.terms.iter().copied())) {
             let term = &mut self.terms[id as usize];
-            if term.postings.remove(slot) {
+            if term.postings.remove(&is_gone) {
                 self.vocabulary.remove(&term.text);
                 self.sorted.remove(&term.text);
                 self.free_terms.push(id);
             }
         }
-        for (total, length) in self.totals.iter_mut().zip(entry.lengths) {
-            *total -= u64::from(length);
+        for (slot, entry) in gone {
+            for (total, length) in self.totals.iter_mut().zip(entry.lengths) {
+                *total -= u64::from(length);
+            }
+            self.lessons
+                .moved(&entry.tool.server, &entry.tool.name, None);
+            self.free_slots.push(*slot);
         }
+        self.count -= gone.len();
     }
 
     /// Puts a new word into the vocabulary and returns its number.
@@ -972,6 +996,14 @@ impl<'a> Best<'a> {
             .sort_unstable_by(|a, b| self.index.best_first(a, b));
         self.found
     }
+}
+
+/// The same things, sorted, and each only once.
+fn each_once<T: Ord>(things: impl Iterator<Item = T>) -> Vec<T> {
+    let mut things: Vec<T> = things.collect();
+    things.sort_unstable();
+    things.dedup();
+    things
 }
 
 /// Adds what the tools gain to their scores, and notes those that had none before.

@@ -44,7 +44,12 @@ fn spread(mut times: Vec<f64>) -> String {
 pub fn report(set: &Dataset, written: &Dataset, sizes: &[usize]) {
     let lines = written.requests.iter().flat_map(|r| r.text.lines());
     let short: Vec<&str> = lines.filter(|line| !line.is_empty()).take(200).collect();
-    let long: Vec<&str> = set.requests.iter().take(200).map(|r| r.text.as_str()).collect();
+    let long: Vec<&str> = set
+        .requests
+        .iter()
+        .take(200)
+        .map(|r| r.text.as_str())
+        .collect();
     println!("\n### Large catalogs, one thread, times in microseconds: 50% / 95% / 99% of the searches\n");
     println!("| Tools | Build, seconds | Memory, MB | Search, a line of a model | Search, full question | First search after a change | Replace one tool | Server with {SERVER} tools comes again |");
     println!("|---:|---:|---:|---:|---:|---:|---:|---:|");
@@ -53,7 +58,11 @@ pub fn report(set: &Dataset, written: &Dataset, sizes: &[usize]) {
         let start = Instant::now();
         let mut index: Index = tools(set, size).collect();
         let built = start.elapsed().as_secs_f64();
-        assert!(index.len() > size * 9 / 10, "{} of {size} tools", index.len());
+        assert!(
+            index.len() > size * 9 / 10,
+            "{} of {size} tools",
+            index.len()
+        );
         let timed = |index: &Index, texts: &[&str]| -> Vec<f64> {
             let each = |text: &&str| microseconds(|| drop(black_box(index.search(text, 5))));
             texts.iter().for_each(|text| {
@@ -68,7 +77,9 @@ pub fn report(set: &Dataset, written: &Dataset, sizes: &[usize]) {
         let mut replaced = Vec::new();
         for (tool, text) in tools(set, 200.min(size)).zip(written.requests.iter().cycle()) {
             replaced.push(microseconds(|| assert!(!index.add(tool))));
-            cold.push(microseconds(|| drop(black_box(index.search(&text.text, 5)))));
+            cold.push(microseconds(|| {
+                drop(black_box(index.search(&text.text, 5)))
+            }));
         }
         let last = (size / SERVER).max(1) - 1;
         let own: Vec<Tool> = tools(set, size).skip(last * SERVER).take(SERVER).collect();
@@ -78,7 +89,10 @@ pub fn report(set: &Dataset, written: &Dataset, sizes: &[usize]) {
         });
         println!(
             "| {size} | {built:.1} | {filled:.0} | {} | {} | {} | {} | {again:.0} |",
-            spread(short), spread(long), spread(cold), spread(replaced),
+            spread(short),
+            spread(long),
+            spread(cold),
+            spread(replaced),
         );
     }
 }

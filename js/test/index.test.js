@@ -377,6 +377,31 @@ test("a changed index equals a new one, in any order", () => {
   assert.ok(supplied > 100, supplied);
 });
 
+test("the forms of a word are right after each change", () => {
+  // Searches for the first letters of words that come and go, between the changes.
+  let seed = 7;
+  const random = (below) => (seed = (seed * 16807) % 2147483647) % below;
+  const word = () => ["repo", "invo", "cale", "mess"][random(4)] + "abcdefgh".slice(random(8));
+  const index = new Index();
+  const tools = new Map();
+  for (let round = 0; round < 400; round++) {
+    const name = `t${random(30)}`;
+    if (tools.has(name) && random(2) === 0) {
+      index.remove(name);
+      tools.delete(name);
+    } else {
+      const tool = { name, description: `${word()} ${word()} ${word()}` };
+      index.add(tool);
+      tools.set(name, tool);
+    }
+    if (random(3) > 0) continue;
+    const fresh = new Index();
+    fresh.add([...tools.values()]);
+    const request = `${word().slice(0, 3 + random(5))} ${word().slice(0, 4)}x`;
+    assert.deepEqual(index.search(request, 40), fresh.search(request, 40), request);
+  }
+});
+
 test("a very long word does not stop the search", () => {
   const index = new Index();
   index.add([{ name: "send_email" }, { name: "read_file" }]);

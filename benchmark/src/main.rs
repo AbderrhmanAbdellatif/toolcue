@@ -75,7 +75,9 @@ fn main() {
             return speed::report(&sets[1]);
         }
         Some("scale") => {
-            let sizes = std::env::args().nth(3).unwrap_or("1000,10000,100000,1000000".into());
+            let sizes = std::env::args()
+                .nth(3)
+                .unwrap_or("1000,10000,100000,1000000".into());
             let sizes: Vec<usize> = sizes.split(',').filter_map(|n| n.parse().ok()).collect();
             let sets = read(&["toolret_toolbench", "ots_mcp_1k_searches"]);
             scale::report(&sets[0], &sets[1], &sizes);

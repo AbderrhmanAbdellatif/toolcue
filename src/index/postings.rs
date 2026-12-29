@@ -60,12 +60,12 @@ impl Postings {
         true
     }
 
-    /// Forgets a tool. Returns whether none is left.
-    pub(super) fn remove(&mut self, slot: u32) -> bool {
+    /// Forgets the tools that are gone. Returns whether none is left.
+    pub(super) fn remove(&mut self, is_gone: impl Fn(u32) -> bool) -> bool {
         match self {
-            Postings::One(posting) if posting.slot == slot => *self = Postings::Many(Vec::new()),
+            Postings::One(posting) if is_gone(posting.slot) => *self = Postings::Many(Vec::new()),
             Postings::One(_) => {}
-            Postings::Many(postings) => postings.retain(|posting| posting.slot != slot),
+            Postings::Many(postings) => postings.retain(|posting| !is_gone(posting.slot)),
         }
         self.all().is_empty()
     }
