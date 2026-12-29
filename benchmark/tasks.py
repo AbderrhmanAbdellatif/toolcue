@@ -381,10 +381,9 @@ def grow(model, tools, tasks, sizes, count):
         index = Index()
         index.add([{**tool, "inputSchema": tool["schema"]} for tool in shown])
         find = lambda text: [own[hit.name] for hit in index.search_all(text, 5)]
-        runs = {"all tools": [], "toolcue": []}
-        for task in some:
-            runs["all tools"].append(Run(model, task, shown))
-            runs["toolcue"].append(Run(model, task, find(task["text"])))
+        # One after the other, so that a service which keeps the start of a prompt reads all tools once.
+        runs = {"all tools": [Run(model, task, shown) for task in some],
+                "toolcue": [Run(model, task, find(task["text"])) for task in some]}
         report(runs, f"{len(some)} tasks for {len(first)} of {size} tools, {model.name}", against="all tools")
 
 

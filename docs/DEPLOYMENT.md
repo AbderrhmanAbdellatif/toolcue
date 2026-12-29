@@ -10,6 +10,7 @@ What to do before other people work with it. Each point says why, and the [threa
 - [ ] **Limit the length of requests** that come from outside, such as to 4,000 characters. A search takes time in proportion to it.
 - [ ] **Keep the index while your program runs.** To build it takes a thousand times as long as a search.
 - [ ] **Share it between threads.** In Rust, many threads can search one index at the same time, and a change needs it alone (`RwLock`). In Python and JavaScript, calls take turns.
+- [ ] **Many users with different tools?** The packages for agent frameworks keep an index for each list of tools: the last eight, and more while they have at most 20,000 tools together, which takes about 100 MB. Beyond that, a search has to make its index again, 3 milliseconds for 100 tools and 25 for 700. Then use the library itself, with one index for all and `allowed` for each user.
 - [ ] **Measure with your own requests.** [`toolcue check`](CHECK.md) does it for one server. No public number says how well it works for your tools.
 - [ ] **Say what happens when nothing fits.** A search can be empty, and it can also return five tools of which none fits. There is no score that tells these apart ([why](DESIGN.md#what-was-tried-and-left-out)).
 
