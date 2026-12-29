@@ -31,16 +31,20 @@ node frameworks.mjs                             # the TypeScript frameworks and 
 npm install --no-save @opencode/codemode@2.6.7 effect@4.1.0 @tanstack/ai@1.16.0 \
   @librechat/agents@4.2.41 pi-mcp-adapter@7.0.1 ../js
 node agents.mjs                                 # OpenCode, TanStack AI, LibreChat and others, hours
+node languages.mjs                              # 52 languages, downloads 40 MB, a minute
 node findable.mjs                               # examples in descriptions, about 10 minutes
 python3 findable.py                             # the same with embedding models, 2 minutes
 node known.mjs                                  # examples in 525 tools of 69 servers, half a minute
 python3 known.py                                # the same with embedding models, 5 minutes
 node whole.mjs                                  # examples in 17 popular servers, which it starts
 node instructions.mjs                           # the instructions of these servers, which it starts
-node languages.mjs                              # 52 languages, downloads 40 MB, a minute
+node learned.mjs                                # words from past sessions, 3 minutes
+python3 runs.py                                 # downloads public runs of seven agents, 23 MB
+node mistakes.mjs                               # calls that keep failing, 2 seconds
+node hints.mjs 10                               # what Claude Code does with a hint, 20 short sessions
 ```
 
-The last six are about definitions and not about searches: [CHECK.md](CHECK.md#what-helps) and [WRAP.md](WRAP.md#what-it-brings) have their results. [`ported.mjs`](../benchmark/ported.mjs) compares the searches that `toolcue check` repeats with the originals.
+The last ten, from `findable.mjs` on, are about definitions and not about searches: [CHECK.md](CHECK.md#what-helps) and [WRAP.md](WRAP.md#what-it-brings) have their results. [`ported.mjs`](../benchmark/ported.mjs) compares the searches that `toolcue check` repeats with the originals.
 
 `prepare.py` reads every dataset from its own source at a fixed revision. Only a sample of 195 Arabic requests is kept in this repository.
 

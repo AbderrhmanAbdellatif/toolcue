@@ -1002,14 +1002,26 @@ test("it knows the words of past sessions, and which toolcue wrap does not", () 
 
   const { out } = run(make(support, learned));
   assert.match(out, /your past sessions have words for 1 tool, which toolcue wrap adds/);
+  assert.doesNotMatch(out, /keep failing/);
   assert.match(out, /toolcue wrap would help: support \(Claude Code\)/);
   assert.doesNotMatch(out, /toolcue@[\d.]+ learn/);
   const without = run(make(support)).out;
   assert.doesNotMatch(without, /would help/);
   assert.match(without, /toolcue@[\d.]+ learn" reads the past sessions/);
 
+  const last = "2026-12-29";
+  const mistake = { form: "sha: text", hint: "leave it out", calls: 3, sessions: 2, last };
+  const mistakes = { tickets: { close_ticket: [mistake] } };
+  const failed = run(make(support, { servers: { tickets: { close_ticket: {} } }, mistakes })).out;
+  const failing = "calls keep failing the same way: close_ticket. toolcue wrap says what helps";
+  assert.ok(failed.includes(failing), failed);
+  assert.doesNotMatch(failed, /have words/);
+  assert.match(failed, /toolcue wrap would help: support \(Claude Code\)/);
+  const both = run(make(support, { ...learned, mistakes })).out;
+  assert.ok(both.includes(failing) && /have words for 1 tool,/.test(both), both);
+
   const old = run(make(wrapped("0.11.0"), learned)).out;
-  const then = `for 1 tool, which toolcue 0.11.0 does not add. Write toolcue@${VERSION} in the settings`;
+  const then = `for 1 tool, which toolcue 0.11.0 does not add\n    write toolcue@${VERSION} in the settings`;
   assert.ok(old.includes(then), old);
   assert.match(run(make(wrapped(VERSION), learned)).out, /behind toolcue wrap already\ntoolcue:/);
   const broken = run(make(support, "{"));

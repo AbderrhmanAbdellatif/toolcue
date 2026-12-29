@@ -2,10 +2,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import type { Wanted } from "./check.js";
 import type { Definition } from "./searches.js";
 
-/** What agents may search for to find the tools of a popular server. */
+/** What toolcue knows about a popular server. */
 export interface Known {
   readonly server: string;
+  /** What agents may search for to find its tools. */
   readonly searches: Wanted;
+  /** Calls of its tools that agents make although they always fail, and what to do instead. */
+  readonly hints?: Readonly<Record<string, Readonly<Record<string, string>>>> | undefined;
 }
 
 const FOLDER = new URL("../../data/searches/", import.meta.url);
@@ -16,10 +19,10 @@ let servers: readonly Known[] | undefined;
 
 function read(): readonly Known[] {
   const files = readdirSync(FOLDER).filter((file) => file.endsWith(".json"));
-  return files.map((file) => ({
-    server: file.slice(0, -".json".length),
-    searches: JSON.parse(readFileSync(new URL(file, FOLDER), "utf8")).searches,
-  }));
+  return files.map((file) => {
+    const { searches, hints } = JSON.parse(readFileSync(new URL(file, FOLDER), "utf8"));
+    return { server: file.slice(0, -".json".length), searches, hints };
+  });
 }
 
 /** A name of one word, such as "search", can belong to any server. */

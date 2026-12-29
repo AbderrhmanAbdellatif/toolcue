@@ -16,7 +16,8 @@ server that wants you to sign in opens your browser.
 
 For popular servers, `toolcue` knows what agents search for to find each tool, so a search finds
 the tool by these words too. The model does not see them. Your own can be in the file, as the
-`"searches"` of `npx toolcue check`.
+`"searches"` of `npx toolcue check`. Where agents often call a tool in a way that always fails, the
+model also gets a hint.
 
 The gateway learns from the calls: when a tool that a search showed did its work, later searches
 with the same words find it. `lessons.jsonl` keeps this for the next start. It holds what the
@@ -90,6 +91,7 @@ class Upstream:
         self._settings = settings
         self._index = index
         self._searches = searches
+        self._hints: Mapping[str, Mapping[str, str]] = {}
         self._failed_at = 0.0
         self._wake = anyio.Event()
 
@@ -204,8 +206,10 @@ class Upstream:
         }
         # Also the disabled tools say which server it is.
         popular = known(f"{self.name} {client.server_info.name}", [tool.name for tool in listed])
+        self._hints = popular.get("hints", {})
         self._index.remove_server(self.name)
-        self._index.add([self._findable(tool, popular) for tool in self.tools.values()], self.name)
+        searches = popular.get("searches", {})
+        self._index.add([self._findable(tool, searches) for tool in self.tools.values()], self.name)
 
     def _findable(self, tool: dict[str, Any], popular: Searches) -> dict[str, Any]:
         """The tool as the index gets it, with the searches that are for it."""
@@ -213,6 +217,14 @@ class Upstream:
         own = [self._searches[key] for key in (name, f"{self.name}/{name}") if key in self._searches]
         searches = [text for texts in own or [popular.get(name, ())] for text in texts]
         return {**tool, "description": "\n".join([tool.get("description", ""), *searches])}
+
+    def definition(self, name: str) -> dict[str, Any]:
+        """The tool as the model gets it, with what helps if agents often call it in a wrong way."""
+        tool = _for_model(self.tools[name])
+        if hints := self._hints.get(name):
+            hint = f"Learned from calls that failed: {'; '.join(hints.values())}."
+            tool["description"] = "\n".join(filter(None, [tool.get("description"), hint]))
+        return tool
 
     async def _on_message(self, message: Any) -> None:
         """A server of a protocol version before 2026-07-28 says here that its tools changed."""
@@ -312,7 +324,7 @@ class Gateway:
         for server in self._servers.values():
             server.retry()
         hits = self._index.search_all(query, max(1, min(limit, MAX_LIMIT)))
-        definition = lambda tool: _for_model(self._servers[tool.server].tools[tool.name])
+        definition = lambda tool: self._servers[tool.server].definition(tool.name)
         found = [{"server": hit.server, **definition(hit)} for hit in hits]
         for tool in self._index.suppliers(hits, SUPPLIERS):
             found.append({"server": tool.server, **definition(tool), "gives": tool.param})

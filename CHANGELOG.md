@@ -2,6 +2,17 @@
 
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a change of ranking or of the minimum Rust version comes with a new minor version.
 
+## 0.14.0
+
+- **`npx toolcue learn` now also finds calls that keep failing, and `toolcue wrap` tells your agent what helps.** An agent that a definition misleads makes the same mistake in every session. If a way to call a tool failed in several sessions and never worked, `learn` compares these calls with those that worked afterwards, and the description then says so, such as "give `labels` as a list, not as text". It works for every server, without a model. In 759 public runs of six models of 2026, 223 of the 1,023 failed calls were a mistake that `learn` knew from other runs of the same model, and of 16,816 calls that worked, 2 looked like one. 194 of the 223 are one mistake with one tool of Notion's server, so with most servers there is little to learn. What a model does with a hint is not measured yet. [What it finds, and what the numbers do not say](docs/WRAP.md#calls-that-keep-failing), and [how it decides](docs/DESIGN.md#what-failed-calls-teach).
+- **`wrap` and the MCP gateway know two such mistakes from the start.** The definition of `API-update-a-block` in Notion's server has a parameter that Notion's API refuses, still in version 2.7.0. The agent used it in 49 of the 52 public runs with this tool. The Filesystem server refuses `head` and `tail` in one call.
+- **It keeps names and kinds of arguments only**, never what was in them, and never the text of an error. A hint is a fixed sentence with such names in it.
+- `learn` prints which calls keep failing, and now reads all sessions of the last 90 days each time. `doctor` names the tools whose calls keep failing, and offers `wrap` for their servers.
+- What an agent says before it repeats a call that has just failed no longer teaches words.
+- Benchmark: [`mistakes.mjs`](benchmark/mistakes.mjs) and [`runs.py`](benchmark/runs.py), which downloads the public runs, are new. So is [`hints.mjs`](benchmark/hints.mjs), which lets your Claude Code work with Notion's server and counts how often it makes the mistake with and without `wrap`.
+
+The library is that of 0.13.0, in all three languages. The npm package grows from 247 to 255 KB. Nothing of it gets into a bundle.
+
 ## 0.13.0
 
 - **Thai, Lao, Khmer and Burmese.** They are written without spaces between words, and a word was only found at the start of a phrase. Now they are split into pairs of characters, like Chinese. With the same requests in 52 languages and 60 made-up tools, the right tool is among the first five for 68% of the requests in Thai instead of 52%, for 64% in Khmer instead of 52%, and for 71% in Burmese instead of 61%. In English it is 67%. Lao is not in this test. [All numbers](docs/BENCHMARK.md#the-same-requests-in-52-languages).

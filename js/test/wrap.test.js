@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { withExamples, withPlainNames } from "../dist/check/better.js";
+import { withExamples, withHints, withPlainNames } from "../dist/check/better.js";
 import { list, VERSION } from "../dist/check/client.js";
 import { publicTools } from "../dist/check/files.js";
 import { known } from "../dist/check/known.js";
@@ -45,6 +45,11 @@ test("a description stays short enough for every provider", () => {
   assert.equal(withExamples(text, ["more than fits here"]), text);
   const long = "x".repeat(1025);
   assert.equal(withExamples(long, ["open"]), `${long}\nFor example: open.`);
+  const start = "Learned from calls that failed:";
+  const room = "x".repeat(1024 - `\n${start} always give \`id\`.`.length);
+  const hints = ["always give `id`", "never give `a` and `b` together"];
+  assert.equal(withHints(room, hints), `${room}\n${start} always give \`id\`.`);
+  assert.equal(withHints(`${room}x`, hints), `${room}x`);
 });
 
 test("parameters with odd names move into the description of their schema", () => {
@@ -152,6 +157,19 @@ test("a server that lists its tools in pages is known by all of them", () => {
   assert.equal(odd.description, "Does constructor.");
 });
 
+test("a popular server says which of its calls always fail", () => {
+  const said = [];
+  const improve = improver("x", {}, {}, (text) => said.push(text));
+  const names = ["read_text_file", "write_file", "edit_file", "list_directory", "move_file"];
+  const [read, write] = improved(improve, { tools: tools(...names) }).tools;
+  const hint = "Learned from calls that failed: never give `head` and `tail` together.";
+  assert.ok(read.description.startsWith(`Does read_text_file.\n${hint}\nFor example: `));
+  assert.match(write.description, /^Does write_file\.\nFor example: /);
+  assert.deepEqual(said, [
+    "5 of 5 tools have examples (filesystem). 1 of 5 tools have hints from calls that failed",
+  ]);
+});
+
 test("own searches take the place of those of a known server", () => {
   const improve = improver("x", {}, { git_log: ["mine"], git_add: [] });
   const names = ["git_status", "git_log", "git_diff", "git_add", "git_commit"];
@@ -166,7 +184,7 @@ test("the searches of known servers are short, plain and for one tool each", () 
   assert.ok(files.length >= 88);
   for (const file of files) {
     const content = JSON.parse(readFileSync(new URL(file, FOLDER), "utf8"));
-    const { about, mcpServers = {}, searches } = content;
+    const { about, mcpServers = {}, searches, hints = {} } = content;
     const server = file.replace(".json", "");
     assert.match(server, /^[a-z0-9]+(-[a-z0-9]+)*$/);
     assert.match(about, /^https:\/\//, file);
@@ -177,6 +195,14 @@ test("the searches of known servers are short, plain and for one tool each", () 
       assert.equal(new Set(texts).size, texts.length, `${file}: ${name}`);
       // What stands in a description must not be able to tell a model what to do.
       for (const text of texts) assert.match(text, /^[\p{L}\p{N} .,'’&/()@%+-]{2,60}$/u, file);
+    }
+    for (const [name, forms] of Object.entries(hints)) {
+      assert.ok(Object.hasOwn(searches, name), `${file}: ${name}`);
+      for (const [form, hint] of Object.entries(forms)) {
+        assert.match(form, /^(without )?[\w.[\]]+(: [\w ]+| \+ \w+)?$/, `${file}: ${name}`);
+        // It says how to give arguments, and nothing else.
+        assert.match(hint, /^(always|give|never|use) [\w ,.`[\]]{2,160}$/, `${file}: ${name}`);
+      }
     }
   }
 });

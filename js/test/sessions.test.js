@@ -102,6 +102,21 @@ test("a text before calls of several tools teaches none of them", () => {
   assert.deepEqual(lessons, [{ tool: "mcp__a__b", text: "Once more.", from: "said" }]);
 });
 
+test("what an agent says before it repeats a call that failed teaches nothing", () => {
+  const step = (id, words) => agent(text(words), use(id, "mcp__a__b", { page: 1 }));
+  const { lessons } = read(SOURCES["claude-code"], [
+    step("1", "Reading the page."),
+    user({ ...result("1", "page is not a number"), is_error: true }),
+    step("2", "Passing it as text."),
+    user(result("2", "ok")),
+    step("3", "Reading the next page."),
+  ]);
+  assert.deepEqual(
+    lessons.map(({ text }) => text),
+    ["Reading the page.", "Reading the next page."],
+  );
+});
+
 test("a search that failed teaches too, if the next one asks the same in other words", () => {
   const { lessons, answered } = read(SOURCES["claude-code"], [
     agent(find("1", "weather today")),
@@ -334,7 +349,8 @@ test("wrap puts learned words before the searches that it knows", () => {
   const names = ["git_status", "git_log", "git_diff", "git_add", "git_commit"];
   const servers = { git: { git_status: { "dirty folder": 2 }, git_log: {} } };
   const messages = [];
-  const make = (own) => improver("", {}, own, (text) => messages.push(text), { servers });
+  const mistakes = {};
+  const make = (own) => improver("", {}, own, (text) => messages.push(text), { servers, mistakes });
   const list = (improve) => {
     const tools = names.map((name) => ({ name, description: "Runs it." }));
     const line = improve(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { tools } }));
@@ -429,6 +445,86 @@ test("toolcue learn keeps the words of all agents, and each session only once", 
     /^Claude Code: 1 call of MCP tools in 1 session/,
   );
   assert.equal(words().servers.tickets.create_ticket["report bug"], 2);
+});
+
+const CREATE = "mcp__tickets__create_ticket";
+/** A wrong call, what the server says to it, and the call that works then. */
+const WRONG = { ticket: "TICKET-0001", type: { title: "Crash of Jane Doe" } };
+const REFUSED = "body.type should be not present";
+const RIGHT = { ticket: "TICKET-0001", title: "Crash of Jane Doe" };
+
+/** The same in the files of each agent. */
+const failing = {
+  [SESSIONS]: (id) => [
+    agent(use(`${id}a`, CREATE, WRONG)),
+    user({ ...result(`${id}a`, `<e>${REFUSED}</e>`), is_error: true }),
+    agent(use(`${id}b`, CREATE, RIGHT)),
+    user(result(`${id}b`, "ok")),
+  ],
+  ".codex/sessions/2026/12/20": (id) => {
+    const item = (payload) => ({ type: "response_item", payload });
+    const event = (payload) => ({ type: "event_msg", payload });
+    const call = (call_id, input) => {
+      const own = { namespace: "mcp__tickets", name: "create_ticket" };
+      return item({ type: "function_call", call_id, ...own, arguments: JSON.stringify(input) });
+    };
+    const output = (call_id, output) => item({ type: "function_call_output", call_id, output });
+    const ended =
+      id === "1"
+        ? {
+            type: "mcp_tool_call_end",
+            call_id: "1a",
+            result: { Ok: { content: [], isError: true } },
+          }
+        : { type: "item_completed", item: { type: "McpToolCall", id: `${id}a`, status: "failed" } };
+    return [
+      call(`${id}a`, WRONG),
+      event(ended),
+      output(`${id}a`, [{ type: "input_text", text: `<e>${REFUSED}</e>` }]),
+      call(`${id}b`, RIGHT),
+      event({ type: "item_completed", item: { type: "McpToolCall", id: `${id}b`, result: {} } }),
+      output(`${id}b`, "ok"),
+    ];
+  },
+  ".pi/agent/sessions/x": (id) => {
+    const message = (own) => ({ type: "message", message: own });
+    const call = (id, input) =>
+      message({
+        role: "assistant",
+        content: [{ type: "toolCall", id, name: CREATE, arguments: input }],
+      });
+    const answer = (toolCallId, text, isError) =>
+      message({ role: "toolResult", toolCallId, content: [{ type: "text", text }], isError });
+    return [
+      call(`${id}a`, WRONG),
+      answer(`${id}a`, `<e>${REFUSED}</e>`, true),
+      call(`${id}b`, RIGHT),
+      answer(`${id}b`, "ok", false),
+    ];
+  },
+};
+const HINT = "give `title` as an argument of its own, not inside `type`";
+
+test("toolcue learn finds calls that fail the same way, in the files of each agent", async () => {
+  for (const [folder, make] of Object.entries(failing)) {
+    const { env, run, words, learned } = place({
+      [`${folder}/1.jsonl`]: make("1"),
+      [`${folder}/2.jsonl`]: make("2"),
+    });
+    const { stdout } = run();
+    const about = `Calls that failed the same way in several sessions, and what helps:\n  tickets, create_ticket: 2 calls in 2 sessions\n    ${HINT}\n`;
+    assert.ok(stdout.includes(about), `${folder}: ${stdout}`);
+    const last = new Date().toISOString().slice(0, 10);
+    const known = { form: "type: an object", hint: HINT, calls: 2, sessions: 2, last };
+    assert.deepEqual(words().mistakes, { tickets: { create_ticket: [known] } });
+    assert.doesNotMatch(readFileSync(learned, "utf8"), /jane|doe|0001/i);
+    const { tool, log } = await wrapped(env);
+    assert.equal(tool.description, `Creates a ticket.\nLearned from calls that failed: ${HINT}.`);
+    assert.match(log, /1 of 1 tools have hints from calls that failed/);
+    // Old sessions count again each time, but only for this.
+    assert.match(run().stdout, /^No new sessions of .+\.\n\nCalls that failed the same way/);
+    assert.deepEqual(words().mistakes.tickets.create_ticket, [known]);
+  }
 });
 
 test("toolcue learn counts several searches", () => {

@@ -1,12 +1,12 @@
 # Let your agent find the tools of any MCP server
 
-An agent with many MCP servers does not show all their tools to its model. The model searches for them, mostly by words. If the description of a tool lacks the words that the model tries, the tool stays unused. You cannot change the descriptions of a server that somebody else makes, but `toolcue wrap` can, on their way to your agent.
+An agent with many MCP servers does not show all their tools to its model. The model searches for them, mostly by words. If the description of a tool lacks the words that the model tries, the tool stays unused. You cannot change the descriptions of a server that somebody else makes, but `toolcue wrap` can, on their way to your agent. It also says there how to call a tool, if [calls of it keep failing](#calls-that-keep-failing).
 
 - [Start](#start)
 - [What it brings](#what-it-brings)
 - [Popular servers](#popular-servers)
 - [All other servers](#all-other-servers)
-- [Learn from your past sessions](#learn-from-your-past-sessions)
+- [Learn from your past sessions](#learn-from-your-past-sessions): [the words](#the-words) and [calls that keep failing](#calls-that-keep-failing)
 - [What it changes](#what-it-changes)
 - [When you do not need it](#when-you-do-not-need-it)
 - [What the numbers do not say](#what-the-numbers-do-not-say)
@@ -43,9 +43,9 @@ The tools of the server then have examples of what agents search for:
 > Shows the working tree status
 > For example: which files have i changed; uncommitted changes; see modified files; is my repo clean; untracked files; what is not committed yet.
 
-Before you change several servers at once, run `npx -y toolcue@0.13.0 --version` once. Agents start their servers at the same moment, and before npm 11.6.1 several `npx` that install one package at once can break its cache.
+Before you change several servers at once, run `npx -y toolcue@0.14.0 --version` once. Agents start their servers at the same moment, and before npm 11.6.1 several `npx` that install one package at once can break its cache.
 
-It needs Node 20 or newer, no model and no key. It starts the server, passes everything on, and sends nothing to anybody else. In the log of the server, it says how many tools have examples. It sees the variables and the messages of the server, so if you fix the versions of your servers, fix this one too: `toolcue@0.13.0`.
+It needs Node 20 or newer, no model and no key. It starts the server, passes everything on, and sends nothing to anybody else. In the log of the server, it says how many tools have examples. It sees the variables and the messages of the server, so if you fix the versions of your servers, fix this one too: `toolcue@0.14.0`.
 
 ## What it brings
 
@@ -102,6 +102,8 @@ The table does not say which server is best. One model wrote all searches, for S
 
 It recognizes a server by the names of its tools, so it does not matter how the server is started. At least half of the tools must be known, and so many that it is no chance ([the rule](../js/src/check/known.ts)). Each file says which server it is for.
 
+For two of them, Notion and Filesystem, it also knows a call that agents make again and again although it always fails ([more](#calls-that-keep-failing)).
+
 ## All other servers
 
 For them, a model writes the searches. Your agent can do all of it: "Run `npx toolcue check -- node server.js` and follow what it says." Or do it yourself:
@@ -132,10 +134,14 @@ Your own searches take the place of those that `toolcue` knows. An empty list le
 npx toolcue learn
 ```
 
-Claude Code, Codex and Pi keep their sessions as files on your computer. There is what your agent searched for and what it said right before it called a tool of an MCP server, and it will say much the same when it needs this tool again. `learn` takes these words from the files, and `toolcue wrap` adds those that the tool itself does not say to its description. It works for every server, also for one that nobody else has, and you write nothing.
+Claude Code, Codex and Pi keep their sessions as files on your computer. `learn` takes two things from them: [the words](#the-words) with which your agent looked for a tool, and what helps with [calls that keep failing](#calls-that-keep-failing). `toolcue wrap` puts both into the descriptions. It works for every server, also for one that nobody else has, and you write nothing.
 
 ```text
 Claude Code: 412 calls of MCP tools in 61 sessions, 97 tool searches, 58 showed a tool that was called next
+
+Calls that failed the same way in several sessions, and what helps:
+  tickets, update_ticket: 9 calls in 4 sessions
+    give `title` and `labels` as arguments of their own, not inside `fields`
 
 Words for 23 tools of 4 servers:
   tickets: 9 tools
@@ -143,7 +149,13 @@ Words for 23 tools of 4 servers:
     close_ticket: resolve support request
 ```
 
-These numbers are only an example. In a test, it goes like this. [LiveMCPBench](https://github.com/icip-cas/LiveMCPBench) has published what an agent with Claude Sonnet 4 said, searched for and called in 93 tasks. A tenth of the tasks is new, and the sessions of all others are the past, ten times. How often do the 18 tool searches show a tool that a new task needs?
+These numbers are only an example.
+
+### The words
+
+The files say what your agent searched for, and what it said right before it called a tool of an MCP server. It will say much the same when it needs this tool again. `learn` takes these words, and `wrap` adds those that the tool itself does not say to its description.
+
+In a test, it goes like this. [LiveMCPBench](https://github.com/icip-cas/LiveMCPBench) has published what an agent with Claude Sonnet 4 said, searched for and called in 93 tasks. A tenth of the tasks is new, and the sessions of all others are the past, ten times. How often do the 18 tool searches show a tool that a new task needs?
 
 | Who searches | As the servers are | After `learn` | With the examples of `wrap` | And after `learn` |
 |---|---:|---:|---:|---:|
@@ -153,7 +165,40 @@ These numbers are only an example. In a test, it goes like this. [LiveMCPBench](
 
 The gain without examples is 3.9 (1.3 to 6.5), 2.9 (1.6 to 4.1) and 4.2 (2.2 to 6.4) points, with 95% intervals in brackets. On top of the examples it is 1.9 (-0.4 to 4.7), 1.1 (0.1 to 2.0) and 3.4 (1.5 to 5.4). In this test, each task is another one. If yours are more alike, there may be more to learn, but this is not measured. [DESIGN.md](DESIGN.md#what-past-sessions-teach) says how the words are chosen and what each part brings, and [`learned.mjs`](../benchmark/learned.mjs) prints the numbers.
 
-**What it reads.** The sessions of the last 90 days, and later only what is new since the last time:
+### Calls that keep failing
+
+An agent starts each session with the definitions of its tools and nothing else. If one of them misleads it, it makes the same mistake every time, reads the error and tries again, and the next session knows nothing of that. `learn` looks at all calls of a tool together. What failed in two or more sessions and never worked is a mistake, and the call that worked afterwards shows what to do instead. `wrap` says so in the description:
+
+> Notion | Update a block
+> Learned from calls that failed: give the new content as an argument that is named after the type of the block, such as `paragraph` or `to_do`, not inside `type`.
+
+This one is real, and `wrap` knows it without any session of yours. [Notion's server](https://github.com/makenotion/notion-mcp-server) says that the new content goes into a parameter `type`, and Notion's API refuses every such call. Users have [reported it since April](https://github.com/makenotion/notion-mcp-server/issues/271), and version 2.7.0 of December 2026 still says it.
+
+How much is there to learn? [MCPMark](https://github.com/eval-sys/mcpmark-experiments) has published what six models of 2026 did in 127 tasks with the servers of Notion, GitHub, Playwright, Postgres and Filesystem. In 49 of the 52 runs that used this tool of Notion, the agent put the content into `type`, 194 times in all, and in 17 of them no later call of the tool worked. This was with an older version of the server.
+
+In the test, a tenth of the tasks is new, and the runs of the same model in all others are the past, ten times. How many of the failed calls had a form that `learn` knew as a mistake? Calls that failed for a reason of another kind, such as a timeout, do not count.
+
+| Agent | Failed calls | Known mistakes | Calls that worked, but have the form of a mistake |
+|---|---:|---:|---:|
+| Claude Fable 5 | 171 | 62 (36%) | 0 of 2,061 |
+| DeepSeek V4 Pro | 166 | 41 (25%) | 0 of 3,058 |
+| GPT-5.5 | 132 | 10 (8%) | 0 of 2,818 |
+| GPT-5.6 Sol | 251 | 39 (16%) | 2 of 3,336 |
+| Kimi K2.7 Code | 160 | 24 (15%) | 0 of 2,970 |
+| Kimi K3 | 143 | 47 (33%) | 0 of 2,573 |
+| **All six** | **1,023** | **223 (22%)** | **2 of 16,816** |
+| Claude Sonnet 4, in the 95 tasks of LiveMCPBench | 124 | 25 (20%) | 0 of 394 |
+
+- **Few tools make most of it.** 194 of the 223 are that one mistake with Notion. Of all other failed calls in these runs, 3 or 4 of 100 were known. The 25 in LiveMCPBench are all of one server for text files. So with most servers you will see nothing, and with one that misleads your agent you will see a lot.
+- **It takes some sessions.** After 5 runs with a server, 8% were known, after 10 runs 16%, and after 20 runs 21%.
+- **It does not take your own.** When each model learned from the runs of the other five instead, 238 calls were known, and 7 of 16,816 had the form of a mistake but worked. That is why `wrap` can know some already.
+- **What a model does with a hint is not measured yet.** The table says which mistakes `learn` knew, not how many an agent then avoids. And a failed call is not a failed task: most agents find the right way in the end, and a hint can only save the detour. [`hints.mjs`](../benchmark/hints.mjs) measures it with Claude Code and Notion's server, without an account of Notion. If you run it, please [tell what came out](https://github.com/AbderrhmanAbdellatif/toolcue/issues).
+
+[DESIGN.md](DESIGN.md#what-failed-calls-teach) says what counts as a mistake and what each rule brings, and [`mistakes.mjs`](../benchmark/mistakes.mjs) prints the numbers.
+
+### What it reads and keeps
+
+**What it reads.** The sessions of the last 90 days. The words count only once, from what is new since the last time. A mistake shows only over several sessions, so the calls of all 90 days are read each time. 1 GB of files took between two and three seconds.
 
 | Agent | Files |
 |---|---|
@@ -161,9 +206,13 @@ The gain without examples is 3.9 (1.3 to 6.5), 2.9 (1.6 to 4.1) and 4.2 (2.2 to 
 | Codex | `~/.codex/sessions` and `archived_sessions`, or those in `CODEX_HOME` |
 | Pi | `~/.pi/agent/sessions`, or `sessions` in `PI_CODING_AGENT_DIR` |
 
-`--agent codex` reads those of one agent. Other agents are not read. The [MCP gateway](../README.md#mcp-gateway) learns by itself.
+`--agent codex` reads those of one agent. Other agents are not read. The [MCP gateway](../README.md#mcp-gateway) learns the words by itself.
 
-**What it keeps.** Sessions are private, so only general words get out of them: those of [a list](../js/data/words.txt), and those in the names of the server's own tools. Names of people and customers, numbers, addresses, paths and keys stay behind, and so does any other word that is not on the list. Of a search it takes up to 12 words, of what the agent said up to six, and each description gets three such phrases at most. They are in `~/.toolcue/learned.json`, or in the folder of `TOOLCUE_HOME`, and only you can read them. Change the file as you like, or delete it to start again. `learn` sends nothing to anybody. The model gets the words with the descriptions, and so words from the sessions of one agent also reach the models of the others.
+**What it keeps.** Sessions are private, so only general words get out of them: those of [a list](../js/data/words.txt), and those in the names of the server's own tools. Names of people and customers, numbers, addresses, paths and keys stay behind, and so does any other word that is not on the list. Of a search it takes up to 12 words, of what the agent said up to six, and each description gets three such phrases at most.
+
+Of the calls that keep failing, it keeps the names of their arguments, if these are made of such words, too, and what kind of value was there, such as a list, a date or a full path. It never keeps the value, nor the text of the error. A hint is a fixed sentence with such names in it, so nothing that a server or a web page writes gets into it.
+
+All this is in `~/.toolcue/learned.json`, or in the folder of `TOOLCUE_HOME`, and only you can read it. Change the file as you like, or delete it to start again. If a hint is wrong, write `""` in its place, and it stays away. A mistake is forgotten when such a call works, or 90 days after the sessions no longer show it. `learn` sends nothing to anybody. The model gets words and hints with the descriptions, and so what comes from the sessions of one agent also reaches the models of the others.
 
 One thing can get through: a name that is also an everyday word, such as Bill, if the agent wrote it in small letters, or in a few words that all start with a capital. So look at the file before you give it to somebody.
 
@@ -173,7 +222,7 @@ An agent also speaks about what it has read, so a web page could get a word into
 
 ## What it changes
 
-- **Descriptions** get the examples after their first paragraph, because some clients cut long descriptions at the end. They cost about 20 words for each tool, and words from your past sessions about 17 more for each tool that has some. A description of up to 1,024 characters does not grow beyond that: OpenAI's API refused longer ones for years.
+- **Descriptions** get hints and examples after their first paragraph, because some clients cut long descriptions at the end. Examples cost about 20 words for each tool, words from your past sessions about 17 more for each tool that has some, and hints, three at most, about 15 for each of the few tools whose calls keep failing. A description of up to 1,024 characters does not grow beyond that: OpenAI's API refused longer ones for years.
 - **Parameters with odd names**, such as `$meta` in four tools of the MongoDB server. Agents leave out the whole tool, or a model provider refuses the request, if a name is not made of up to 64 of `a-z`, `A-Z`, `0-9`, `_`, `.` and `-`. Such a parameter moves into the description of the object that has it, and the model can still use it.
 - **Instructions**, if the entry of the server in your file has `"instructions"`. They are then in the place of those of the server. This helps in Codex, which adds them to the text of every tool: [short ones hide less](CHECK.md#keep-the-instructions-short). Read those of the server first, since the model no longer gets them.
 - **The list**, if the entry has `"disabledTools": ["delete_ticket"]`. These tools are not shown to your agent.
@@ -182,8 +231,8 @@ Nothing else changes. Calls, results, errors and all other messages pass as they
 
 ## When you do not need it
 
-- **Your agent shows all tools to its model.** Then the examples only cost tokens.
-- **You use the [MCP gateway](../README.md#mcp-gateway).** It knows the same searches and learns from the calls, and the model does not see the words.
+- **Your agent shows all tools to its model.** Then the examples only cost tokens. The hints can still help: `npx toolcue learn` says whether there are any for your servers.
+- **You use the [MCP gateway](../README.md#mcp-gateway).** It knows the same searches and learns from the calls, and the model does not see the words. It shows the hints for popular servers, but does not learn any.
 - **The server is yours.** Then put [examples into the descriptions](CHECK.md#what-helps), so everybody has them.
 
 ## What the numbers do not say

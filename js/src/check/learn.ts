@@ -1,6 +1,7 @@
 /**
  * `toolcue learn` reads the past sessions of the user's agents, and keeps the words that they used
- * when they needed a tool of an MCP server. `toolcue wrap` gives these words to the next sessions.
+ * when they needed a tool of an MCP server, and the mistakes that they made again and again when
+ * they called it. `toolcue wrap` gives both to the next sessions.
  */
 import { spawn } from "node:child_process";
 import { mkdirSync, rmSync, statSync } from "node:fs";
@@ -10,6 +11,7 @@ import { here, tilde, type Where } from "./hosts.js";
 import {
   ABOUT,
   add,
+  addMistakes,
   choose,
   learnedFile,
   readLearned,
@@ -30,6 +32,7 @@ const DAY = 24 * HOUR;
 const FIRST = 90 * DAY;
 const SERVERS = 12;
 const TOOLS = 3;
+const MISTAKES = 12;
 
 type Name = keyof typeof SOURCES;
 
@@ -83,6 +86,23 @@ function taught(learned: Learned): string[] {
   return [`Words for ${count(tools, "tool")} of ${count(servers.length, "server")}:`, ...lines];
 }
 
+/** The mistakes of the most sessions, and what to do instead. */
+function failing({ mistakes }: Learned): string[] {
+  const all = Object.entries(mistakes)
+    .flatMap(([server, tools]) =>
+      Object.entries(tools).flatMap(([tool, own]) => own.map((one) => ({ server, tool, ...one }))),
+    )
+    .filter(({ hint }) => hint !== "")
+    .sort((a, b) => b.sessions - a.sessions || b.calls - a.calls);
+  if (all.length === 0) return [];
+  const lines = all.slice(0, MISTAKES).map(({ server, tool, hint, calls, sessions }) => {
+    return `  ${server}, ${tool}: ${count(calls, "call")} in ${sessions} sessions\n    ${hint}`;
+  });
+  const more = all.length - MISTAKES;
+  if (more > 0) lines.push(`  and ${count(more, "more mistake")}`);
+  return ["Calls that failed the same way in several sessions, and what helps:", ...lines];
+}
+
 export async function learn({ agent, daily }: Options, where: Where = here()): Promise<number> {
   const names = Object.keys(SOURCES) as Name[];
   if (agent !== undefined && !(names as string[]).includes(agent)) {
@@ -105,7 +125,10 @@ export async function learn({ agent, daily }: Options, where: Where = here()): P
     const source: Source = SOURCES[name];
     const since = until[name] ?? new Date(now.getTime() - FIRST).toISOString();
     until[name] = now.toISOString();
-    const files = source.folders(where).flatMap((folder) => filesIn(folder, Date.parse(since)));
+    const changedSince = (time: number) =>
+      source.folders(where).flatMap((folder) => filesIn(folder, time));
+    // Words count once, but a mistake shows only if all sessions are seen together.
+    const files = changedSince(now.getTime() - FIRST);
     if (files.length === 0) continue;
     const sizes = files.map((path) => statSync(path, { throwIfNoEntry: false })?.size ?? 0);
     note(
@@ -120,23 +143,27 @@ export async function learn({ agent, daily }: Options, where: Where = here()): P
       }
     }
     sessions.push(...own);
-    lines.push(line(source, own));
+    if (changedSince(Date.parse(since)).length > 0) lines.push(line(source, own));
   }
   const servers = add({ servers: old?.servers ?? {} }, sessions);
+  const mistakes = addMistakes({ mistakes: old?.mistakes ?? {} }, sessions, now);
   const only = daily ? agent : old?.only;
-  const learned = { about: ABOUT, until, daily: daily || (old?.daily ?? false), only, servers };
+  const often = daily || (old?.daily ?? false);
+  const learned = { about: ABOUT, until, daily: often, only, servers, mistakes };
   if (old !== undefined || sessions.length > 0 || daily) writeLearned(file, learned);
   rmSync(busy(file), { recursive: true, force: true });
   const words = taught(learned);
+  const failed = failing(learned);
   if (lines.length === 0) {
     const whose = agent === undefined ? "Claude Code, Codex or Pi" : SOURCES[agent as Name].title;
     lines.push(`No new sessions of ${whose}.`);
   }
-  say([lines.join("\n"), words.join("\n")].filter(Boolean).join("\n\n"));
-  if (words.length === 0) return 0;
-  const often = learned.daily ? " It learns again by itself, once a day." : "";
+  const parts = [lines, failed, words].map((part) => part.join("\n"));
+  say(parts.filter(Boolean).join("\n\n"));
+  if (words.length + failed.length === 0) return 0;
+  const again = often ? " It learns again by itself, once a day." : "";
   say(
-    `\nKept in ${tilde(file, where)}, and nothing left this computer.\n"toolcue wrap" adds the best of them to the descriptions, when your agents start the next time.${often} To put your servers behind it: ${NPX} doctor --fix`,
+    `\nKept in ${tilde(file, where)}, and nothing left this computer.\n"toolcue wrap" adds the best of it to the descriptions, when your agents start the next time.${again} To put your servers behind it: ${NPX} doctor --fix`,
   );
   return 0;
 }

@@ -121,14 +121,18 @@ def test_finds_a_tool_by_searches_that_the_model_does_not_see(office):
     run({"office": office}, talk, searches=searches)
 
 
-def test_knows_what_agents_search_for_in_popular_servers(office):
-    names = ("git_add", "git_commit", "git_diff", "git_log", "git_status")
-    program = office["args"][0]
+def with_tools(server, *names):
+    """The server, but with tools of these names."""
+    program = server["args"][0]
     with open(program, encoding="utf-8") as file:
         content = file.read()
     tools = "".join(f'@mcp.tool()\ndef {name}() -> str:\n    """Run it."""\n\n' for name in names)
     with open(program, "w", encoding="utf-8") as file:
         file.write(re.sub(r"@mcp\.tool\(\).*(?=mcp\.run)", lambda _: tools, content, flags=re.DOTALL))
+
+
+def test_knows_what_agents_search_for_in_popular_servers(office):
+    with_tools(office, "git_add", "git_commit", "git_diff", "git_log", "git_status")
 
     async def talk(tools):
         found = (await tools.search("uncommitted changes"))["tools"]
@@ -141,13 +145,26 @@ def test_knows_what_agents_search_for_in_popular_servers(office):
     run({"office": office}, talk, searches={"git_status": [], "office/git_log": ["uncommitted changes"]})
 
 
+def test_tells_the_model_which_calls_always_fail(office):
+    with_tools(office, "read_text_file", "write_file", "edit_file", "list_directory", "move_file")
+
+    async def talk(tools):
+        found = (await tools.search(["read text file", "write file"]))["tools"]
+        assert {tool["name"]: tool["description"] for tool in found[:2]} == {
+            "read_text_file": "Run it.\nLearned from calls that failed: never give `head` and `tail` together.",
+            "write_file": "Run it.",
+        }
+
+    run({"files": office}, talk)
+
+
 def test_recognizes_popular_servers_by_their_tools():
     names = ["git_status", "git_log", "git_diff", "git_add", "git_commit"]
-    assert known("", names)["git_log"] and known("", [*names, *"abcde"])["git_log"]
+    assert known("", names)["searches"]["git_log"] and known("", [*names, *"abcde"])["searches"]["git_log"]
     assert not known("", [*names, *"abcdef"]) and not known("", names[1:])
     # Many servers have these two.
     assert not known("", ["search", "fetch"]) and not known("", ["fetch"]) and not known("", [])
-    assert known("mcp-fetch", ["fetch"])["fetch"]
+    assert known("mcp-fetch", ["fetch"])["searches"]["fetch"]
 
 
 def test_brings_the_tools_that_give_the_ids(office):

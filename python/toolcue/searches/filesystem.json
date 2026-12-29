@@ -1,6 +1,9 @@
 {
   "about": "https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem",
   "mcpServers": {"filesystem": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem@2.6.0", "."]}},
+  "hints": {
+    "read_text_file": {"head + tail": "never give `head` and `tail` together"}
+  },
   "searches": {
     "read_file": ["open file", "show file contents", "read text file", "view source code", "see what is in file", "first lines of log file"],
     "read_text_file": ["open file", "show file contents", "read text file", "view source code", "see what is in file", "first lines of log file"],

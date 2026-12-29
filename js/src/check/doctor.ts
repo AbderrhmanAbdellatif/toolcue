@@ -33,7 +33,7 @@ import {
   type Where,
 } from "./hosts.js";
 import { known } from "./known.js";
-import { learnedFile, readLearned, taughtFor, type Learned } from "./learned.js";
+import { hintsFor, learnedFile, readLearned, taughtFor, type Learned } from "./learned.js";
 import { prompt, section, type Diagnosis } from "./report.js";
 import { hasPlainParameters, SEARCHES, type Definition } from "./searches.js";
 
@@ -307,9 +307,13 @@ function diagnose(
     );
     const taught = learned === undefined ? {} : taughtFor(learned, listing.name, all);
     const words = searched.filter((tool) => Object.hasOwn(taught, tool.name)).length;
+    // These help also where the agent shows the tool without a search.
+    const helped = hintsFor(learned, listing.name, all, popular);
+    const failing = usable.map(({ name }) => name).filter((name) => Object.hasOwn(helped, name));
     const wrapped = isWrapped(entry.written);
     const version = versionIn(entry.written);
-    const outdated = wrapped && words > 0 && version !== VERSION ? version : undefined;
+    const isKnown = words + failing.length > 0;
+    const outdated = wrapped && isKnown && version !== VERSION ? version : undefined;
     let found = 0;
     for (const tool of searched) {
       if (popular !== undefined && Object.hasOwn(popular.searches, tool.name)) {
@@ -318,13 +322,15 @@ function diagnose(
       } else if (!wrapped) open.push(tool);
     }
     const odd = usable.filter(({ schema }) => !hasPlainParameters(schema)).map((tool) => tool.name);
-    const helps = !wrapped && searched.length > 0 && found + odd.length + words > 0;
+    const finds = searched.length > 0 && found + odd.length + words > 0;
+    const helps = !wrapped && (finds || failing.length > 0);
     // Without a command, there is nothing to put "wrap" before. In a plugin, an update would take it away.
     const plugin = helps && entry.plugin === true;
     const remote = helps && !plugin && entry.written.length === 0;
     if (helps && !plugin && !remote) worth.push(group);
     const direct = usable.length - searched.length;
-    return { name, tools: usable.length, direct, wrapped, outdated, words, odd, remote, plugin };
+    const past = { words, failing };
+    return { name, tools: usable.length, direct, wrapped, outdated, ...past, odd, remote, plugin };
   });
   const agents = host.search ? SEARCHES.filter(({ name }) => name === host.search) : SEARCHES;
   const report = tools.length > 0 ? check(tools, searches, [], agents) : null;
@@ -577,7 +583,7 @@ export async function doctor(options: Options, where: Where = here()): Promise<n
     print(one, where);
   });
   if (learned === undefined) {
-    say(`\n"${NPX} learn" reads the past sessions of your agents, and takes the words that they used for these tools.`);
+    say(`\n"${NPX} learn" reads the past sessions of your agents, and takes the words that they used for these tools and the calls that kept failing.`);
   }
   if (options.fix) return fix(diagnosed, options, where);
   const worth = new Map<string, string[]>();

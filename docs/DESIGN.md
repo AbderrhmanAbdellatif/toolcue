@@ -205,6 +205,46 @@ Tried and left out, with an earlier version of the rules above, so these numbers
 
 And if the phrases are given to other tools of the same past by chance, the 18 searches find five to nine points less than without them. So it is the right words that help, not more text.
 
+What an agent says before it repeats a call that has just failed is about the error, not about what the tool is for, so it teaches no words. The sessions above do not say which calls failed, so this has no part in the numbers.
+
+## What failed calls teach
+
+This is no part of the library either. `npx toolcue learn` compares the calls that failed with those that worked, and `toolcue wrap` says in the description what helps ([how to use it](WRAP.md#calls-that-keep-failing)).
+
+**Which calls count.** All calls of MCP tools in the files of the last 90 days that have an end. A call failed if the file says so. Some servers send an error as if it were a result, so it also failed if the answer begins with a word such as "Error", or with JSON that has a status of 400 or more or says that it is an error. Errors that are not about the arguments do not count: the user said no, a permission is missing, the server cannot be reached, it took too long, or there were too many requests.
+
+**The form of a call.** This is what is compared. It has the names of the arguments, up to three deep, and what kind of value each one has, such as `files[].path: text`. Servers tell some texts apart, so a text can also be a full path, a URL, a date, a time, a number, empty, or a word in capital or in small letters. Two arguments that were given together are a form too, such as `head + tail`. Names that are not made of [general words](../js/data/words.txt) are left out, because they may be those of projects and people.
+
+**What is a mistake.** A form that never worked, and with which calls failed in two or more sessions, if one of these is true:
+
+- In two of the sessions, the error names the argument. If an error names some of the forms of its call, it is about these, and the others are not suspected.
+- It is hardly chance. If a share `p` of all calls of the tool fails, then `n` calls that happen to have the same form all fail with `pⁿ`, and this has to be 5% at most.
+
+A name that all of three or more working calls have and the failed one lacks counts only if the error names it, and so do two arguments that were given together. If several forms can be the reason, it is the one of the most sessions, then of the most calls, then the simplest. The calls that it explains are put aside, and the rest is looked at again.
+
+**What helps.** The repair of a failed call is one of the next 20 calls of the same tool in the same session that worked: the one that shares the most values with it. If values moved the same way two or more times, this is the hint, such as from `type.paragraph` to `paragraph`. Values of less than eight characters do not count, because many calls have a `true` or a `text`. All this happens while a session is read, and no value is kept. If nothing moved, the hint names the kind that four of five working calls have there, such as "give `labels` as a list, not as text". Otherwise it only says that this has always failed.
+
+Agents also search in the text of a hint, and this does no harm. With examples and the hint, the 18 searches of [`toolcue check`](CHECK.md) show the tools of Notion's server for 55.6% of the searches instead of 54.9%, and those of the Filesystem server for 54% as before.
+
+What each rule brings, in the test of [WRAP.md](WRAP.md#calls-that-keep-failing). The last column says how many mistakes the seven models learn from all of their runs, in sum, and how many if it is drawn by lot which calls of a tool failed:
+
+| Version | Known, of 1,023: its own runs | The runs of the other five | Of 124 in LiveMCPBench | Worked, but have the form of a mistake | Learned, and by lot |
+|---|---:|---:|---:|---:|---:|
+| **As shipped** | 223 | 238 | 25 | 2, 7 and 0 | 32, 5.0 |
+| One session is enough | 258 | 243 | 25 | 42, 15 and 0 | 83, 31.7 |
+| Three sessions | 208 | 234 | 24 | 2, 1 and 0 | 23, 2.1 |
+| Only if the error names it | 223 | 238 | 25 | 2, 7 and 0 | 30, 4.8 |
+| Without the texts of the errors | 202 | 226 | 11 | 2, 0 and 0 | 20, 0.5 |
+| Without the limit of 5% | 229 | 238 | 34 | 2, 7 and 0 | 35, 8.3 |
+| Only the arguments, not what is in them | 215 | 231 | 0 | 0, 1 and 0 | 24, 0.5 |
+| Also names that are not general words | 223 | 238 | 25 | 2, 7 and 0 | 32, 5.0 |
+
+So the errors alone would do in this test. But without their texts it is still 202, and so it also works for a server whose errors say nothing. These settings were chosen with the same runs, so with other servers it can be a little less.
+
+**Tried and left out: calls that fail only together.** `create_directory` of the Filesystem server failed for 141 of 442 calls that the agent made at once with others, and for none of 29 that it made alone. Repeated later, each of the 141 worked. The hint would be to make one call at a time, but this costs more turns than it saves, and version 2.6.0 of the server no longer has the problem.
+
+**Others let a language model write such lines.** [ToolObserver](https://arxiv.org/abs/2602.15197) refines the documentation of tools with what their calls return, and [AT-AT](https://arxiv.org/abs/2610.34679) changes descriptions and tools with the traces of agents. A model can find more than these rules. It also needs a key, reads the sessions, and can put something wrong into a description, or something that a web page made it write.
+
 ## Same tools, same answer
 
 Results depend on the set of tools and never on the order in which they were added, replaced or removed. Equal scores are ordered by name, then by server. This matters because tool definitions are part of the prompt, and a prompt that changes loses its cache.

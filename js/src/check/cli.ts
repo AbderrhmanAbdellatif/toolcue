@@ -51,13 +51,14 @@ its search misses. It changes nothing.
   --project       also start the servers of files in this folder, without asking
   --prompt        print a prompt for the tools that have no searches
 
-Let your agent's past sessions teach which words it uses:
+Let your agent learn from its past sessions:
 
   toolcue learn
 
 This reads the sessions that Claude Code, Codex and Pi keep on this computer: what they
-searched for and said when they needed a tool of an MCP server. It keeps the general words
-of that for "toolcue wrap", and sends nothing anywhere.
+searched for and said when they needed a tool of an MCP server, and which calls failed the
+same way again and again. It keeps the general words of that, and what worked instead, for
+"toolcue wrap". It keeps no values, and sends nothing anywhere.
 
   --agent NAME    only claude-code, codex or pi
   --daily         from now on, also learn once a day, when a server behind wrap starts
@@ -69,6 +70,7 @@ Or put it there yourself. In the settings of your agent, start the server like t
 
 It passes everything on, but the descriptions get searches as examples: for popular servers
 those that toolcue knows, for a server from a file those in the file, and what "learn" found.
+They also say how to call the tool so that it does not fail as before.
 `;
 
 /** For `npx`, which may have to install the server first. */

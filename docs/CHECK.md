@@ -62,7 +62,7 @@ npx toolcue doctor --agent codex
 npx toolcue doctor --fix
 ```
 
-It reads the MCP settings of your agents, starts their servers as each agent does, and says for each server how often a search shows its tools, which tools are seldom found and with which words. It uses the searches that toolcue knows for [popular servers](WRAP.md#popular-servers); for others, `--prompt` prints a prompt that lets a model write some. For Codex, OpenCode and Pi it repeats their own search. Claude Code, Claude Desktop and Cursor do not publish theirs, and that of VS Code is not repeated, so there the numbers are the mean of the 18, as a guide. It changes nothing. After `npx toolcue learn`, it also says for how many tools [your past sessions](WRAP.md#learn-from-your-past-sessions) have words.
+It reads the MCP settings of your agents, starts their servers as each agent does, and says for each server how often a search shows its tools, which tools are seldom found and with which words. It uses the searches that toolcue knows for [popular servers](WRAP.md#popular-servers); for others, `--prompt` prints a prompt that lets a model write some. For Codex, OpenCode and Pi it repeats their own search. Claude Code, Claude Desktop and Cursor do not publish theirs, and that of VS Code is not repeated, so there the numbers are the mean of the 18, as a guide. It changes nothing. It also names the tools whose [calls keep failing](WRAP.md#calls-that-keep-failing), and after `npx toolcue learn` it says for how many tools [your past sessions](WRAP.md#learn-from-your-past-sessions) have words.
 
 `--fix` puts `npx -y toolcue@VERSION wrap --` before the command of the servers where [it helps](WRAP.md), with the version of `doctor` itself. It shows each change, asks, and keeps a copy of the old file next to it. Only your own settings change: for a file in a project folder, which others may use too, it says what to put there. First `npx` fetches toolcue once, because before npm 11.6.1 several servers that install it at the same moment can break its cache.
 
@@ -90,7 +90,7 @@ For the plugins of Claude Code, `doctor` asks `claude plugin list --json`, so `c
 `--fix` leaves these servers: the next update of the plugin would overwrite the change. To have `wrap` for one all the same, turn it off in `/mcp`, which Claude Code remembers for this project, and add your own:
 
 ```sh
-claude mcp add --scope user playwright -- npx -y toolcue@0.13.0 wrap -- npx @playwright/mcp@latest
+claude mcp add --scope user playwright -- npx -y toolcue@0.14.0 wrap -- npx @playwright/mcp@latest
 ```
 
 The words after the last `--` are the command in the plugin, as `claude plugin list --json` shows it. This is only for a command that does not use a file of the plugin (`${CLAUDE_PLUGIN_ROOT}`), whose folder changes with each update; a server with a URL needs [a program that makes a local one of it](WRAP.md#start). The tools then have other names, such as `mcp__playwright__…` instead of `mcp__plugin_playwright_playwright__…`, so rules and skills that name the old ones no longer match.
@@ -211,7 +211,7 @@ npx toolcue check toolcue.json --min 60
 As a GitHub Action, with the result in the summary of the run:
 
 ```yaml
-- uses: AbderrhmanAbdellatif/toolcue@v0.13.0
+- uses: AbderrhmanAbdellatif/toolcue@v0.14.0
   with:
     file: toolcue.json
     min: 60

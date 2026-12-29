@@ -1,13 +1,14 @@
 /**
  * What agents did, from the files that they keep of their sessions: what they searched for, what
- * they said, and which tools of MCP servers they called then. The formats are those of Claude Code,
- * Codex and Pi, December 2026.
+ * they said, which tools of MCP servers they called then, and which of the calls failed. The formats
+ * are those of Claude Code, Codex and Pi, December 2026.
  */
 import { createReadStream, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { prose, stem } from "../text.js";
 import { eachLine } from "./client.js";
 import type { Where } from "./hosts.js";
+import { formOf, pathsIn, repairOf, type Call } from "./mistakes.js";
 
 type Raw = Readonly<Record<string, unknown>>;
 
@@ -16,7 +17,20 @@ export type Step =
   | { readonly kind: "search"; readonly id: unknown; readonly text: string }
   | { readonly kind: "found"; readonly id: unknown; readonly tools: readonly string[] }
   | { readonly kind: "said"; readonly text: string }
-  | { readonly kind: "call"; readonly id: unknown; readonly tools: readonly string[] }
+  | {
+      readonly kind: "call";
+      readonly id: unknown;
+      readonly tools: readonly string[];
+      /** The arguments, if they can be read. */
+      readonly input?: unknown;
+    }
+  | {
+      readonly kind: "result";
+      readonly id: unknown;
+      /** Whether the server or the agent says that the call failed. */
+      readonly error: boolean;
+      readonly text: string;
+    }
   | { readonly kind: "answer" };
 
 /** A text that the agent wrote when it needed this tool. */
@@ -35,6 +49,8 @@ export interface Session {
   readonly searches: number;
   /** Searches that showed a tool that the agent then called. */
   readonly answered: number;
+  /** The calls of each tool whose arguments and end are known, also those that are not new. */
+  readonly made: ReadonlyMap<string, readonly Call[]>;
 }
 
 const isObject = (value: unknown): value is Raw =>
@@ -57,9 +73,23 @@ const inScript = (input: unknown) =>
 const SCRIPTS = new Set(["exec", "codemode"]);
 
 function call(id: unknown, name: string, input: unknown): Step {
-  const tools = isMcp(name) ? [name] : SCRIPTS.has(name) ? inScript(input) : [];
-  return { kind: "call", id, tools };
+  if (isMcp(name)) return { kind: "call", id, tools: [name], input };
+  return { kind: "call", id, tools: SCRIPTS.has(name) ? inScript(input) : [] };
 }
+
+const plainText = (content: unknown): string =>
+  typeof content === "string"
+    ? content
+    : objects(content)
+        .map((part) => text(part.text))
+        .join("\n");
+
+const result = (id: unknown, content: unknown, error: boolean): Step => ({
+  kind: "result",
+  id,
+  error,
+  text: plainText(content),
+});
 
 /** The tools that an answer lists, as references or as definitions in a text. */
 function listed(content: unknown): string[] {
@@ -74,9 +104,10 @@ function listed(content: unknown): string[] {
 function claudeCode({ type, message }: Raw): Step[] {
   const parts = isObject(message) ? objects(message.content) : [];
   if (type === "user") {
-    const found = parts.map(({ tool_use_id, content }): Step => {
-      return { kind: "found", id: tool_use_id, tools: listed(content) };
-    });
+    const found = parts.flatMap(({ tool_use_id: id, content, is_error }): Step[] => [
+      { kind: "found", id, tools: listed(content) },
+      result(id, content, is_error === true),
+    ]);
     return [...found, { kind: "answer" }];
   }
   if (type !== "assistant") return [];
@@ -91,8 +122,28 @@ function claudeCode({ type, message }: Raw): Step[] {
   });
 }
 
+const parsed = (json: unknown): unknown => {
+  try {
+    return JSON.parse(text(json));
+  } catch {
+    return undefined;
+  }
+};
+
+/** Codex says in an event of its own whether a call failed, in one of two forms. */
+function codexEvent({ type, call_id, result: own, item }: Raw): Step[] {
+  const isError = (value: unknown) => isObject(value) && value.isError === true;
+  if (type === "mcp_tool_call_end" && isObject(own)) {
+    return [result(call_id, own.Err, own.Err !== undefined || isError(own.Ok))];
+  }
+  if (type !== "item_completed" || !isObject(item) || item.type !== "McpToolCall") return [];
+  return [result(item.id, "", item.status === "failed" || isError(item.result))];
+}
+
 function codex({ type, payload }: Raw): Step[] {
-  if (type !== "response_item" || !isObject(payload)) return [];
+  if (!isObject(payload)) return [];
+  if (type === "event_msg") return codexEvent(payload);
+  if (type !== "response_item") return [];
   const { call_id: id } = payload;
   switch (payload.type) {
     case "message": {
@@ -113,13 +164,13 @@ function codex({ type, payload }: Raw): Step[] {
     case "function_call": {
       const { name, namespace } = payload;
       const full = namespace ? `${namespace}__${name}` : text(name);
-      return [call(id, full, payload.arguments)];
+      return [call(id, full, parsed(payload.arguments))];
     }
     case "custom_tool_call":
       return [call(id, text(payload.name), payload.input)];
     case "function_call_output":
     case "custom_tool_call_output":
-      return [{ kind: "answer" }];
+      return [result(id, payload.output, false), { kind: "answer" }];
     default:
       return [];
   }
@@ -128,9 +179,13 @@ function codex({ type, payload }: Raw): Step[] {
 function pi({ type, message }: Raw): Step[] {
   if (type !== "message" || !isObject(message)) return [];
   if (message.role === "toolResult") {
-    const { details, toolCallId: id } = message;
+    const { details, toolCallId: id, content, isError } = message;
     const loaded = isObject(details) && Array.isArray(details.loaded) ? details.loaded : [];
-    return [{ kind: "found", id, tools: loaded.map(String) }, { kind: "answer" }];
+    return [
+      { kind: "found", id, tools: loaded.map(String) },
+      result(id, content, isError === true),
+      { kind: "answer" },
+    ];
   }
   if (message.role !== "assistant") return [{ kind: "answer" }];
   return objects(message.content).flatMap((part): Step[] => {
@@ -212,6 +267,41 @@ function isSame(one: string, other: string): boolean {
   return shared > 0 && shared >= SAME * (a.size + b.size - shared);
 }
 
+/** Some servers send an error as if it were a result. */
+const LOOKS_FAILED = [
+  /^\s*(?:#+ )?(?:(?:mcp|tool|input|validation|server|api|http|query|internal) ){0,3}(?:error|failed|failure)\b/i,
+  /^\s*\{\s*"(?:status|statusCode|code)":\s*[45]\d\d\b/,
+  /^\s*\{\s*"(?:object|type|status)":\s*"error"/,
+  /^\s*\{\s*"errors?":\s*(?!\s|null|false|""|\[\s*\]|\{\s*\})/,
+  /^\s*\{\s*"(?:success|ok)":\s*false/,
+  /^\s*\{\s*"isError":\s*true/,
+];
+
+/** Such errors are not about the arguments. */
+const NOT_THE_CALL = new RegExp(
+  `\\b(?:${[
+    "the user|permission|approv\\w+|interrupted|aborted|cancell?ed",
+    "unauthori[sz]ed|forbidden|bad credentials|authentica\\w+|log(?:ged)? in|sign(?:ed)? in|expired",
+    "tim(?:ed?|ing) ?out|time-?out|rate limit|too many requests|quota|overloaded|try again later",
+    "connection|(?:not |dis)connected|network|unavailable|fetch failed|socket hang up|bad gateway",
+    "econn\\w+|enotfound|etimedout|eai_again|server error|something went wrong",
+  ].join("|")})\\b`,
+  "i",
+);
+/** So much of an error counts, and so much of its start says of which kind it is. */
+const ERROR = 4000;
+const START = 500;
+
+interface Made {
+  readonly tool: string;
+  readonly form: ReturnType<typeof formOf>;
+  readonly made: number;
+  answered: number;
+  failed: boolean;
+  /** What came back. Codex says separately whether the call failed. */
+  text: string;
+}
+
 /**
  * Finds out what the texts of an agent meant. A search meant a tool that it showed and that was
  * called next, and so did the searches before it that asked the same in other words and did not show
@@ -225,12 +315,23 @@ export class Reader {
   /** The last search, if nothing was called since. */
   #last: Asked | undefined;
   #calls = 0;
+  readonly #made = new Map<unknown, Made>();
+  #time = 0;
+  /** The tools whose last call failed. */
+  readonly #failing = new Set<string>();
+  /** Whether a call since the last answer repeats one that failed. */
+  #again = false;
   #said = "";
   #called = new Set<string>();
 
   /** Steps that are not new only say what the next ones mean. */
   read(step: Step, isNew = true): void {
-    if (step.kind === "call") return this.#call(step.tools, isNew);
+    if (step.kind === "call") {
+      const [tool] = step.tools;
+      if (tool !== undefined && isObject(step.input)) this.#begin(step.id, tool, step.input);
+      return this.#call(step.tools, isNew);
+    }
+    if (step.kind === "result") return this.#finish(step.id, step.error, step.text);
     if (step.kind === "found") {
       const search = this.#searches.findLast(({ id }) => id === step.id);
       if (search === undefined) return;
@@ -252,13 +353,49 @@ export class Reader {
     this.#close();
     // Agents also search for tools of their own.
     const searches = this.#searches.filter(({ shown }) => shown.length === 0 || shown.some(isMcp));
+    const made = new Map<string, Call[]>();
+    const ended = [...this.#made.values()].filter(({ answered, failed, text }) => {
+      return answered > 0 && !(failed && NOT_THE_CALL.test(text.slice(0, START)));
+    });
+    const worked = ended.filter(({ failed }) => !failed);
+    for (const { tool, form, failed, text, answered } of ended) {
+      const { places, ...own } = form;
+      const calls = made.get(tool) ?? [];
+      made.set(tool, calls);
+      if (!failed) {
+        calls.push({ ...own, failed });
+        continue;
+      }
+      const later = worked.filter((one) => one.tool === tool && one.made > answered);
+      const repair = repairOf(
+        places,
+        later.map(({ form }) => form.places),
+      );
+      calls.push({ ...own, failed, named: pathsIn(text), repair });
+    }
     return {
       lessons: this.#lessons,
       tools: this.#tools,
       calls: this.#calls,
       searches: searches.length,
       answered: searches.filter(({ meant }) => meant.size > 0).length,
+      made,
     };
+  }
+
+  #begin(id: unknown, tool: string, input: Raw): void {
+    const form = formOf(input);
+    this.#made.set(id, { tool, form, made: ++this.#time, answered: 0, failed: false, text: "" });
+  }
+
+  #finish(id: unknown, error: boolean, text: string): void {
+    const call = this.#made.get(id);
+    if (call === undefined) return;
+    if (call.answered === 0) call.answered = ++this.#time;
+    call.failed ||= error || LOOKS_FAILED.some((looks) => looks.test(text));
+    if (call.failed) this.#failing.add(call.tool);
+    else this.#failing.delete(call.tool);
+    call.text = `${call.text} ${text.slice(0, ERROR)}`.trim();
   }
 
   #call(tools: readonly string[], isNew: boolean): void {
@@ -267,6 +404,7 @@ export class Reader {
       if (!isNew) continue;
       this.#calls++;
       this.#called.add(tool);
+      this.#again ||= this.#failing.has(tool);
       const search = this.#searches.findLast(({ shown }) => shown.includes(tool));
       if (search === undefined || search.meant.has(tool)) continue;
       search.meant.add(tool);
@@ -280,11 +418,13 @@ export class Reader {
 
   #close(): void {
     const [tool, ...others] = this.#called;
-    if (this.#said !== "" && tool !== undefined && others.length === 0) {
+    // Before it repeats a call, an agent speaks about the error, not about what the tool is for.
+    if (this.#said !== "" && tool !== undefined && others.length === 0 && !this.#again) {
       this.#lessons.push({ tool, text: this.#said, from: "said" });
     }
     this.#said = "";
     this.#called = new Set();
+    this.#again = false;
   }
 }
 

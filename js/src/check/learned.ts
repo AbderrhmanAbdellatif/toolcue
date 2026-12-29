@@ -1,16 +1,25 @@
 /**
  * What the past sessions of the user's agents teach about their tools. Agents say the same things
- * again when they need a tool again, so their words help to find it.
+ * again when they need a tool again, so their words help to find it. They also make the same
+ * mistakes again when they call it.
  */
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { prose, stem } from "../text.js";
 import type { Wanted } from "./check.js";
+import { isGeneral } from "./general.js";
 import type { Where } from "./hosts.js";
-import type { Lesson } from "./sessions.js";
+import type { Known as Popular } from "./known.js";
+import { hasForm, mistakesIn, type Mistake } from "./mistakes.js";
+import type { Lesson, Session } from "./sessions.js";
 
 /** For each phrase, in how many sessions an agent used it. */
 type Phrases = Readonly<Record<string, number>>;
+
+/** A mistake, and the day on which the sessions still showed it. */
+export interface Known extends Mistake {
+  readonly last: string;
+}
 
 export interface Learned {
   readonly about: string;
@@ -22,10 +31,12 @@ export interface Learned {
   readonly only?: string | undefined;
   /** Servers, their tools and the phrases for each. Tools without phrases say which server it is. */
   readonly servers: Readonly<Record<string, Readonly<Record<string, Phrases>>>>;
+  /** Servers, their tools and what kept failing with each. */
+  readonly mistakes: Readonly<Record<string, Readonly<Record<string, readonly Known[]>>>>;
 }
 
 export const ABOUT =
-  "Words that your agents used for these tools, from your past sessions, by `toolcue learn`. `toolcue wrap` adds the best to the descriptions that your agents get. You can delete any of it.";
+  "What your agents said when they needed these tools, and the mistakes that they made again and again when they called them. It is from your past sessions, by `toolcue learn`. `toolcue wrap` puts the best of it into the descriptions that your agents get. You can change or delete any of it. A mistake with an empty hint stays empty.";
 
 /** What a tool has to say about itself. */
 export interface Tool {
@@ -42,28 +53,17 @@ const LENGTH = { search: 12, said: 6 };
 /** Many words count less, and two of the same worth do not need the longer phrase. */
 const COST = 0.05;
 
+/** So many hints go into the description of a tool. */
+const HINTS = 3;
+/** So long a mistake counts after the sessions no longer show it. */
+const REMEMBERED = 90 * 24 * 3_600_000;
+
 /** Words with which an agent talks about its own work. */
 const FILLERS = new Set(
   `again alright approach attempt begin check continue different directly excellent finally first
   going good got great instead look more next now ok okay one perfect proceed quickly ready right
   see several start step sure tool tools try trying use using way work`.split(/\s+/),
 );
-
-let general:
-  { readonly words: ReadonlySet<string>; readonly stems: ReadonlySet<string> } | undefined;
-
-/** Endings that make a name such as "Carter" look like a form of "cart". */
-const LIKE_A_NAME = /[eo]r$/;
-
-/** Whether the word is on the list of general words, in this form or in another one. */
-function isGeneral(word: string): boolean {
-  if (general === undefined) {
-    const text = readFileSync(new URL("../../data/words.txt", import.meta.url), "utf8");
-    const words = text.split(/\s+/).filter(Boolean);
-    general = { words: new Set(words), stems: new Set(words.map(stem)) };
-  }
-  return general.words.has(word) || (general.stems.has(stem(word)) && !LIKE_A_NAME.test(word));
-}
 
 const stemsOf = (text: string) => new Set(prose(text).map(stem));
 
@@ -156,6 +156,49 @@ export function add(
   );
 }
 
+/**
+ * The mistakes that the sessions show, and those from before that they do not disprove. An agent
+ * that follows a hint does not make the mistake anymore, so it is not seen for a while.
+ */
+export function addMistakes(
+  { mistakes }: Pick<Learned, "mistakes">,
+  sessions: readonly Pick<Session, "made">[],
+  now: Date,
+): Learned["mistakes"] {
+  const last = now.toISOString().slice(0, 10);
+  const known = new Map(
+    Object.entries(mistakes).flatMap(([server, tools]) =>
+      Object.entries(tools).map(
+        ([tool, own]) => [`mcp__${server}__${tool}` as string, own] as const,
+      ),
+    ),
+  );
+  const all = new Map<string, Map<string, readonly Known[]>>();
+  for (const name of new Set([
+    ...known.keys(),
+    ...sessions.flatMap(({ made }) => [...made.keys()]),
+  ])) {
+    const [server, tool] = partsOf(name) ?? [];
+    if (server === undefined || tool === undefined) continue;
+    const calls = sessions.map(({ made }) => made.get(name) ?? []);
+    const before = known.get(name) ?? [];
+    const seen = mistakesIn(calls).map((mistake) => {
+      const muted = before.some(({ form, hint }) => form === mistake.form && hint === "");
+      return { ...mistake, ...(muted && { hint: "" }), last };
+    });
+    const worked = calls.flat().filter(({ failed }) => !failed);
+    const kept = before.filter(
+      (one) =>
+        !seen.some(({ form }) => form === one.form) &&
+        now.getTime() - Date.parse(one.last) < REMEMBERED &&
+        !worked.some((call) => hasForm(call, one.form)),
+    );
+    if (seen.length + kept.length === 0) continue;
+    all.set(server, (all.get(server) ?? new Map()).set(tool, [...seen, ...kept]));
+  }
+  return Object.fromEntries([...all].map(([server, tools]) => [server, Object.fromEntries(tools)]));
+}
+
 interface Spread {
   readonly of: (stem: string) => number;
   readonly all: number;
@@ -231,25 +274,33 @@ function same(one: string, other: string): boolean {
 }
 
 /**
- * What was learned for the tools of this server. It is recognized by the names of its tools, because
- * it does not know its name in the settings of the agent.
+ * What the sessions call this server and its tools. It is recognized by the names of the tools,
+ * because it does not know its name in the settings of the agent.
  */
-export function taughtFor(learned: Learned, name: string, tools: readonly Tool[]): Wanted {
+function* named<Own extends Tool>(
+  { servers }: Learned,
+  name: string,
+  tools: readonly Own[],
+): Generator<[server: string, tool: string, own: Own]> {
   const listed = new Map(tools.map((tool) => [plain(tool.name), tool]));
-  const phrases = new Map<Tool, Map<string, number>>();
-  for (const [server, own] of Object.entries(learned.servers)) {
+  for (const [server, own] of Object.entries(servers)) {
     const names = Object.keys(own);
     const shared = names.filter((tool) => listed.has(plain(tool)));
     if (2 * shared.length < names.length || !(shared.some(isTelling) || same(server, name)))
       continue;
-    for (const from of shared) {
-      const tool = listed.get(plain(from))!;
-      const all = phrases.get(tool) ?? new Map<string, number>();
-      for (const [text, times] of Object.entries(own[from]!)) {
-        all.set(text, (all.get(text) ?? 0) + times);
-      }
-      phrases.set(tool, all);
+    for (const tool of shared) yield [server, tool, listed.get(plain(tool))!];
+  }
+}
+
+/** The words for the tools of a server. */
+export function taughtFor(learned: Learned, name: string, tools: readonly Tool[]): Wanted {
+  const phrases = new Map<Tool, Map<string, number>>();
+  for (const [server, from, tool] of named(learned, name, tools)) {
+    const all = phrases.get(tool) ?? new Map<string, number>();
+    for (const [text, times] of Object.entries(learned.servers[server]![from]!)) {
+      all.set(text, (all.get(text) ?? 0) + times);
     }
+    phrases.set(tool, all);
   }
   if (phrases.size === 0) return {};
   const others = spread(learned.servers);
@@ -257,6 +308,37 @@ export function taughtFor(learned: Learned, name: string, tools: readonly Tool[]
     [...phrases]
       .map(([tool, own]) => [tool.name, choose(tool, own, others)] as const)
       .filter(([, chosen]) => chosen.length > 0),
+  );
+}
+
+/**
+ * How to call the tools of a server so that they do not fail as before: what the sessions of the
+ * user show, and then what is known about a popular server.
+ */
+export function hintsFor(
+  learned: Learned | undefined,
+  name: string,
+  tools: readonly Tool[],
+  popular?: Popular,
+): Wanted {
+  const mistakes = new Map<string, Known[]>();
+  for (const [server, from, tool] of learned ? named(learned, name, tools) : []) {
+    const own = learned!.mistakes[server];
+    if (own === undefined || !Object.hasOwn(own, from)) continue;
+    mistakes.set(tool.name, [...(mistakes.get(tool.name) ?? []), ...own[from]!]);
+  }
+  return Object.fromEntries(
+    tools.flatMap(({ name: tool }) => {
+      const own = (mistakes.get(tool) ?? []).sort((a, b) => b.sessions - a.sessions);
+      const common = Object.hasOwn(popular?.hints ?? {}, tool) ? popular!.hints![tool]! : {};
+      const hints = {
+        ...Object.fromEntries(own.map(({ form, hint }) => [form, hint])),
+        ...common,
+        ...Object.fromEntries(own.filter(({ hint }) => hint === "").map(({ form }) => [form, ""])),
+      };
+      const chosen = [...new Set(Object.values(hints).filter(Boolean))].slice(0, HINTS);
+      return chosen.length > 0 ? [[tool, chosen]] : [];
+    }),
   );
 }
 
@@ -274,6 +356,12 @@ function only<Type>(value: unknown, type: "string" | "number"): Record<string, T
   >;
 }
 
+const isKnown = (value: unknown): value is Known => {
+  const own = Object.fromEntries(entries(value));
+  const texts = [own.form, own.hint, own.last].every((one) => typeof one === "string");
+  return texts && [own.calls, own.sessions].every((one) => typeof one === "number");
+};
+
 /** What the file holds, or nothing if there is none. */
 export function readLearned(file: string): Learned | undefined {
   let text: string;
@@ -284,7 +372,8 @@ export function readLearned(file: string): Learned | undefined {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     throw error;
   }
-  const { until, daily, only: agent, servers } = JSON.parse(text) as Record<string, unknown>;
+  const own = JSON.parse(text) as Record<string, unknown>;
+  const { until, daily, only: agent, servers, mistakes } = own;
   const times = Object.entries(only<string>(until, "string"));
   return {
     about: ABOUT,
@@ -296,6 +385,17 @@ export function readLearned(file: string): Learned | undefined {
         server,
         Object.fromEntries(
           entries(tools).map(([tool, phrases]) => [tool, only<number>(phrases, "number")]),
+        ),
+      ]),
+    ),
+    mistakes: Object.fromEntries(
+      entries(mistakes).map(([server, tools]) => [
+        server,
+        Object.fromEntries(
+          entries(tools).map(([tool, own]) => [
+            tool,
+            Array.isArray(own) ? own.filter(isKnown) : [],
+          ]),
         ),
       ]),
     ),

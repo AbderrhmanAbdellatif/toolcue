@@ -1,8 +1,8 @@
-import { withExamples, withPlainNames } from "./better.js";
+import { withExamples, withHints, withPlainNames } from "./better.js";
 import type { Wanted } from "./check.js";
 import { eachLine, launch, NPX, type Server } from "./client.js";
 import { known } from "./known.js";
-import { taughtFor, type Learned } from "./learned.js";
+import { hintsFor, taughtFor, type Learned } from "./learned.js";
 import type { Schema } from "./searches.js";
 
 const isObject = (value: unknown): value is Schema =>
@@ -55,8 +55,8 @@ export async function wrap(
 }
 
 /**
- * Improves the messages of a server that describe its tools: descriptions get searches as examples,
- * and parameters lose names that some agents do not take.
+ * Improves the messages of a server that describe its tools: descriptions get searches as examples
+ * and hints from calls that failed, and parameters lose names that some agents do not take.
  */
 export function improver(
   name: string,
@@ -78,6 +78,7 @@ export function improver(
       description: textIn(tool, "description"),
     }));
     const taught = learned && taughtFor(learned, name || about, definitions);
+    const hints = hintsFor(learned, name || about, definitions, popular);
     const tools = all.filter((tool) => !disabledTools.includes(tool.name));
     const textsOf = (tool: Tool) =>
       own(searches, tool.name) ??
@@ -85,22 +86,32 @@ export function improver(
         ...(own(taught, tool.name) ?? []),
         ...(own(popular?.searches, tool.name) ?? []),
       ];
+    const hintsOf = (tool: Tool) => own(hints, tool.name) ?? [];
     const having = tools.filter((tool) => textsOf(tool).length > 0).length;
+    const hinted = tools.filter((tool) => hintsOf(tool).length > 0).length;
+    const what: string[] = [];
     if (having > 0) {
       const from = popular === undefined ? "" : ` (${popular.server})`;
       const words = tools.filter((tool) => own(taught, tool.name) !== undefined).length;
       const past = words === 0 ? "" : `, ${words} of them words from your past sessions`;
-      say(`${having} of ${tools.length} tools have examples${from}${past}`);
-    } else if (tools.length > 0) {
+      what.push(`${having} of ${tools.length} tools have examples${from}${past}`);
+    }
+    if (hinted > 0) {
+      what.push(`${hinted} of ${tools.length} tools have hints from calls that failed`);
+    }
+    if (what.length > 0) say(what.join(". "));
+    else if (tools.length > 0) {
       say(
         `there are no examples for these tools. "${NPX} learn" takes words from your past sessions, and "${NPX} check" helps to write some`,
       );
     }
     return tools.map((tool) => {
       const texts = textsOf(tool);
+      const text = textIn(tool, "description");
+      const better = withExamples(withHints(text, hintsOf(tool)), texts);
       return {
         ...tool,
-        ...(texts.length > 0 && { description: withExamples(textIn(tool, "description"), texts) }),
+        ...(better !== text && { description: better }),
         ...("inputSchema" in tool && { inputSchema: withPlainNames(tool.inputSchema) }),
       };
     });

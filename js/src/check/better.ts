@@ -10,25 +10,36 @@ const wordsOf = (text: string) =>
   ` ${(text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).join(" ")} `;
 
 /**
- * A description with searches for its tool as examples. They follow its first paragraph, because
- * some clients cut long descriptions at the end.
+ * A description with a line that has as many of the texts as fit. It follows the first paragraph,
+ * because some clients cut long descriptions at the end.
  */
-export function withExamples(description: string, searches: readonly string[]): string {
+function withLine(description: string, start: string, texts: readonly string[]): string {
   const text = description.trimEnd();
-  const known = wordsOf(text);
   const paragraph = /\n[^\S\n]*\n/.exec(text)?.index ?? text.length;
   let better = description;
-  const examples: string[] = [];
-  for (const search of searches) {
-    if (known.includes(wordsOf(search))) continue;
-    examples.push(search.trim());
-    const line = `For example: ${examples.join("; ")}.`;
-    const start = [text.slice(0, paragraph), line].filter(Boolean).join("\n");
-    if (text.length <= LONG && start.length + text.length - paragraph > LONG) break;
-    better = start + text.slice(paragraph);
+  for (let many = 1; many <= texts.length; many++) {
+    const line = `${start}: ${texts.slice(0, many).join("; ")}.`;
+    const first = [text.slice(0, paragraph), line].filter(Boolean).join("\n");
+    if (text.length <= LONG && first.length + text.length - paragraph > LONG) break;
+    better = first + text.slice(paragraph);
   }
   return better;
 }
+
+/** A description with searches for its tool as examples. */
+export function withExamples(description: string, searches: readonly string[]): string {
+  const known = wordsOf(description);
+  const others = searches.filter((search) => !known.includes(wordsOf(search)));
+  return withLine(
+    description,
+    "For example",
+    others.map((search) => search.trim()),
+  );
+}
+
+/** A description that says how to call the tool so that it does not fail as before. */
+export const withHints = (description: string, hints: readonly string[]): string =>
+  withLine(description, "Learned from calls that failed", hints);
 
 /**
  * A schema without the parameters whose names make some agents leave out the whole tool. It allows

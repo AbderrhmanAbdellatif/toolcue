@@ -35,7 +35,7 @@ An agent with many MCP servers cannot send every tool definition to the model on
 | MCP servers in an agent with a tool search, such as Codex | `npx -y toolcue wrap --` [before the command of a server](#your-agent-does-not-find-a-tool) |
 | Your own MCP server, which agents should find | `npx toolcue check`, [a check without a model](#do-agents-find-your-tools) |
 | An agent with MCP servers, and you want to know what it misses | `npx toolcue doctor`, [it reads the settings of your agent](docs/CHECK.md#your-own-agent) |
-| An agent that has used your MCP servers for a while | `npx toolcue learn`, [its past sessions teach which words it uses](docs/WRAP.md#learn-from-your-past-sessions) |
+| An agent that has used your MCP servers for a while | `npx toolcue learn`, [its past sessions teach which words it uses and which calls keep failing](docs/WRAP.md#learn-from-your-past-sessions) |
 | An MCP client without a tool search, such as LM Studio | `uvx "toolcue[mcp]"`, [one server in front of all others](#mcp-gateway) |
 | Rust | `cargo add toolcue`, then the example below |
 | AI SDK | `npm install toolcue`, [one argument](#ai-sdk) |
@@ -98,7 +98,10 @@ They have examples of what agents search for, such as "uncommitted changes" for 
 
 This is with the examples in all 525 tools at once, and with the searches of three models that had not seen them. [WRAP.md](docs/WRAP.md) has all numbers, what they do not say, and how to add a server.
 
-**Your agent's past sessions help too.** `npx toolcue learn` reads the session files that Claude Code, Codex and Pi keep on your computer, and takes the words that your agent used right before it called a tool. `wrap` adds them to the description of this tool, for every server, and you write nothing. It keeps general words only, and sends nothing to anybody. On new tasks, a needed tool was then shown 3 to 4 points more often ([more](docs/WRAP.md#learn-from-your-past-sessions)).
+**Your agent's past sessions help too.** `npx toolcue learn` reads the session files that Claude Code, Codex and Pi keep on your computer, and `wrap` puts what it finds into the descriptions. This works for every server, and you write nothing. It keeps general words only, and sends nothing to anybody.
+
+- [The words](docs/WRAP.md#the-words) that your agent used right before it called a tool. On new tasks, a needed tool was then shown 3 to 4 points more often.
+- What helps with [calls that keep failing](docs/WRAP.md#calls-that-keep-failing). In 759 public runs of six models of 2026, 22% of the failed calls were a mistake that `learn` knew from other runs of the same model. Most of them come from one tool of Notion's server: its definition misled the agent in 49 of the 52 runs that used it. `wrap` knows this one without any sessions.
 
 ## Do agents find your tools?
 
@@ -656,7 +659,7 @@ It tells the model [how to search](#tell-the-model-how-to-search), and a search 
 
 - **Local and remote servers.** If a remote server wants you to sign in, your browser opens, and the sign-in is kept in `~/.toolcue`. A server that stopped is started again, one that does not start stops no other, and new tools of a server are found at once.
 - **It learns.** When a tool that a search showed did its work, later searches with the same words find it. `lessons.jsonl` keeps [these lessons](#it-learns-from-use) for the next start, and a team can share the file. It holds what the model searched for. Without it, the gateway forgets them at the end.
-- **It knows more than the definitions.** For [popular servers](docs/WRAP.md#popular-servers), a search also finds the tools by what agents usually search for, and the model reads no word more. In the [test with 69 of them](docs/WRAP.md#what-it-brings), its search then showed a needed tool for 73% instead of 63% of the searches of a recorded agent. For other servers, put your own `"searches"` into the file, [as for the check](docs/CHECK.md#start).
+- **It knows more than the definitions.** For [popular servers](docs/WRAP.md#popular-servers), a search also finds the tools by what agents usually search for, and the model reads no word more. In the [test with 69 of them](docs/WRAP.md#what-it-brings), its search then showed a needed tool for 73% instead of 63% of the searches of a recorded agent. Where agents often call a tool of such a server in a way that always fails, the definition [says what helps](docs/WRAP.md#calls-that-keep-failing). For other servers, put your own `"searches"` into the file, [as for the check](docs/CHECK.md#start).
 - **You decide what is there.** A server with `"disabled": true` stays off, and so do the tools in its `"disabledTools": ["delete_file"]`.
 
 What to know before:

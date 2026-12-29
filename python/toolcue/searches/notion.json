@@ -1,6 +1,11 @@
 {
   "about": "https://github.com/makenotion/notion-mcp-server",
   "mcpServers": {"notion": {"command": "npx", "args": ["-y", "@notionhq/notion-mcp-server@2.7.0"]}},
+  "hints": {
+    "API-update-a-block": {
+      "type: an object": "give the new content as an argument that is named after the type of the block, such as `paragraph` or `to_do`, not inside `type`"
+    }
+  },
   "searches": {
     "API-get-user": ["look up notion user", "get person's email", "who is this user", "find member profile", "user details by id", "notion account info"],
     "API-get-users": ["list workspace members", "all notion users", "who is in my workspace", "find teammate id", "get people in notion", "show team members"],
