@@ -1,0 +1,54 @@
+# Compares what the packages depend on with the lists of known problems. A problem can become known
+# without any change here, so this also runs once a week.
+name: Dependencies
+
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["**/Cargo.toml", "deny.toml", "js/package*.json", "python/pyproject.toml", ".github/workflows/audit.yml"]
+  pull_request:
+    paths: ["**/Cargo.toml", "deny.toml", "js/package*.json", "python/pyproject.toml", ".github/workflows/audit.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo install cargo-deny --locked
+      - run: cargo deny check
+      - run: cargo deny check --config ../deny.toml
+        working-directory: python
+
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      # The extra that people run as a program. The others belong to their frameworks.
+      - run: pip install pip-audit "./python[mcp]"
+      - run: pip-audit
+
+  npm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm audit
+        working-directory: js

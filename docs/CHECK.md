@@ -47,7 +47,7 @@ npx toolcue check toolcue.json
 - `${NAME}` and `${NAME:-default}` are environment variables. A server from a file gets the variables in its `"env"` and the usual ones, such as `PATH`. A server after `--` gets all of yours.
 - Instead of `"mcpServers"`, the file can have `"tools"`, the list from an answer to `tools/list`. The name and the instructions of the server can be there as `"server"` and `"instructions"`.
 - The same text for two tools means that either of them is right.
-- `"instructions"` and `"disabledTools"` in the entry of a server show the result with other instructions and without some tools.
+- `"instructions"`, `"enabledTools"`, `"disabledTools"` and `"readOnly"` in the entry of a server show the result with other instructions and without some tools.
 - Write searches in every language in which your users write. Two of the 18 searches read only the letters a to z.
 
 Real searches are better than those of a model. If your server or client has logs of them, use these.

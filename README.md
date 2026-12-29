@@ -660,11 +660,13 @@ It tells the model [how to search](#tell-the-model-how-to-search), and a search 
 - **Local and remote servers.** If a remote server wants you to sign in, your browser opens, and the sign-in is kept in `~/.toolcue`. A server that stopped is started again, one that does not start stops no other, and new tools of a server are found at once.
 - **It learns.** When a tool that a search showed did its work, later searches with the same words find it. `lessons.jsonl` keeps [these lessons](#it-learns-from-use) for the next start, and a team can share the file. It holds what the model searched for. Without it, the gateway forgets them at the end.
 - **It knows more than the definitions.** For [popular servers](docs/WRAP.md#popular-servers), a search also finds the tools by what agents usually search for, and the model reads no word more. In the [test with 69 of them](docs/WRAP.md#what-it-brings), its search then showed a needed tool for 73% instead of 63% of the searches of a recorded agent. Where agents often call a tool of such a server in a way that always fails, the definition [says what helps](docs/WRAP.md#calls-that-keep-failing). For other servers, put your own `"searches"` into the file, [as for the check](docs/CHECK.md#start).
-- **You decide what is there.** A server with `"disabled": true` stays off, and so do the tools in its `"disabledTools": ["delete_file"]`.
+- **You decide what is there.** A server with `"disabled": true` stays off, and so do the tools in its `"disabledTools": ["delete_*"]`. With `"enabledTools"` only the named ones are on, and with `"readOnly": true` those that say that they change nothing. What is off is not found, and a call of it does not reach the server.
+- **No server changes its tools behind your back.** `--lock tools.lock.json --accept` writes down how all tools are defined, for you or your team to read. Started with `--lock tools.lock.json`, the gateway holds back each tool that is new or has changed, until somebody accepts it.
+- **It can say what happened.** `--audit calls.jsonl` adds a line for each search and call: when, which tool, and how it ended, but not what was in it. [How the protection is built](docs/SECURITY_ARCHITECTURE.md), [what it cannot stop](docs/THREAT_MODEL.md), [what is kept](docs/PRIVACY.md), and a [checklist for production](docs/DEPLOYMENT.md).
 
 What to know before:
 
-- Your client now asks you about `call_tool`, not about each tool behind it. If you allow it for good, you allow them all. So disable the tools that no model should call.
+- Your client now asks you about `call_tool`, not about each tool behind it. If you allow it for good, you allow them all. So turn off the tools that no model should call, and start the gateway with `--reading-tool`: it then has a third tool, which calls only those that say that they change nothing. Allow this one for good, and your client still asks you about all others.
 - Only tools pass through: no resources, no prompts, and no questions of a server to you or your model.
 - The model has to write the searches, and [small ones](docs/BENCHMARK.md#small-open-models), such as Qwen2.5 3B, are not good at it.
 - Some clients find their tools themselves and do not need it, but [better descriptions](#your-agent-does-not-find-a-tool) can help them too. Such clients are Claude Code, Codex, [Cursor](https://cursor.com/blog/dynamic-context-discovery), GitHub Copilot in its CLI and [in VS Code](https://code.visualstudio.com/updates/v1_118), OpenCode and Pi. And below [about 30 tools](https://docs.github.com/en/copilot/concepts/agents/copilot-cli/tool-search), a search costs more than it saves.
@@ -698,7 +700,7 @@ let hits = index.search_where("file", 5, |hit| !hit.name.starts_with("delete"));
 assert_eq!(hits.len(), 1);
 ```
 
-The filter runs before the limit, so a hidden tool never takes a place in the result.
+The filter runs before the limit, so a hidden tool never takes a place in the result. It also never decides which other tools are found, only in which order. Check again when the tool is called, because a model can name one that it was never shown ([how](docs/SECURITY_ARCHITECTURE.md#with-the-library)).
 
 ## See why
 

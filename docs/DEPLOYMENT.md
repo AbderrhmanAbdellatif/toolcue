@@ -1,0 +1,38 @@
+# Checklist for production
+
+What to do before other people work with it. Each point says why, and the [threat model](THREAT_MODEL.md) says more.
+
+## For your own agent, with the library
+
+- [ ] **Check the right at the call, not only in the search.** The filter `allowed` keeps tools out of the results. A model can still name a tool that it was never shown ([example](SECURITY_ARCHITECTURE.md#with-the-library)).
+- [ ] **One index for each company** that shares nothing with the others. Within a company, one index and a filter are better: the results are as good, and it takes less memory.
+- [ ] **Decide who learns from whom.** One index or `Learner` for each user, team or company, or do not call `learn` at all.
+- [ ] **Limit the length of requests** that come from outside, such as to 4,000 characters. A search takes time in proportion to it.
+- [ ] **Keep the index while your program runs.** To build it takes a thousand times as long as a search.
+- [ ] **Share it between threads.** In Rust, many threads can search one index at the same time, and a change needs it alone (`RwLock`). In Python and JavaScript, calls take turns.
+- [ ] **Measure with your own requests.** [`toolcue check`](CHECK.md) does it for one server. No public number says how well it works for your tools.
+- [ ] **Say what happens when nothing fits.** A search can be empty, and it can also return five tools of which none fits. There is no score that tells these apart ([why](DESIGN.md#what-was-tried-and-left-out)).
+
+## For the gateway
+
+- [ ] **Name the tools that are on**, with `"enabledTools"` for each server. A tool that a server adds tomorrow is then off.
+- [ ] **Lock the definitions**: `--accept` once, read the file, put it under version control, and start with `--lock`.
+- [ ] **Fix the versions of the servers**, as in `npx -y @modelcontextprotocol/server-filesystem@2.6.0`, and those of `toolcue`: `uvx --python 3.13 "toolcue[mcp]==0.15.0"`. The lock sees another definition, but not another program.
+- [ ] **Start local servers in a container** if you did not write them. They run with all rights of the user.
+- [ ] **No keys in `servers.json`.** Write `${NAME}`, and give the variable to the gateway.
+- [ ] **Protect `servers.json` and the lock** so that only an administrator can write them. Who changes the first can start any program.
+- [ ] **Log the calls** with `--audit`, and send the file to a place that the user cannot change. Take care of its size: nothing deletes it.
+- [ ] **Say how long searches are kept**, with `--keep`, or name no file for lessons.
+- [ ] **Set `TOOLCUE_TOKENS_KEY`** from the key store of the system if people sign in at remote servers.
+- [ ] **Let the client ask**: allow `call_reading_tool` of `--reading-tool` for good, and `call_tool` never.
+- [ ] **One gateway for each user.** It has no sign-in of its own. If you need one for all, with accounts, look for a gateway that is made for that, and use the library in it for the search.
+
+## Before each update
+
+- [ ] Read the [changelog](../CHANGELOG.md). While the version is below 1.0, a new minor version can change the order of results.
+- [ ] Try your own requests again. If you cache prompts, a changed order costs you the cache once.
+- [ ] Run `--accept` and look at the difference before you put the new lock in place.
+
+## What it cannot give you
+
+It has no certificate, no audit by an independent firm, no support contract and one maintainer. If you need one of these, this is a reason against it, or for a copy of your own: the licence allows that.
