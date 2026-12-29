@@ -71,14 +71,21 @@ const NAMES = new Set(
   trash ttl tz underline upsert uri utf verbose vertical`.split(/\s+/),
 );
 
+/**
+ * A name of more words may be a sentence. The names in an object can come from anywhere, such as
+ * those of the columns of a table.
+ */
+const WORDS = 5;
+
 /** Whether a name can be kept: it looks like that of an argument, and is made of general words. */
 function isPlain(name: string): boolean {
-  if (/\s/.test(name)) return false;
+  // In a hint, the name stands between two backticks.
+  if (/[\s`]/.test(name)) return false;
   const parts = name.split(/[^\p{L}\p{N}]+|(?<=[\p{Ll}\p{N}])(?=\p{Lu})|(?<=\p{L})(?=\p{N})/u);
   const words = parts.filter(Boolean).map((part) => part.toLowerCase());
   const isKnown = (word: string) =>
     /^\d\d?$/.test(word) || NAMES.has(word) || isStopWord(word) || isGeneral(word);
-  return words.length > 0 && words.every(isKnown);
+  return words.length > 0 && words.length <= WORDS && words.every(isKnown);
 }
 
 /** So deep the names count, and so many items of a list and values of a call. */

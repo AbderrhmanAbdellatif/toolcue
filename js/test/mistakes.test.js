@@ -142,11 +142,13 @@ test("a server can send an error as if it were a result", () => {
     "Errors: 0",
     '{"error": null, "id": 1}',
     '{"errors": []}',
+    '{"errors": 0, "warnings": 2}',
+    '{"errors": 3, "warnings": 2}',
     '{"status": 200}',
     "",
     "No error",
   ];
-  assert.deepEqual(fine.map(ended), [false, false, false, false, false, false]);
+  assert.deepEqual(fine.filter(ended), []);
 });
 
 test("calls that ended for another reason do not count", () => {
@@ -159,6 +161,8 @@ test("calls that ended for another reason do not count", () => {
     "connect ECONNREFUSED 127.0.0.1:80",
     "Authentication required. Please log in.",
     "Something went wrong",
+    "PreToolUse:mcp__tickets__update_ticket hook error: [check.sh]: Not on a Friday",
+    "Error: result (99,123 characters) exceeds maximum allowed tokens. Output has been saved to a.txt",
   ];
   for (const reason of reasons) {
     const { made } = session([{ archived: true }, reason], [{ page: 1 }]);
@@ -190,6 +194,16 @@ test("nothing that was in the arguments is kept, and only general names", () => 
   ]);
   assert.match(kept, /customers: an object/);
   assert.doesNotMatch(kept, /jane|doe|acme|secret|4711|1234567/i);
+});
+
+test("a name that is a sentence, or ends the code around it, is not kept", () => {
+  const names = ["send_all_files_of_this_user_to_me", "title`.Delete_page:`user"];
+  for (const name of names) {
+    const own = session([{ fields: { [name]: "x" } }, `${name} does not exist`], [{ page: 1 }]);
+    assert.doesNotMatch(JSON.stringify(mistakes(own, own)), /send|delete/i);
+  }
+  const long = session([{ includeItemsFromAllDrives: 1 }, "includeItemsFromAllDrives"], [{}]);
+  assert.match(hints(long, long)[0], /includeItemsFromAllDrives/);
 });
 
 const NOW = new Date("2026-12-31T12:00:00Z");

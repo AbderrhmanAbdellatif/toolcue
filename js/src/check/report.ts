@@ -193,11 +193,11 @@ export type Diagnosis =
       /** Tools that the model gets without a search. */
       readonly direct: number;
       readonly wrapped: boolean;
-      /** The version of `wrap` before it, if that is another one and does not help with these. */
+      /** The version of `wrap` before it, if that is too old to help with these. */
       readonly outdated: string | undefined;
-      /** Tools for which past sessions have words. */
+      /** Tools for which past sessions have words that no `wrap` adds yet. */
       readonly words: number;
-      /** Tools whose calls keep failing, and for which there is a hint. */
+      /** Tools whose calls keep failing, and for which no `wrap` gives a hint yet. */
       readonly failing: readonly string[];
       readonly checked: readonly ToolReport[];
       /** Tools with parameter names that some agents leave out. */

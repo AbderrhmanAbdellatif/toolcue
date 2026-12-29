@@ -527,6 +527,26 @@ test("toolcue learn finds calls that fail the same way, in the files of each age
   }
 });
 
+test("a call whose answer is too long to read has worked", () => {
+  const SHOT = "mcp__browser__take_screenshot";
+  const make = (id) => [
+    ...["a", "b", "c", "d", "e"].flatMap((at) => [
+      agent(use(id + at, SHOT, {})),
+      user(result(id + at, "ok")),
+    ]),
+    agent(use(`${id}f`, SHOT, { full: true })),
+    user(result(`${id}f`, "x".repeat(1_000_001))),
+    agent(use(`${id}g`, SHOT, { full: true })),
+    user({ ...result(`${id}g`, "Unable to capture"), is_error: true }),
+  ];
+  const { stdout } = place({
+    [`${SESSIONS}/1.jsonl`]: make("1"),
+    [`${SESSIONS}/2.jsonl`]: make("2"),
+  }).run();
+  assert.match(stdout, /^Claude Code: 14 calls/);
+  assert.doesNotMatch(stdout, /failed the same way/);
+});
+
 test("toolcue learn counts several searches", () => {
   const { run } = place({
     [`${SESSIONS}/1.jsonl`]: [

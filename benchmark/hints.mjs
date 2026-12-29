@@ -208,6 +208,8 @@ async function run([task, isDone], isWrapped) {
   } catch {
     throw new Error(`${AGENT} did not answer as expected: ${said.slice(0, 500)}`);
   }
+  // Without a sign-in, each session ends at once, and the table would say that no call was wrong.
+  if (result.is_error && !result.total_cost_usd) throw new Error(`${AGENT}: ${result.result}`);
   if (count.wrong + count.right === 0) console.error("  it did not change a block:", result.result);
   return {
     ...count,

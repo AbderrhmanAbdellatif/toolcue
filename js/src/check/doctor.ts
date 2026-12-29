@@ -266,6 +266,11 @@ interface Diagnosed {
   readonly open: readonly Definition[];
 }
 
+/** The first versions whose `wrap` adds words of past sessions, and says how calls do not fail. */
+const SINCE = { words: "0.12.0", hints: "0.14.0" };
+const isOlder = (version: string, than: string) =>
+  version.localeCompare(than, "en", { numeric: true }) < 0;
+
 /** The version of `toolcue` in a command that goes through `wrap`, if it has one. */
 const versionIn = (command: readonly string[]) =>
   command.flatMap((word) => /(?:^|[\\/])toolcue@(\d[\w.-]*)$/.exec(word)?.[1] ?? [])[0];
@@ -305,15 +310,15 @@ function diagnose(
       listing.name,
       all.map((tool) => tool.name),
     );
-    const taught = learned === undefined ? {} : taughtFor(learned, listing.name, all);
-    const words = searched.filter((tool) => Object.hasOwn(taught, tool.name)).length;
-    // These help also where the agent shows the tool without a search.
-    const helped = hintsFor(learned, listing.name, all, popular);
-    const failing = usable.map(({ name }) => name).filter((name) => Object.hasOwn(helped, name));
     const wrapped = isWrapped(entry.written);
     const version = versionIn(entry.written);
-    const isKnown = words + failing.length > 0;
-    const outdated = wrapped && isKnown && version !== VERSION ? version : undefined;
+    const lacks = (since: string) => !wrapped || (version !== undefined && isOlder(version, since));
+    const taught = learned && lacks(SINCE.words) ? taughtFor(learned, listing.name, all) : {};
+    const words = searched.filter((tool) => Object.hasOwn(taught, tool.name)).length;
+    // These help also where the agent shows the tool without a search.
+    const helped = lacks(SINCE.hints) ? hintsFor(learned, listing.name, all, popular) : {};
+    const failing = usable.map(({ name }) => name).filter((name) => Object.hasOwn(helped, name));
+    const outdated = wrapped && words + failing.length > 0 ? version : undefined;
     let found = 0;
     for (const tool of searched) {
       if (popular !== undefined && Object.hasOwn(popular.searches, tool.name)) {

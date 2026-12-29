@@ -31,7 +31,11 @@ export type Step =
       readonly error: boolean;
       readonly text: string;
     }
-  | { readonly kind: "answer" };
+  | {
+      readonly kind: "answer";
+      /** Whether it is too long to be read. */
+      readonly long?: boolean;
+    };
 
 /** A text that the agent wrote when it needed this tool. */
 export interface Lesson {
@@ -272,7 +276,7 @@ const LOOKS_FAILED = [
   /^\s*(?:#+ )?(?:(?:mcp|tool|input|validation|server|api|http|query|internal) ){0,3}(?:error|failed|failure)\b/i,
   /^\s*\{\s*"(?:status|statusCode|code)":\s*[45]\d\d\b/,
   /^\s*\{\s*"(?:object|type|status)":\s*"error"/,
-  /^\s*\{\s*"errors?":\s*(?!\s|null|false|""|\[\s*\]|\{\s*\})/,
+  /^\s*\{\s*"errors?":\s*(?!\s|null|false|\d|""|\[\s*\]|\{\s*\})/,
   /^\s*\{\s*"(?:success|ok)":\s*false/,
   /^\s*\{\s*"isError":\s*true/,
 ];
@@ -280,11 +284,13 @@ const LOOKS_FAILED = [
 /** Such errors are not about the arguments. */
 const NOT_THE_CALL = new RegExp(
   `\\b(?:${[
-    "the user|permission|approv\\w+|interrupted|aborted|cancell?ed",
+    "the user|permission|approv\\w+|interrupted|aborted|cancell?ed|hook error",
     "unauthori[sz]ed|forbidden|bad credentials|authentica\\w+|log(?:ged)? in|sign(?:ed)? in|expired",
     "tim(?:ed?|ing) ?out|time-?out|rate limit|too many requests|quota|overloaded|try again later",
     "connection|(?:not |dis)connected|network|unavailable|fetch failed|socket hang up|bad gateway",
     "econn\\w+|enotfound|etimedout|eai_again|server error|something went wrong",
+    // Claude Code says so of an answer that is too long for the model.
+    "exceeds maximum allowed tokens",
   ].join("|")})\\b`,
   "i",
 );
@@ -339,6 +345,7 @@ export class Reader {
       for (const tool of step.tools.filter(isMcp)) this.#tools.add(tool);
       return;
     }
+    if (step.kind === "answer" && step.long) this.#work();
     this.#close();
     if (step.kind === "said") this.#said = step.text;
     if (step.kind === "search" && isNew) {
@@ -398,6 +405,13 @@ export class Reader {
     call.text = `${call.text} ${text.slice(0, ERROR)}`.trim();
   }
 
+  /** No error is so long that it cannot be read, so the open calls worked. */
+  #work(): void {
+    for (const call of this.#made.values()) {
+      if (call.answered === 0) call.answered = ++this.#time;
+    }
+  }
+
   #call(tools: readonly string[], isNew: boolean): void {
     for (const tool of tools) {
       this.#tools.add(tool);
@@ -440,7 +454,7 @@ export async function readSession(
 ): Promise<Session> {
   const reader = new Reader();
   await eachLine(createReadStream(file), (line) => {
-    if (line.length > LONG) return reader.read({ kind: "answer" });
+    if (line.length > LONG) return reader.read({ kind: "answer", long: true });
     let value: unknown;
     try {
       value = JSON.parse(line);

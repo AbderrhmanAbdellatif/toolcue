@@ -9,6 +9,7 @@ This project follows [Semantic Versioning](https://semver.org). While it is belo
 - **It keeps names and kinds of arguments only**, never what was in them, and never the text of an error. A hint is a fixed sentence with such names in it.
 - `learn` prints which calls keep failing, and now reads all sessions of the last 90 days each time. `doctor` names the tools whose calls keep failing, and offers `wrap` for their servers.
 - What an agent says before it repeats a call that has just failed no longer teaches words.
+- `doctor` said of servers behind `toolcue@0.12.0 wrap` that it does not add the words of your past sessions. It does.
 - Benchmark: [`mistakes.mjs`](benchmark/mistakes.mjs) and [`runs.py`](benchmark/runs.py), which downloads the public runs, are new. So is [`hints.mjs`](benchmark/hints.mjs), which lets your Claude Code work with Notion's server and counts how often it makes the mistake with and without `wrap`.
 
 The library is that of 0.13.0, in all three languages. The npm package grows from 247 to 255 KB. Nothing of it gets into a bundle.

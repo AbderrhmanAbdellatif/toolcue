@@ -1023,7 +1023,13 @@ test("it knows the words of past sessions, and which toolcue wrap does not", () 
   const old = run(make(wrapped("0.11.0"), learned)).out;
   const then = `for 1 tool, which toolcue 0.11.0 does not add\n    write toolcue@${VERSION} in the settings`;
   assert.ok(old.includes(then), old);
-  assert.match(run(make(wrapped(VERSION), learned)).out, /behind toolcue wrap already\ntoolcue:/);
+  for (const version of ["0.12.0", VERSION]) {
+    const { out } = run(make(wrapped(version), learned));
+    assert.match(out, /behind toolcue wrap already\ntoolcue:/, version);
+  }
+  const older = run(make(wrapped("0.12.0"), { ...learned, mistakes })).out;
+  const says = `close_ticket. toolcue 0.12.0 does not say what helps\n    write toolcue@${VERSION} in`;
+  assert.ok(older.includes(says) && !older.includes("have words"), older);
   const broken = run(make(support, "{"));
   assert.equal(broken.status, 0);
   assert.match(broken.out, /toolcue: ~[\\/]\.toolcue[\\/]learned\.json: /);

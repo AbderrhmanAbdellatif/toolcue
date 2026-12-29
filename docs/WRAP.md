@@ -198,7 +198,7 @@ In the test, a tenth of the tasks is new, and the runs of the same model in all 
 
 ### What it reads and keeps
 
-**What it reads.** The sessions of the last 90 days. The words count only once, from what is new since the last time. A mistake shows only over several sessions, so the calls of all 90 days are read each time. 1 GB of files took between two and three seconds.
+**What it reads.** The sessions of the last 90 days. The words count only once, from what is new since the last time. A mistake shows only over several sessions, so the calls of all 90 days are read each time. 1 GB of files took between two and five seconds.
 
 | Agent | Files |
 |---|---|
@@ -210,7 +210,7 @@ In the test, a tenth of the tasks is new, and the runs of the same model in all 
 
 **What it keeps.** Sessions are private, so only general words get out of them: those of [a list](../js/data/words.txt), and those in the names of the server's own tools. Names of people and customers, numbers, addresses, paths and keys stay behind, and so does any other word that is not on the list. Of a search it takes up to 12 words, of what the agent said up to six, and each description gets three such phrases at most.
 
-Of the calls that keep failing, it keeps the names of their arguments, if these are made of such words, too, and what kind of value was there, such as a list, a date or a full path. It never keeps the value, nor the text of the error. A hint is a fixed sentence with such names in it, so nothing that a server or a web page writes gets into it.
+Of the calls that keep failing, it keeps the names of their arguments, if these are made of such words, too, and what kind of value was there, such as a list, a date or a full path. It never keeps the value, nor the text of the error. A hint is a fixed sentence with such names in it. Somebody else may have chosen such a name, as for a column of a table, so one of more than five words is left out, too. Nothing else that a server or a web page writes gets into a hint.
 
 All this is in `~/.toolcue/learned.json`, or in the folder of `TOOLCUE_HOME`, and only you can read it. Change the file as you like, or delete it to start again. If a hint is wrong, write `""` in its place, and it stays away. A mistake is forgotten when such a call works, or 90 days after the sessions no longer show it. `learn` sends nothing to anybody. The model gets words and hints with the descriptions, and so what comes from the sessions of one agent also reaches the models of the others.
 
