@@ -339,8 +339,8 @@ Requests for which every needed tool is in the first 5, in %. One half of the re
 | Seal-Tools | 80.8 | 81.3 |
 | MetaTool | 40.8 | **82.0** |
 | Mean | 48.0 | **63.6** |
-| ITC, all languages, 3,757 tools \* | 64.5 | **73.5** |
-| ITC, only where request and tool are in different scripts \* | 8.7 | **36.9** |
+| ITC, all languages, 3,757 tools \* | 64.4 | **73.4** |
+| ITC, only where request and tool are in different scripts \* | 8.7 | **38.8** |
 
 \* With the 14,623 requests of its training part learned, and the 1,632 of its test part new.
 

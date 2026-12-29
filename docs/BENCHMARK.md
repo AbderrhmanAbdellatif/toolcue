@@ -789,16 +789,16 @@ So the smallest of the three gains most, 8 to 14 points when a task comes again 
 
 | Learned | All | Tool in the same script | Tool in another script | With a tool that was used before | Only new tools |
 |---|---:|---:|---:|---:|---:|
-| Nothing learned | 64.5 | 68.2 | 8.7 | 64.5 | 61.7 |
-| Every needed tool | 73.5 | 75.9 | 36.9 | 74.1 | 51.1 |
-| The same, one lesson in five wrong | 71.1 | 73.6 | 34.0 | 71.7 | 53.2 |
-| Needed tools that the search itself found | 66.1 | 70.0 | 7.8 | 66.4 | 55.3 |
-| The same, or else its first result | 64.0 | 67.7 | 9.7 | 64.2 | 57.4 |
-| Every needed tool, added to its description | 76.3 | 78.9 | 37.9 | 77.3 | 42.6 |
+| Nothing learned | 64.4 | 68.1 | 8.7 | 64.5 | 61.7 |
+| Every needed tool | 73.4 | 75.7 | 38.8 | 74.1 | 51.1 |
+| The same, one lesson in five wrong | 71.2 | 73.6 | 35.0 | 71.7 | 53.2 |
+| Needed tools that the search itself found | 66.0 | 69.8 | 8.7 | 66.3 | 55.3 |
+| The same, or else its first result | 64.0 | 67.6 | 10.7 | 64.2 | 57.4 |
+| Every needed tool, added to its description | 76.3 | 78.9 | 38.8 | 77.4 | 42.6 |
 
 Here 97% of the new requests need a tool that was used before, and adding the requests to the descriptions finds more. 47 requests need only new tools: one of them is two points.
 
-This is also where a careless agent does harm. If it calls the first result whenever no needed tool is among the first five, and learns that, it ends at 64.0%, a little below the 64.5% without learning. So teach only what did the job. `lessons` leaves out calls that failed, but it cannot see that a call worked and was still the wrong one.
+This is also where a careless agent does harm. If it calls the first result whenever no needed tool is among the first five, and learns that, it ends at 64.0%, a little below the 64.4% without learning. So teach only what did the job. `lessons` leaves out calls that failed, but it cannot see that a call worked and was still the wrong one.
 
 The settings of `learn` were chosen on the five tuning sets and on the training part of ITC. The test sets were scored several times while the way of learning was still being changed, but only one number was changed after such a look: how many requests are kept in all, from 10,000 to 20,000, because the training part of ITC is larger than the first.
 

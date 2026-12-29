@@ -279,7 +279,7 @@ None of these raised the tuning data by more than 0.2 points. The test data woul
 | Only the request most alike counts | +5.1 | -1.1 | +2.0 | -0.2 |
 | Tools with few requests get a lead | +6.1 | -0.8 | +1.8 | +0.1 |
 
-Adding the requests to the descriptions needs no code at all, and finds as much. It costs new tools more than twice as much, and an agent that has just connected a new server needs these. Where nearly every request needs a tool that was used before, it is the better way: on the test part of ITC it finds 76.3%, and `learn` 73.5%. The lead for tools with few requests looks best in the first two columns. But then teaching a tool makes it worse for all requests that it already answered well, which nobody would expect.
+Adding the requests to the descriptions needs no code at all, and finds as much. It costs new tools more than twice as much, and an agent that has just connected a new server needs these. Where nearly every request needs a tool that was used before, it is the better way: on the test part of ITC it finds 76.3%, and `learn` 73.4%. The lead for tools with few requests looks best in the first two columns. But then teaching a tool makes it worse for all requests that it already answered well, which nobody would expect.
 
 **Scripts without spaces.** How often the right tool is in the first 5, for the part `dev` of [the requests in 52 languages](BENCHMARK.md#the-same-requests-in-52-languages):
 
