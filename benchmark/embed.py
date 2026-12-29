@@ -75,7 +75,8 @@ class Model:
 
     def embed(self, texts):
         """A vector of length 1 for each text. Those of earlier calls are kept."""
-        new = sorted({text for text in texts if text not in self.known}, key=len)
+        # Always in the same order, because a model of 8 bits reads a text a little differently in other company.
+        new = sorted({text for text in texts if text not in self.known}, key=lambda text: (len(text), text))
         for at in range(0, len(new), 32):
             batch = new[at:at + 32]
             read = self.tokenizer.encode_batch(batch, truncation=self.truncation, padding=None)

@@ -243,7 +243,7 @@ And with the same requests in 52 languages, for 60 made-up tools, the right one 
 
 The searches of eight frameworks and of Pi are [further down](#compared).
 
-The requests were written by models that knew the tools, so real ones will do worse everywhere. A request in one language does not find tools described in another, unless [a model writes the search](#tell-the-model-how-to-search) or the index has [learned](#it-learns-from-use) from one like it.
+The requests were written by models that knew the tools, so real ones will do worse everywhere. A request in one language does not find tools described in another, unless [a model writes the search](#tell-the-model-how-to-search) or the index has [learned](#it-learns-from-use) from one like it. A request that mixes two, such as Arabic or Hindi with English words, does ([the same requests in seven languages](docs/BENCHMARK.md#the-same-requests-in-seven-languages-for-tools-in-english)).
 
 ## Tools that other tools need
 

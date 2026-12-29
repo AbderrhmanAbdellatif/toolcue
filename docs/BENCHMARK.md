@@ -23,6 +23,11 @@ python3 agent.py claude-haiku-5-5               # asks a model of your choice fo
 python3 suppliers.py                            # the suppliers, downloads 100 MB more
 python3 teach.py                                # what one model teaches another, half a minute
 python3 parts.py                                # a plain BM25, one part changed at a time, 10 seconds
+python3 allowed.py                              # users who may use only some tools, 2 minutes
+python3 pushy.py                                # a tool that wants to be found, 5 minutes
+python3 translated.py                           # the same requests in seven languages, 2 minutes
+python3 tasks.py http://127.0.0.1:11434/v1 qwen3:0.6b   # a model does whole tasks, hours
+cargo run --release -- data scale               # up to a million tools, 2 minutes and 3 GB
 
 (cd ../js && npm ci && npm run build)
 npm install --no-save ai@7.1.20 @mastra/core@1.91.0 @strands-agents/sdk@1.30.0 zod@4 \
@@ -47,7 +52,7 @@ node hints.mjs 10                               # what Claude Code does with a h
 
 The last ten, from `findable.mjs` on, are about definitions and not about searches: [CHECK.md](CHECK.md#what-helps) and [WRAP.md](WRAP.md#what-it-brings) have their results. [`ported.mjs`](../benchmark/ported.mjs) compares the searches that `toolcue check` repeats with the originals.
 
-`prepare.py` reads every dataset from its own source at a fixed revision. Only a sample of 195 Arabic requests is kept in this repository.
+`prepare.py` reads every dataset from its own source at a fixed revision. Only a sample of 195 Arabic requests and the translations of 39 others are kept in this repository.
 
 ## What is compared
 
@@ -236,6 +241,27 @@ Many people write and dictate Hindi in Latin letters and mix it with English: "s
 The English words in a request do the work, and nearly half of the words here are English ([paper](https://arxiv.org/abs/2211.07514), table 4). The 249 requests without any find their tool in 3.8% of the cases, and in 36.3% when each tool has learned up to one request.
 
 Learning has a price here. `toolcue` does not know small Hindi words such as "hai" and "ko", so a tool that has learned 20 requests fits a little to everything. For 13 of the 58 tools there was nothing to learn from. The 173 requests for these find their tool in 69.2% of the cases before the others learn, and in 42.6% after. With the same requests in English it is 75.7% and 68.3%.
+
+### The same requests in seven languages, for tools in English
+
+[`translated.py`](../benchmark/translated.py) takes 39 requests that people made to real services, drawn by lot from the live part of BFCL, and their translations. Each needs one of the 1,277 functions of BFCL, which are described in English. [The translations](../benchmark/translated.json) are machine translations, and no native speaker has checked them.
+
+**The function is in the first 5, % of the requests**
+
+| Search | English | Arabic | Turkish | Chinese | Hindi | Hinglish | Arabic with English words |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| toolcue | 79.5 | 10.3 | 23.1 | 17.9 | 12.8 | 76.9 | 82.1 |
+| BM25 | 64.1 | 2.6 | 5.1 | 10.3 | 5.1 | 61.5 | 61.5 |
+| bge-small-en-v1.5 | 79.5 | 2.6 | 10.3 | 17.9 | 10.3 | 66.7 | 69.2 |
+| multilingual-e5-small | 66.7 | 35.9 | 38.5 | 43.6 | 43.6 | 43.6 | 56.4 |
+| toolcue joined with multilingual-e5-small | 71.8 | 41.0 | 48.7 | 41.0 | 48.7 | 76.9 | 74.4 |
+| toolcue, and Qwen3 0.6B writes the search | 79.5 | 48.7 | 25.6 | 41.0 | 43.6 | 76.9 | 74.4 |
+
+One request is 2.6 points here, so only large differences count.
+
+- **To mix languages does no harm.** People say "calendar", "flight" and "docker" in English anyway, and these words find the tool.
+- **A request that is all in another language finds next to nothing by words**, because it shares none with the tools.
+- **Let the model write the search.** Even a model of 0.6 billion parameters, on two processor cores, then finds as much as an embedding model for many languages. It has to translate, though: with Turkish, it mostly copied the words of the user. [Stronger models](#searches-that-a-model-wrote) get further.
 
 <a id="pydantic-ai-and-fastmcp"></a>
 

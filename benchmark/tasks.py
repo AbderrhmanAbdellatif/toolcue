@@ -16,8 +16,9 @@ request, and has three tries to make the call. If its arguments do not fit the s
 error that a server would send. A task is done when the function and all arguments are right. No
 call goes anywhere: what a server would say is worked out here.
 
-With `--sizes 10,30,100` it shows the model all tools of catalogs that grow, and compares this with
-the five that a search finds in them.
+With `--sizes 10,30,60` it shows the model all tools of catalogs that grow, and compares this with
+the five that a search finds in them. With `--shown 1,2,3,5,8` it shows more or fewer of the tools
+that toolcue finds.
 """
 
 import argparse
@@ -387,6 +388,17 @@ def grow(model, tools, tasks, sizes, count):
         report(runs, f"{len(some)} tasks for {len(first)} of {size} tools, {model.name}", against="all tools")
 
 
+def widen(model, tools, tasks, widths, count):
+    """The same tasks with more or fewer of the tools that toolcue finds."""
+    own = {tool["name"]: tool for tool in tools}
+    index = Index()
+    index.add([{**tool, "inputSchema": tool["schema"]} for tool in tools])
+    some = draw(tasks["test"], count, most=2)
+    find = lambda task, shown: [own[hit.name] for hit in index.search_all(task["text"], shown)]
+    runs = {f"the first {shown}": [Run(model, task, find(task, shown)) for task in some] for shown in widths}
+    report(runs, f"{count} tasks, {len(tools):,} tools, {model.name}", against="the first 5")
+
+
 def report(runs, title, against="toolcue"):
     print(f"\n### {title}\n")
     print("| Tools from | Right tool shown, % | Tasks done, % | 95% | More or less than "
@@ -417,7 +429,9 @@ def main():
     parser.add_argument("model")
     parser.add_argument("--data", default=os.path.join(HERE, "data"))
     parser.add_argument("--tasks", type=int, default=240)
-    parser.add_argument("--sizes", type=lambda text: [int(size) for size in text.split(",")])
+    numbers = lambda text: [int(number) for number in text.split(",")]
+    parser.add_argument("--sizes", type=numbers, help="how many tools the catalogs have")
+    parser.add_argument("--shown", type=numbers, help="how many of the found tools the model gets, among them 5")
     parser.add_argument("--more", type=json.loads, default={}, help="JSON with more fields for each question")
     parser.add_argument("--keep", help="the file with all answers, tasks-MODEL.jsonl by default")
     asked = parser.parse_args()
@@ -426,6 +440,8 @@ def main():
     tools, tasks = tasks_of(asked.data)
     if asked.sizes:
         grow(model, tools, tasks, asked.sizes, asked.tasks)
+    elif asked.shown:
+        widen(model, tools, tasks, asked.shown, asked.tasks)
     else:
         compare(model, tools, tasks, asked.tasks, asked.data)
 

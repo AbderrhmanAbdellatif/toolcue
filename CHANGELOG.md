@@ -2,6 +2,36 @@
 
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a change of ranking or of the minimum Rust version comes with a new minor version.
 
+## 0.15.0
+
+This version is about using `toolcue` where rights, secrets and proof matter. The [security architecture](docs/SECURITY_ARCHITECTURE.md), the [threat model](docs/THREAT_MODEL.md), [what is kept](docs/PRIVACY.md) and a [checklist for production](docs/DEPLOYMENT.md) are new, and [SECURITY.md](SECURITY.md) says how to report a problem.
+
+**Update if you rely on one of these**, because 0.14.0 did not hold them back:
+
+- **Tools that are off could still be called behind `toolcue wrap`.** `"disabledTools"` and the like took them out of the list, but a call by name reached the server. Now it is refused.
+- **An error of the MCP gateway could show a key.** If the address of a server had a key in it, the text of the error had it too, for the model and for the log. Now errors are without the secrets of the settings, and results of tools are without the keys that the settings give to their server.
+- **`lessons.jsonl` could be read by every user of the computer.** A new one can only be read by you.
+
+New in the [MCP gateway](README.md#mcp-gateway):
+
+- **Rights:** `"enabledTools"` names the tools that are on, `"readOnly": true` leaves only those that say that they change nothing, and a `*` in a name stands for any letters. What is off is neither found nor called. `toolcue wrap` knows the same settings.
+- **Accepted definitions:** `--accept` writes the definitions of all tools into a file for you to read, and with `--lock` a tool that is new or has changed is held back until you accept it.
+- **A log of calls:** `--audit` says which tool was found, called or refused, when, and how it ended. It has no values of arguments. If it cannot be written, nothing is called.
+- **`--reading-tool`** gives the model a tool that calls only tools that change nothing. Your client can allow it for good and still ask about all others.
+- **`--keep 90`** forgets searches after 90 days, and `TOOLCUE_TOKENS_KEY` encrypts the kept sign-ins.
+- Signs that nobody sees are taken out of definitions, and a server that lists tools without an end, or huge ones, no longer fills the memory. In a test, 0.14.0 had taken 369 MB after 21 seconds and given no answer, and now the answer comes after 2.
+
+In the library, in all three languages:
+
+- **Tools that a filter hides no longer decide which others are found.** If only hidden tools had a word, a search did not look for its longer and shorter forms.
+- **`search_all`: a tool that has the words of all lines takes one place and pushes no other back.** With such a tool among those of LiveMCPBench, a needed one was gone for 28% of the requests, and now for 15% ([numbers](docs/BENCHMARK.md#a-tool-that-wants-to-be-found)).
+- **Many users.** The packages for frameworks kept the indexes of eight lists of tools. With nine or more users that have different tools, every search made its index again: 25 milliseconds for 700 tools, and now 0.7.
+- **Changes in large catalogs.** To take out a server and put it in again takes 7 milliseconds instead of 32 among 100,000 tools. In JavaScript, the first search after a change takes 0.1 milliseconds instead of 1.2 among 1,000 tools.
+
+`search` gives the same results as before, to the last bit, for all 13,190 requests of the benchmarks. `search_all` gives another first five for 66 of them. One of these loses a needed tool, and none gains one.
+
+Benchmark: [`tasks.py`](benchmark/tasks.py) lets a model do whole tasks with the tools of nine searches, [`translated.py`](benchmark/translated.py) asks the same in seven languages, [`allowed.py`](benchmark/allowed.py) looks at users with few rights, [`pushy.py`](benchmark/pushy.py) at a tool that wants to be found, and `scale` at catalogs of up to a million tools. A [job](.github/workflows/audit.yml) looks for known problems in the dependencies every week.
+
 ## 0.14.0
 
 - **`npx toolcue learn` now also finds calls that keep failing, and `toolcue wrap` tells your agent what helps.** An agent that a definition misleads makes the same mistake in every session. If a way to call a tool failed in several sessions and never worked, `learn` compares these calls with those that worked afterwards, and the description then says so, such as "give `labels` as a list, not as text". It works for every server, without a model. In 759 public runs of six models of 2026, 223 of the 1,023 failed calls were a mistake that `learn` knew from other runs of the same model, and of 16,816 calls that worked, 2 looked like one. 194 of the 223 are one mistake with one tool of Notion's server, so with most servers there is little to learn. But the hint for this one works: in ten small tasks, Claude Sonnet 5.6 made the mistake each time without `wrap`, and never behind it. [What it finds, and what the numbers do not say](docs/WRAP.md#calls-that-keep-failing), and [how it decides](docs/DESIGN.md#what-failed-calls-teach).

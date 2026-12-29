@@ -259,6 +259,7 @@ An index has a list for each word and for each pair of words: the tools that hav
 
 - **Shares are kept.** `f / (1.6 + f)` of the formula above depends on the average length of all fields, so a new tool changes it for every other one. It is worked out when a word is searched for the first time, and kept until a tool is added, replaced or removed. The words of tool searches repeat: "create", "file", "list".
 - **Most tools are looked at once.** While results are chosen, words get covered, so the score of a tool can only fall. A tool that was behind the next result before the first choice is behind it now, and need not be worked out again.
+- **A server goes in one step.** To take out all tools of a server, each list of a word is read once, and not once for each tool.
 - **What suppliers need is read late.** What a tool gives and what it needs is read for a whole server, when suppliers for one of its tools are asked for the first time.
 
 None of this may change a result. The [tests](../tests/consistency.rs) compare an index that was searched between its changes with a new one, and the choice with one that takes no shortcut.
@@ -346,6 +347,10 @@ Pairs and triples together did worse than pairs alone for Khmer, 58.6 instead of
 
 **Learning only the line that fits.** When a search has several lines, `learn` could keep only the one that is closest to the tool. On the 94 tasks of LiveMCPBench, learning from one half gave the other half the same with and without that.
 
-**A confidence value.** We looked for a score below which no tool fits, by removing the needed tools from the index. The score told the two cases apart better than chance on every set, but no threshold held across sets, so there is no such value.
+**A confidence value.** We looked for a score below which no tool fits, by removing the needed tools from the index. The score told the two cases apart better than chance on every set, but no threshold held across sets, so there is no such value. A second try had seven signals: the score, its share of the highest possible one, how many of the words and of the rare words the first tool has, how far it is ahead, what five tools have together, and which words no tool has. The area under the curve was between 0.52 and 0.88, by signal and set. A limit chosen to doubt a tenth of the good searches of the tuning sets doubted between 0 and 92% of those of the test sets, also with all seven in one model.
+
+**An index of only the allowed tools.** A filter lets hidden tools change how much a word counts. Counting only the tools that the user may use would hide them entirely, but it finds no more, and on some sets less: [85.3% with the filter and 84.9% with an index of their own](BENCHMARK.md#tools-that-a-user-may-not-use). A small catalog says less about how rare a word is. So there is no such option, and the [security architecture](SECURITY_ARCHITECTURE.md#with-the-library) says when to make an index for each user.
+
+**A limit for what a tool with all the words can do.** In [several searches at once](#several-searches-at-once), such a tool is left out when scores become shares. We also tried to let the others gain at most double by that, so that a second best tool rises less. Without such a tool it changed nothing on the tuning sets, and with one it helped less, so it was left out.
 
 **Leaving out weak results.** The last results of a search often score far below the first, and each one costs the model tokens. Without those below 30% of the best score, "all in 5" on the test datasets falls from 47.4% to 46.3%, and a search returns 4.5 tools instead of 4.9. At half of the best score it is 39.7% and 3.5 tools. Too many needed tools are among the weak ones, so only the limit decides.
