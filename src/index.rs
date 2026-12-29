@@ -461,25 +461,18 @@ impl Index {
             return Vec::new();
         }
         let ranker = self.ranker();
-        let clues = self.clues(request);
+        let mut clues = self.clues(request, &[]);
         let mut gains: Vec<Gains<'_>> = clues.iter().map(|c| self.gains(&ranker, c)).collect();
-        let mut scores = vec![0.0_f32; self.entries.len()];
-        let most = gains.iter().map(|gains| gains.shares.len()).sum();
-        let mut found: Vec<u32> = Vec::with_capacity(scores.len().min(most));
-        let mut count = |scores: &mut [f32], gains: &[Gains<'_>]| {
-            for gains in gains {
-                gains.each(|slot, gain| {
-                    if scores[slot] == 0.0 {
-                        found.push(slot as u32);
-                    }
-                    scores[slot] += gain;
-                });
-            }
-        };
-        count(&mut scores, &gains);
+        let (mut scores, mut found) = self.count(&gains);
+        let hidden = self.hidden(&clues, &scores, allowed);
+        if !hidden.is_empty() {
+            clues = self.clues(request, &hidden);
+            gains = clues.iter().map(|c| self.gains(&ranker, c)).collect();
+            (scores, found) = self.count(&gains);
+        }
         let learned = self.learned(&ranker, request, &scores).into_iter();
         let learned: Vec<Gains<'_>> = learned.map(|(_, tools)| Gains::of(tools)).collect();
-        count(&mut scores, &learned);
+        add_up(&learned, &mut scores, &mut found);
         gains.extend(learned);
         let exact = self.named_in(request);
         found.extend(exact.iter().filter(|s| scores[**s as usize] == 0.0));
@@ -497,6 +490,36 @@ impl Index {
             }
         }
         self.cover(&best.sorted(), &gains, limit)
+    }
+
+    /// The scores of all tools, and those that have one.
+    fn count(&self, gains: &[Gains<'_>]) -> (Vec<f32>, Vec<u32>) {
+        let mut scores = vec![0.0; self.entries.len()];
+        let most = gains.iter().map(|gains| gains.shares.len()).sum();
+        let mut found = Vec::with_capacity(scores.len().min(most));
+        add_up(gains, &mut scores, &mut found);
+        (scores, found)
+    }
+
+    /// The words of a request that only tools have which are not allowed. For the others it is as
+    /// if no tool had them.
+    fn hidden<F>(&self, clues: &[Vec<Clue<'_>>], scores: &[f32], allowed: &F) -> Vec<u32>
+    where
+        F: Fn(&Hit<'_>) -> bool,
+    {
+        let is_open = |posting: &Posting| {
+            let entry = self.entry(posting.slot);
+            entry.is_some_and(|e| allowed(&e.hit(scores[posting.slot as usize], false)))
+        };
+        let word = |clues: &Vec<Clue<'_>>| match clues.as_slice() {
+            [Clue {
+                mark: Mark::Word(id),
+                postings,
+                ..
+            }] => (!postings.all().iter().any(is_open)).then_some(*id),
+            _ => None,
+        };
+        clues.iter().filter_map(word).collect()
     }
 
     fn hits(&self, found: Vec<Candidate>) -> Vec<Hit<'_>> {
@@ -529,7 +552,7 @@ impl Index {
         let ranker = self.ranker();
         let mut reasons = Vec::new();
         let mut scores = vec![0.0; self.entries.len()];
-        for clues in self.clues(request) {
+        for clues in self.clues(request, &[]) {
             let best = clues
                 .iter()
                 .filter_map(|clue| {
@@ -659,7 +682,8 @@ impl Index {
         }
     }
 
-    fn clues(&self, request: &str) -> Vec<Vec<Clue<'_>>> {
+    /// The words of the request that tools have, without the `hidden` ones, and the pairs of them.
+    fn clues(&self, request: &str, hidden: &[u32]) -> Vec<Vec<Clue<'_>>> {
         let words = text::split(request);
         let only_stop_words = words.iter().all(|w| w.compound || w.is_stop_word());
         let mut seen = HashSet::new();
@@ -681,6 +705,7 @@ impl Index {
             }
             let stem = text::stem(word.text);
             let known = self.vocabulary.get(stem.as_ref()).copied();
+            let known = known.filter(|id| !hidden.contains(id));
             if let Some((a, b)) = previous.zip(known) {
                 if let Some(postings) = self.pairs.get(&(a, b)) {
                     if seen_pairs.insert((a, b)) {
@@ -946,6 +971,18 @@ impl<'a> Best<'a> {
         self.found
             .sort_unstable_by(|a, b| self.index.best_first(a, b));
         self.found
+    }
+}
+
+/// Adds what the tools gain to their scores, and notes those that had none before.
+fn add_up(gains: &[Gains<'_>], scores: &mut [f32], found: &mut Vec<u32>) {
+    for gains in gains {
+        gains.each(|slot, gain| {
+            if scores[slot] == 0.0 {
+                found.push(slot as u32);
+            }
+            scores[slot] += gain;
+        });
     }
 }
 

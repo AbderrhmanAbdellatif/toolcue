@@ -15,9 +15,12 @@ fn index(servers: &Value) -> Index {
     index
 }
 
-/// The results of a request, or of several searches at once.
+/// The results of a request, or of several searches at once, without the tools of some servers.
 fn hits(index: &Index, search: &Value) -> Vec<(String, String, f64, bool)> {
+    let hidden = search["without"].as_array();
+    let allowed = |hit: &Hit| !hidden.is_some_and(|servers| servers.contains(&json!(hit.server)));
     let hits = match search["request"].as_str() {
+        Some(request) if hidden.is_some() => index.search_where(request, 8, allowed),
         Some(request) => index.search(request, 8),
         None => {
             let searches = search["searches"].as_array().unwrap().iter();
@@ -64,6 +67,7 @@ fn the_results_are_those_in_the_file() {
             ("languages", &scripts),
             ("learned", &taught),
             ("several", &taught),
+            ("filtered", &taught),
         ] {
             for search in file[list].as_array_mut().unwrap() {
                 search["hits"] = json!(hits(index, search));
@@ -82,7 +86,7 @@ fn the_results_are_those_in_the_file() {
     let of = |list: &str| file[list].as_array().unwrap().iter();
     let plain = of("searches").map(|search| (&index, search));
     let plain = plain.chain(of("languages").map(|search| (&scripts, search)));
-    let after_learning = of("learned").chain(of("several"));
+    let after_learning = of("learned").chain(of("several")).chain(of("filtered"));
     for (index, search) in plain.chain(after_learning.map(|search| (&taught, search))) {
         let request = format!("{}{}", search["request"], search["searches"]);
         let expected = search["hits"].as_array().unwrap();
@@ -114,7 +118,7 @@ fn lines(file: &Map<String, Value>) -> String {
         parts.collect::<Vec<_>>().join(",\n")
     };
     format!(
-        "{{\n\"about\": {},\n\"how_to_search\": {},\n\"servers\": [\n{}],\n\"searches\": [\n{}],\n\"scripts\": [\n{}],\n\"languages\": [\n{}],\n\"lessons\": [\n{}],\n\"learned\": [\n{}],\n\"several\": [\n{}],\n\"supply\": [\n{}],\n\"suppliers\": [\n{}]\n}}\n",
+        "{{\n\"about\": {},\n\"how_to_search\": {},\n\"servers\": [\n{}],\n\"searches\": [\n{}],\n\"scripts\": [\n{}],\n\"languages\": [\n{}],\n\"lessons\": [\n{}],\n\"learned\": [\n{}],\n\"several\": [\n{}],\n\"filtered\": [\n{}],\n\"supply\": [\n{}],\n\"suppliers\": [\n{}]\n}}\n",
         file["about"],
         file["how_to_search"],
         servers(&file["servers"]),
@@ -124,6 +128,7 @@ fn lines(file: &Map<String, Value>) -> String {
         joined(&file["lessons"]),
         joined(&file["learned"]),
         joined(&file["several"]),
+        joined(&file["filtered"]),
         servers(&file["supply"]),
         joined(&file["suppliers"]),
     )

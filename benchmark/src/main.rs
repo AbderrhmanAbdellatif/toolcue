@@ -5,6 +5,7 @@ mod learn;
 mod methods;
 mod names;
 mod ported;
+mod scale;
 mod score;
 mod speed;
 
@@ -72,6 +73,13 @@ fn main() {
             let sets = read(&["ots_mcp_1k", "toolret_toolbench"]);
             speed::first_results(&sets, &read(&WRITTEN[..1])[0]);
             return speed::report(&sets[1]);
+        }
+        Some("scale") => {
+            let sizes = std::env::args().nth(3).unwrap_or("1000,10000,100000,1000000".into());
+            let sizes: Vec<usize> = sizes.split(',').filter_map(|n| n.parse().ok()).collect();
+            let sets = read(&["toolret_toolbench", "ots_mcp_1k_searches"]);
+            scale::report(&sets[0], &sets[1], &sizes);
+            return scale::threads(&sets[0], &sets[1], 10_000);
         }
         _ => {}
     }

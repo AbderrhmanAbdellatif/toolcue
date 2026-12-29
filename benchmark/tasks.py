@@ -3,16 +3,21 @@
     pip install toolcue onnxruntime "tokenizers>=1"
     python3 benchmark/prepare.py
     (cd js && npm ci && npm run build)
-    python3 benchmark/tasks.py http://127.0.0.1:11434/v1 qwen3:0.6b [--data DIR] [--tasks 200]
+    python3 benchmark/tasks.py http://127.0.0.1:11434/v1 qwen3:0.6b
 
 It talks to any service with the chat completions API: Ollama, llama.cpp, vLLM, or one that costs
-money, with its key in OPENAI_API_KEY. Every answer is kept in tasks-MODEL.jsonl, so that a run can
-stop and go on, and `--report` only reads this file.
+money, with its key in OPENAI_API_KEY. `--more` adds fields to each question, such as
+'{"chat_template_kwargs": {"enable_thinking": false}}' for a model that would think for long. Every
+answer is kept in a file, so a run can stop and go on, and asking the same again costs nothing.
 
-The tasks are those of BFCL that need one call, and BFCL says which arguments are right. All 1,287
+The tasks are those of BFCL that need one call, and BFCL says which arguments are right. All
 functions of BFCL are the catalog. A search finds five of them, the model gets these five and the
 request, and has three tries to make the call. If its arguments do not fit the schema, it gets the
-error that a server would send. A task is done when the function and all arguments are right.
+error that a server would send. A task is done when the function and all arguments are right. No
+call goes anywhere: what a server would say is worked out here.
+
+With `--sizes 10,30,100` it shows the model all tools of catalogs that grow, and compares this with
+the five that a search finds in them.
 """
 
 import argparse
@@ -25,6 +30,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 import zipfile
 from collections import Counter, defaultdict
@@ -35,8 +41,12 @@ from shared import HERE
 from toolcue import HOW_TO_SEARCH, Index
 
 TRIES = 3
+#: The longest answer, in tokens. A call has about 30.
+LONGEST = 256
 SYSTEM = "Do what the user asks for with one of the tools. If no tool can do it, say so."
 PARTS = {"dev": ["simple_python", "multiple"], "test": ["live_simple", "live_multiple"]}
+# Their tasks need several calls, so only their functions are used.
+MORE = {"dev": ["parallel", "parallel_multiple"], "test": ["live_parallel", "live_parallel_multiple"]}
 TYPES = {"dict": "object", "float": "number", "tuple": "array", "any": None}
 
 
@@ -51,15 +61,16 @@ def tasks_of(folder):
 
     tools, tasks = {}, {"dev": [], "test": []}
     for role, parts in PARTS.items():
+        for part in [*parts, *(MORE[role])]:
+            for function in (function for one in lines(part) for function in one["function"]):
+                name = re.sub(r"[^\w-]", "_", function["name"])
+                tool = {"name": name, "description": function.get("description", ""),
+                        "schema": schema_of(function.get("parameters", {}))}
+                if len(json.dumps(tool)) > len(json.dumps(tools.get(name, ""))):
+                    tools[name] = tool
         for part in parts:
             truth = {one["id"]: one["ground_truth"] for one in lines(part, "possible_answer/")}
             for one in lines(part):
-                for function in one["function"]:
-                    name = re.sub(r"[^\w-]", "_", function["name"])
-                    tool = {"name": name, "description": function.get("description", ""),
-                            "schema": schema_of(function.get("parameters", {}))}
-                    if len(json.dumps(tool)) > len(json.dumps(tools.get(name, ""))):
-                        tools[name] = tool
                 [turn], [answer] = one["question"], truth[one["id"]]
                 [(function, right)] = answer.items()
                 if [message["role"] for message in turn] == ["user"]:
@@ -135,7 +146,8 @@ class Model:
                 self.kept[one["asked"]] = one
 
     def ask(self, messages, tools):
-        body = {"model": self.name, "messages": messages, "temperature": 0, "seed": 1, "max_tokens": 512, **self.more}
+        body = {"model": self.name, "messages": messages, "temperature": 0, "seed": 1,
+                "max_tokens": LONGEST, **self.more}
         if tools:
             body["tools"] = [{"type": "function", "function": {
                 "name": tool["name"], "description": tool["description"], "parameters": tool["schema"]}}
@@ -147,8 +159,15 @@ class Model:
                 headers["Authorization"] = f"Bearer {key}"
             request = urllib.request.Request(self.url.rstrip("/") + "/chat/completions", json.dumps(body).encode(), headers)
             start = time.perf_counter()
-            with urllib.request.urlopen(request, timeout=1800) as answer:
-                said = json.load(answer)
+            try:
+                with urllib.request.urlopen(request, timeout=1800) as answer:
+                    said = json.load(answer)
+            except urllib.error.HTTPError as error:
+                # llama.cpp answers so when the call of the model has no end. That is an answer too.
+                if "parse tool call" not in (text := error.read().decode()):
+                    raise SystemExit(f"{error}: {text[:500]}") from None
+                broken = {"tool_calls": [{"id": "", "type": "function", "function": {"name": "", "arguments": "{"}}]}
+                said = {"choices": [{"message": broken}], "usage": {"prompt_tokens": 0, "completion_tokens": LONGEST}}
             one = {"asked": asked, "message": said["choices"][0]["message"], "seconds": time.perf_counter() - start,
                    "read": said["usage"]["prompt_tokens"], "wrote": said["usage"]["completion_tokens"]}
             self.kept[asked] = one
@@ -192,6 +211,8 @@ class Run:
                 return "no call"
             self.tries += 1
             call, name, arguments = called
+            if not name:
+                return "wrong form"
             if name not in own:
                 problem = f"there is no tool {name}"
             elif problem := complaint(arguments, own[name]["schema"]):
@@ -227,6 +248,9 @@ def bm25(tools):
     return find
 
 
+#: Of the 18 other searches, the one that finds most of the tuning tasks, and that of the framework
+#: with the most downloads.
+OTHERS = ["Ratel", "AI SDK"]
 #: What a model sees before it has found any tool, as in agents that load tools later.
 FINDER = {
     "name": "search_tools",
@@ -280,12 +304,10 @@ def searches(tools, past, folder):
         "toolcue": lambda text: [hit.name for hit in plain.search_all(text, 5)],
         "toolcue that has learned": lambda text: [hit.name for hit in taught.search_all(text, 5)],
     }
-    for name in ("bge-small-en-v1.5", "multilingual-e5-small"):
-        near = embed.Model(os.path.join(kept, name), *embed.MODELS[name]).search(own, names)
-        ways[name] = lambda text, near=near: near(text)[:5]
-        joined = embed.fused(deep, near)
-        ways[f"toolcue with {name}"] = lambda text, joined=joined: joined(text)[:5]
-    return ways
+    model = "bge-small-en-v1.5"
+    near = embed.Model(os.path.join(kept, model), *embed.MODELS[model]).search(own, names)
+    joined = embed.fused(deep, near)
+    return {**ways, model: lambda text: near(text)[:5], f"toolcue with {model}": lambda text: joined(text)[:5]}
 
 
 def ported(tools, texts):
@@ -296,13 +318,13 @@ def ported(tools, texts):
 
 
 def share(hits):
-    return 100 * mean(hits)
+    return 100 * mean(map(int, hits))
 
 
 def interval(values, draws=4000):
     """95% of the means of random draws are between these two."""
     rng = random.Random(1)
-    means = sorted(mean(rng.choices(values, k=len(values))) for _ in range(draws))
+    means = sorted(sum(rng.choices(values, k=len(values))) / len(values) for _ in range(draws))
     return means[draws // 40], means[-draws // 40 - 1]
 
 
@@ -310,3 +332,104 @@ def chance(better, worse):
     """How likely it is that two ways which are equally good differ in this way or more (McNemar, exact)."""
     n = better + worse
     return min(1, 2 * sum(math.comb(n, k) for k in range(min(better, worse) + 1)) / 2**n)
+
+
+def draw(tasks, count, most, seed=1):
+    """Tasks by lot, with at most `most` for one tool, because a few tools have dozens."""
+    some, taken = [], Counter()
+    for task in random.Random(seed).sample(tasks, len(tasks)):
+        if taken[task["tool"]] < most and len(some) < count:
+            taken[task["tool"]] += 1
+            some.append(task)
+    return some
+
+
+def compare(model, tools, tasks, count, folder):
+    """The same tasks with the tools of each search, and with the right tool alone."""
+    own = {tool["name"]: tool for tool in tools}
+    some = draw(tasks["test"], count, most=2)
+    chosen = {task["id"] for task in some}
+    ways = searches(tools, [task for task in tasks["test"] if task["id"] not in chosen], folder)
+    texts = [task["text"] for task in some]
+    found = {name: list(map(find, texts)) for name, find in ways.items()}
+    others = ported(tools, texts)
+    found |= {name: others[name] for name in OTHERS}
+    found["the right tool alone"] = [[task["tool"]] for task in some]
+    order = ["the right tool alone", *OTHERS, *ways]
+    runs = defaultdict(list)
+    for at, task in enumerate(some):
+        for name in order:
+            runs[name].append(Run(model, task, [own[each] for each in found[name][at]]))
+        runs["toolcue, the model searches"].append(Searched(model, task, ways["toolcue"], own))
+        if (at + 1) % 10 == 0:
+            print(f"{at + 1} of {count} tasks", {name: sum(run.end == "done" for run in own) for name, own in runs.items()},
+                  file=sys.stderr, flush=True)
+    report(runs, f"{count} tasks, {len(tools):,} tools, {model.name}")
+
+
+def grow(model, tools, tasks, sizes, count):
+    """The same tasks with all tools of a catalog, and with five of them, while the catalog grows."""
+    each = Counter(task["tool"] for task in tasks["test"])
+    own = {tool["name"]: tool for tool in tools}
+    first = [name for name, _ in each.most_common(min(sizes))]
+    some = draw([task for task in tasks["test"] if task["tool"] in first], count, most=math.ceil(count / len(first)))
+    rest = random.Random(1).sample(sorted(own.keys() - set(first)), max(sizes) - len(first))
+    for size in sizes:
+        names = [*first, *rest][:size]
+        random.Random(1).shuffle(names)
+        shown = [own[name] for name in names]
+        index = Index()
+        index.add([{**tool, "inputSchema": tool["schema"]} for tool in shown])
+        find = lambda text: [own[hit.name] for hit in index.search_all(text, 5)]
+        runs = {"all tools": [], "toolcue": []}
+        for task in some:
+            runs["all tools"].append(Run(model, task, shown))
+            runs["toolcue"].append(Run(model, task, find(task["text"])))
+        report(runs, f"{len(some)} tasks for {len(first)} of {size} tools, {model.name}", against="all tools")
+
+
+def report(runs, title, against="toolcue"):
+    print(f"\n### {title}\n")
+    print("| Tools from | Right tool shown, % | Tasks done, % | 95% | More or less than "
+          f"{against} | Another tool, % | Wrong values, % | No call, % | Tries | Tokens read | Written | "
+          "Tokens for each task done |")
+    print(f"|---|{'---:|' * 11}")
+    base = [run.end == "done" for run in runs[against]]
+    for name, own in runs.items():
+        done = [run.end == "done" for run in own]
+        low, high = interval(done)
+        steps = [mine - theirs for mine, theirs in zip(done, base)]
+        change = "" if name == against else (
+            f"{share(steps):+.1f} ({100 * interval(steps)[0]:.1f} to {100 * interval(steps)[1]:.1f}, "
+            f"p = {chance(steps.count(1), steps.count(-1)):.3f})")
+        ends = Counter(run.end for run in own)
+        part = lambda *names: f"{100 * sum(ends[name] for name in names) / len(own):.1f}"
+        read, wrote = (mean(getattr(run, what) for run in own) for what in ("read", "wrote"))
+        print(f"| {name} | {share(run.task['tool'] in run.shown for run in own):.1f} | {share(done):.1f} | "
+              f"{100 * low:.1f} to {100 * high:.1f} | {change} | {part('another tool')} | "
+              f"{part('wrong values', 'wrong form')} | {part('no call', 'no search')} | "
+              f"{mean(run.tries for run in own):.2f} | {read:,.0f} | {wrote:,.0f} | "
+              f"{sum(run.read + run.wrote for run in own) / max(1, sum(done)):,.0f} |")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("url", help="the address before /chat/completions")
+    parser.add_argument("model")
+    parser.add_argument("--data", default=os.path.join(HERE, "data"))
+    parser.add_argument("--tasks", type=int, default=240)
+    parser.add_argument("--sizes", type=lambda text: [int(size) for size in text.split(",")])
+    parser.add_argument("--more", type=json.loads, default={}, help="JSON with more fields for each question")
+    parser.add_argument("--keep", help="the file with all answers, tasks-MODEL.jsonl by default")
+    asked = parser.parse_args()
+    name = re.sub(r"[^\w.-]+", "-", asked.model)
+    model = Model(asked.url, asked.model, asked.more, asked.keep or os.path.join(HERE, f"tasks-{name}.jsonl"))
+    tools, tasks = tasks_of(asked.data)
+    if asked.sizes:
+        grow(model, tools, tasks, asked.sizes, asked.tasks)
+    else:
+        compare(model, tools, tasks, asked.tasks, asked.data)
+
+
+if __name__ == "__main__":
+    main()

@@ -323,9 +323,10 @@ export class Index {
   /** Does the work of `search`. */
   #find(request: string, limit: number, allowed?: (hit: Hit) => boolean): Candidate[] {
     if (!(limit > 0) || this.#size === 0) return [];
-    const gains = this.#clues(request).map((clues) => this.#gains(clues));
-    const scores = new Float32Array(this.#entries.length);
-    const found: number[] = [];
+    let clues = this.#clues(request);
+    let gains = clues.map((clues) => this.#gains(clues));
+    let scores = new Float32Array(this.#entries.length);
+    let found: number[] = [];
     const count = (gains: readonly Gains[]) => {
       for (const { slots, shares, factor } of gains) {
         for (let at = 0; at < slots.length; at++) {
@@ -336,6 +337,13 @@ export class Index {
       }
     };
     count(gains);
+    const hidden = allowed ? this.#hidden(clues, scores, allowed) : new Set<Term>();
+    if (hidden.size > 0) {
+      clues = this.#clues(request, hidden);
+      gains = clues.map((clues) => this.#gains(clues));
+      [scores, found] = [new Float32Array(this.#entries.length), []];
+      count(gains);
+    }
     const learned = this.#learned(request, scores);
     count(learned);
     gains.push(...learned);
@@ -353,6 +361,22 @@ export class Index {
       for (const slot of group ?? []) take(slot, false);
     }
     return this.#cover(best.sort(this.#bestFirst).slice(0, most), gains, limit);
+  }
+
+  /**
+   * The words of a request that only tools have which are not allowed. For the others it is as if
+   * no tool had them.
+   */
+  #hidden(clues: readonly Clue[][], scores: Float32Array, allowed: (hit: Hit) => boolean) {
+    const isOpen = (slot: number) => {
+      return allowed(this.#hit({ slot, score: scores[slot]!, exact: false }));
+    };
+    const single = clues.flatMap(([clue, ...others]) => {
+      const { words, list } = clue!;
+      if (others.length > 0 || words.length > 1) return [];
+      return this.#postings.read(list).slots.some(isOpen) ? [] : words;
+    });
+    return new Set(single);
   }
 
   #hit({ slot, score, exact }: Candidate): Hit {
@@ -573,7 +597,8 @@ export class Index {
     });
   }
 
-  #clues(request: string): Clue[][] {
+  /** The words of the request that tools have, without the hidden ones, and the pairs of them. */
+  #clues(request: string, hidden?: ReadonlySet<Term>): Clue[][] {
     const words = split(request);
     const onlyStopWords = words.every((w) => w.compound || isStopWord(w.text, w.marked));
     const seen = new Set<Term | number | string>();
@@ -588,7 +613,8 @@ export class Index {
       }
       if (!onlyStopWords && isStopWord(text, marked)) continue;
       const short = stem(text);
-      const known = this.#terms.get(short);
+      const term = this.#terms.get(short);
+      const known = term && hidden?.has(term) ? undefined : term;
       if (previous && known) {
         const list = this.#pairs.get(previous.id, known.id);
         if (list !== NONE && isNew(list)) {

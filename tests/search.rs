@@ -368,6 +368,21 @@ fn the_filter_runs_before_the_limit() {
 }
 
 #[test]
+fn a_word_of_a_hidden_tool_hides_no_other_tool() {
+    let index: Index = [
+        tool("git", "list_repositories", "Show all of them."),
+        tool("admin", "repo_audit", "Check the repo of a user."),
+    ]
+    .into_iter()
+    .collect();
+    // "repo" is a word of the hidden tool only, so it stands for "repository" here.
+    let mine = |request: &str| index.search_where(request, 5, |hit| hit.server == "git");
+    assert_eq!(mine("repo").len(), 1);
+    assert_eq!(mine("show the repo")[0].name, "list_repositories");
+    assert_eq!(names(&index, "repo", 5), ["repo_audit"]);
+}
+
+#[test]
 fn tools_can_be_replaced_and_removed() {
     let mut index = office();
     let count = index.len();

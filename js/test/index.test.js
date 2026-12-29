@@ -180,6 +180,21 @@ test("the filter runs before the limit", () => {
   assert.deepEqual(index.search("read_file", 0), []);
 });
 
+test("a word of a hidden tool hides no other tool", () => {
+  const index = new Index();
+  index.add({ name: "list_repositories", description: "Show all of them." }, "git");
+  index.add({ name: "repo_audit", description: "Check the repo of a user." }, "admin");
+  // "repo" is a word of the hidden tool only, so it stands for "repository" here.
+  const mine = (request) => index.search(request, 5, ({ server }) => server === "git");
+  assert.deepEqual(names(index, "repo"), ["repo_audit"]);
+  for (const request of ["repo", "show the repo"]) {
+    assert.deepEqual(
+      mine(request).map(({ name }) => name),
+      ["list_repositories"],
+    );
+  }
+});
+
 test("several searches each get their tool", () => {
   const index = new Index();
   index.add([

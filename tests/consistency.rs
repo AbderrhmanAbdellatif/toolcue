@@ -100,6 +100,31 @@ fn suppliers(index: &Index, requests: &[String]) -> Vec<String> {
 }
 
 #[test]
+fn hidden_tools_never_decide_which_tools_are_found() {
+    let mut random = Random(0x1DEA);
+    for _ in 0..150 {
+        let tools: Vec<Tool> = (0..30).map(|_| random.tool()).collect();
+        let is_open = |server: &str, name: &str| server != "a" && name.len() % 3 != 0;
+        let all: Index = tools.iter().cloned().collect();
+        let open = tools.into_iter().filter(|t| is_open(t.server_name(), t.name()));
+        let open: Index = open.collect();
+        for _ in 0..10 {
+            let request = match random.next(2) {
+                0 => random.words(5, " "),
+                // The beginning of a word, which stands for the words that go on so.
+                _ => WORDS[random.next(18)].chars().take(3).collect(),
+            };
+            let among = |found: Vec<toolcue::Hit<'_>>| -> BTreeSet<(String, String, bool)> {
+                let place = |h: toolcue::Hit<'_>| (h.server.into(), h.name.into(), h.exact);
+                found.into_iter().map(place).collect()
+            };
+            let mine = all.search_where(&request, 99, |h| is_open(h.server, h.name));
+            assert_eq!(among(mine), among(open.search(&request, 99)), "{request}");
+        }
+    }
+}
+
+#[test]
 fn the_order_of_insertion_changes_nothing() {
     let mut random = Random(11);
     let mut supplied = 0;

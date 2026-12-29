@@ -6,7 +6,7 @@ import { HOW_TO_SEARCH, Index } from "toolcue";
 const file = new URL("../../tests/same.json", import.meta.url);
 const same = JSON.parse(readFileSync(file, "utf8"));
 const { servers, searches, scripts, languages, lessons, learned } = same;
-const { several, supply, suppliers } = same;
+const { several, filtered, supply, suppliers } = same;
 
 function indexOf(servers) {
   const index = new Index();
@@ -15,8 +15,9 @@ function indexOf(servers) {
 }
 
 function compare(index, cases) {
-  for (const { request = "", searches, hits } of cases) {
-    const found = searches ? index.searchAll(searches, 8) : index.search(request, 8);
+  for (const { request = "", searches, without, hits } of cases) {
+    const allowed = without && (({ server }) => !without.includes(server));
+    const found = searches ? index.searchAll(searches, 8) : index.search(request, 8, allowed);
     assert.deepEqual(
       found.map(({ server, name, exact }) => [server, name, exact]),
       hits.map(([server, name, , exact]) => [server, name, exact]),
@@ -43,6 +44,8 @@ test("the results after learning are those of the Rust library", () => {
   compare(index, learned);
   assert.ok(several.length > 15);
   compare(index, several);
+  assert.ok(filtered.length > 15);
+  compare(index, filtered);
 });
 
 test("the text for the model is that of the Rust library", () => {
