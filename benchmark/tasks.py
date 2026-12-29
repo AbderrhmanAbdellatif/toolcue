@@ -35,7 +35,7 @@ import urllib.request
 import zipfile
 from collections import Counter, defaultdict
 from glob import glob
-from statistics import mean, quantiles
+from statistics import mean
 
 from shared import HERE
 from toolcue import HOW_TO_SEARCH, Index

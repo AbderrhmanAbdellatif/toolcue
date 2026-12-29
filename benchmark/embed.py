@@ -20,7 +20,7 @@ import numpy
 import onnxruntime
 from tokenizers import Tokenizer, Truncation
 
-from shared import HERE, LANGUAGES, SENTENCES, in_turns, load, recorded, sets, written
+from shared import HERE, LANGUAGES, SENTENCES, in_turns, recorded, sets, written
 from toolcue import Index
 
 #: Repository, revision, files with their SHA-256, pooling, longest text, what stands before a request and a tool.
