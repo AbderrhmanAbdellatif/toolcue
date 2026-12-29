@@ -4,7 +4,7 @@ import json
 from collections import deque
 from collections.abc import Callable, Iterator, Sequence
 from datetime import date, timedelta
-from itertools import groupby
+from itertools import accumulate, groupby
 from os import SEEK_END, PathLike
 from pathlib import Path
 from threading import Lock
@@ -13,8 +13,10 @@ from typing import Any
 from ._guard import private
 from ._toolcue import Index
 
-# How many indexes are kept.
+# How many indexes are always kept, for agents and users with different tools. More of them are kept
+# while they have at most this many tools together, which take about 100 MB.
 KEPT = 8
+KEPT_TOOLS = 20_000
 # How many lessons are kept. An index keeps fewer for each tool.
 LESSONS = 10_000
 
@@ -43,6 +45,8 @@ class Shelf:
 
     def __init__(self) -> None:
         self.kept: list[Kept] = []
+        # Where two lists were not the same the last time. The next ones often differ there too.
+        self._differ_at = 0
 
     def find(self, marks: Sequence[Any], define: Callable[[], list[Definition]]) -> tuple[Kept, bool]:
         """The index of these tools, and whether it is new.
@@ -50,25 +54,40 @@ class Shelf:
         `marks` are what the definitions are made of. To compare them with those of the last
         search is much faster than to read all definitions again.
         """
-        kept = self._take(lambda kept: kept.marks == marks)
+        kept = self._take(marks, lambda kept: kept.marks)
         if kept is None:
             # Some frameworks make new objects for every step, and the definitions are the same.
             definitions = define()
-            kept = self._take(lambda kept: kept.definitions == definitions)
+            kept = self._take(definitions, lambda kept: kept.definitions)
             if kept is None:
                 kept = Kept(_copy(marks), _copy(definitions))
                 self.kept.insert(0, kept)
-                del self.kept[KEPT:]
+                self._drop_the_oldest()
                 return kept, True
             kept.marks = _copy(marks)
         return kept, False
 
-    def _take(self, fits: Callable[[Kept], bool]) -> Kept | None:
+    def _drop_the_oldest(self) -> None:
+        for at, tools in enumerate(accumulate(len(kept.definitions) for kept in self.kept)):
+            if at >= KEPT and tools > KEPT_TOOLS:
+                del self.kept[at:]
+                return
+
+    def _take(self, tools: Sequence[Any], of: Callable[[Kept], Sequence[Any]]) -> Kept | None:
         for at, kept in enumerate(self.kept):
-            if fits(kept):
+            if self._is_same(of(kept), tools):
                 self.kept.insert(0, self.kept.pop(at))
                 return kept
         return None
+
+    def _is_same(self, one: Sequence[Any], other: Sequence[Any]) -> bool:
+        at = self._differ_at
+        if len(one) != len(other) or (at < len(one) and one[at] != other[at]):
+            return False
+        if one == other:
+            return True
+        self._differ_at = next((at for at, tools in enumerate(zip(one, other)) if tools[0] != tools[1]), 0)
+        return False
 
 
 _shared = Shelf()

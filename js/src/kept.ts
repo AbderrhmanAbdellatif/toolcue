@@ -3,8 +3,12 @@ import { Index } from "./index.js";
 /** Tools, each with its server. */
 export type Tools = readonly (readonly [server: string, tool: object])[];
 
-/** Indexes that are kept, for agents and users with different tools. */
+/**
+ * How many indexes are always kept, for agents and users with different tools. More of them are kept
+ * while they have at most this many tools together.
+ */
 const KEPT = 8;
+const KEPT_TOOLS = 20_000;
 
 /** An index of a list of tools. */
 export class Kept {
@@ -30,6 +34,8 @@ export class Kept {
 /** The indexes of the last lists of tools. Making one takes longer than hundreds of searches. */
 export class Shelf {
   readonly kept: Kept[] = [];
+  /** Where two lists were not the same the last time. The next ones often differ there too. */
+  #differAt = 0;
 
   constructor(readonly onNew: (kept: Kept) => void = () => {}) {}
 
@@ -39,15 +45,27 @@ export class Shelf {
    * To compare them with those of the last search is much faster than to read them all again.
    */
   indexOf(tools: Tools): Index {
-    const at = this.kept.findIndex((kept) => isSame(tools, kept.tools));
+    const at = this.kept.findIndex((kept) => this.#isSame(tools, kept.tools));
     let [kept] = at < 0 ? [] : this.kept.splice(at, 1);
     if (!kept) {
       kept = new Kept(tools);
       this.onNew(kept);
     }
     this.kept.unshift(kept);
-    if (this.kept.length > KEPT) this.kept.pop();
+    let all = 0;
+    const last = this.kept.findIndex(
+      ({ tools }, at) => (all += tools.length) > KEPT_TOOLS && at >= KEPT,
+    );
+    if (last >= 0) this.kept.length = last;
     return kept.index;
+  }
+
+  #isSame(tools: Tools, kept: Tools): boolean {
+    if (tools.length !== kept.length || !isSame(tools[this.#differAt], kept[this.#differAt]))
+      return false;
+    const at = tools.findIndex((tool, at) => !isSame(tool, kept[at]));
+    if (at >= 0) this.#differAt = at;
+    return at < 0;
   }
 }
 

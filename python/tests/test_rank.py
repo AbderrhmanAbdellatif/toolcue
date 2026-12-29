@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
 import pytest
+from toolcue import _rank
 from toolcue._rank import KEPT, Learner, forget_lessons, index_of, read_lessons, write_lesson
 
 
@@ -48,15 +49,23 @@ def test_sees_a_change_inside_of_a_schema():
     assert tools.found("doorman") == ["ring"]
 
 
-def test_forgets_the_tools_that_were_searched_first():
-    first = Tools("Opens door 0.", "open")
-    kept = first.kept()
-    for number in range(1, KEPT):
-        Tools(f"Opens door {number}.", "open").kept()
-    assert first.kept() is kept
-    for number in range(KEPT, 2 * KEPT):
-        Tools(f"Opens door {number}.", "open").kept()
-    assert first.kept() is not kept
+def test_forgets_the_tools_that_were_searched_first(monkeypatch):
+    def is_forgotten_after(others, *names):
+        first = Tools("Opens door 0.", *names)
+        kept = first.kept()
+        for number in range(1, others + 1):
+            Tools(f"Opens door {number}.", *names).kept()
+        return first.kept() is not kept
+
+    # A list for each of a hundred users is not made again for each search.
+    assert not is_forgotten_after(100, "open", "close")
+    monkeypatch.setattr(_rank, "KEPT_TOOLS", 20)
+    assert not is_forgotten_after(9, "open", "shut")
+    assert is_forgotten_after(10, "open", "shut")
+    # The last ones are kept, however many tools they have.
+    names = [f"open_{number}" for number in range(30)]
+    assert not is_forgotten_after(KEPT - 1, *names)
+    assert is_forgotten_after(KEPT, *names)
 
 
 @pytest.mark.parametrize("value", [date(2026, 12, 31), float("inf"), {1, 2}])

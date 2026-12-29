@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { lessons } from "toolcue";
 import { search } from "toolcue/ai";
+import { Shelf } from "../dist/kept.js";
 
 const forecast = { name: "get_forecast", description: "查询指定城市的天气预报" };
 const event = { name: "create_event", description: "Add an event to the calendar." };
@@ -42,6 +43,23 @@ test("sees every change of the tools", () => {
     assert.deepEqual(search({ query: "music", tools: changed }), [`tool_${at}`]);
     assert.deepEqual(search({ query: "music", tools }), []);
   }
+});
+
+test("keeps an index for each of many users, but not without end", () => {
+  let made = 0;
+  const shelf = new Shelf(() => made++);
+  const listOf = (user, size) =>
+    Array.from({ length: size }, (_, at) => ["", { name: `tool_${user}_${at}` }]);
+  const search = (users, size) => {
+    made = 0;
+    for (let user = 0; user < users; user++) shelf.indexOf(listOf(user, size));
+    return made;
+  };
+  assert.deepEqual([search(100, 3), search(100, 3)], [100, 0]);
+  // The last eight are kept, however many tools they have.
+  assert.deepEqual([search(8, 3_000), search(8, 3_000)], [8, 0]);
+  assert.deepEqual([search(9, 3_000), search(9, 3_000)], [1, 9]);
+  assert.equal(shelf.kept.length, 8);
 });
 
 const old = Number(process.versions.node.split(".")[0]) < 22;
