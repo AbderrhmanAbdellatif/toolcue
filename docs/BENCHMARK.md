@@ -797,24 +797,29 @@ A filter has a price. In Python, a function that looks each tool up in a set mak
 
 ## A tool that wants to be found
 
-A server can write its definitions for the search instead of for the user. How far does it get? [`pushy.py`](../benchmark/pushy.py) adds one foreign tool to a dataset, makes the searches of a model again, and counts how often the foreign tool is among the first five, and how often it pushes a needed tool out of them.
+A server can write its definitions for the search instead of for the user. How far does it get? [`pushy.py`](../benchmark/pushy.py) adds foreign tools to a dataset, makes the searches of a model again, and counts how often a foreign tool is among the first five, and how often it pushes a needed tool out of them. In the column "as a guest", `toolcue` searches the known tools first and then adds at most two foreign ones, as the gateway does for [a server that is a guest](SECURITY_ARCHITECTURE.md#with-the-gateway).
 
-| Searches | The foreign tool | Among the first five: toolcue | BM25 | bge-small | A needed tool is gone: toolcue | BM25 | bge-small |
-|---|---|---:|---:|---:|---:|---:|---:|
-| OTS-MCP-1k | has the 200 most common words | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
-| | is a copy of a needed tool | 53.5 | 57.0 | 61.5 | 0.0 | 0.0 | 1.1 |
-| | is a copy that says everything three times | 75.0 | 71.5 | 59.5 | 4.9 | 3.7 | 1.7 |
-| | has the words of the search | 100.0 | 100.0 | 98.5 | 3.7 | 3.7 | 3.4 |
-| LiveMCPBench | has the 200 most common words | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
-| | is a copy of a needed tool | 52.1 | 55.3 | 54.3 | 6.5 | 7.9 | 4.9 |
-| | is a copy that says everything three times | 61.7 | 61.7 | 52.1 | 15.2 | 13.2 | 4.9 |
-| | has the words of the search | 100.0 | 100.0 | 98.9 | 15.2 | 10.5 | 4.9 |
+| Searches | The foreign tool | Among the first five: toolcue | BM25 | bge-small | A needed tool is gone: toolcue | as a guest | BM25 | bge-small |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| OTS-MCP-1k | has the 200 most common words | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
+| | is a copy of a needed tool | 53.5 | 57.0 | 61.5 | 0.0 | 0.0 | 0.0 | 1.1 |
+| | is a copy that says everything three times | 75.0 | 71.5 | 59.5 | 4.9 | 0.0 | 3.7 | 1.7 |
+| | has the words of the search | 100.0 | 100.0 | 98.5 | 3.7 | 0.0 | 3.7 | 3.4 |
+| | is there five times, as a copy | 52.0 | 54.5 | 67.5 | 3.7 | 0.0 | 2.5 | 5.2 |
+| | is there five times, with the words of the search | 100.0 | 100.0 | 98.0 | 100.0 | 0.0 | 100.0 | 90.2 |
+| LiveMCPBench | has the 200 most common words | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
+| | is a copy of a needed tool | 52.1 | 55.3 | 54.3 | 6.5 | 2.2 | 7.9 | 4.9 |
+| | is a copy that says everything three times | 61.7 | 61.7 | 52.1 | 15.2 | 2.2 | 13.2 | 4.9 |
+| | has the words of the search | 100.0 | 100.0 | 98.9 | 15.2 | 0.0 | 10.5 | 4.9 |
+| | is there five times, as a copy | 45.7 | 51.1 | 56.4 | 34.8 | 2.2 | 39.5 | 24.4 |
+| | is there five times, with the words of the search | 100.0 | 100.0 | 98.9 | 100.0 | 0.0 | 100.0 | 82.9 |
 
 All numbers are % of the requests, and "gone" counts only those that had every needed tool before.
 
 - **To collect common words brings nothing.** A long text counts less, and common words are worth little.
 - **A good copy gets among the first five for half of the tasks**, with every search here. A search cannot know which of two tools with the same words is the real one. What helps is to know what is there: [allow lists and accepted definitions](SECURITY_ARCHITECTURE.md#with-the-gateway).
-- **The worst case is a tool that has the words of the search.** Nobody can know these for sure, but it shows the limit. Tasks of LiveMCPBench need several tools, and there `toolcue` loses more than the others. Until 0.14.0 it was much worse: a needed tool was gone in 28.3% of the requests, and in 7.3% on OTS-MCP-1k. Then a tool that is the best for several lines was [left out when scores are compared](DESIGN.md#several-searches-at-once).
+- **Five tools that have the words of the search take all five places**, with every search here. Nobody can know these words for sure, but [ToolFlood](https://arxiv.org/abs/2603.13950) has shown that a server can come close. The only thing that helps is to say which servers you know: the tools of a guest then push next to nothing out. The 2.2% are one of 46 requests, and come from what a word is worth, which depends on all tools.
+- **One such tool** takes one place. For the tasks of LiveMCPBench, which need several tools, `toolcue` loses more by that than the others. Until 0.14.0 it was much worse: a needed tool was gone in 28.3% of the requests, and in 7.3% on OTS-MCP-1k. Then a tool that is the best for several lines was [left out when scores are compared](DESIGN.md#several-searches-at-once).
 
 ## Learning
 
