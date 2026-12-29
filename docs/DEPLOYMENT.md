@@ -24,7 +24,7 @@ What to do before other people work with it. Each point says why, and the [threa
 - [ ] **Log the calls** with `--audit`, and send the file to a place that the user cannot change. Take care of its size: nothing deletes it.
 - [ ] **Say how long searches are kept**, with `--keep`, or name no file for lessons.
 - [ ] **Set `TOOLCUE_TOKENS_KEY`** from the key store of the system if people sign in at remote servers.
-- [ ] **Let the client ask**: allow `call_reading_tool` of `--reading-tool` for good, and `call_tool` never.
+- [ ] **Let the client ask**: allow `call_reading_tool` of `--reading-tool` for good, and `call_tool` never. Only with a lock, because the servers themselves say which tools read.
 - [ ] **One gateway for each user.** It has no sign-in of its own. If you need one for all, with accounts, look for a gateway that is made for that, and use the library in it for the search.
 
 ## Before each update

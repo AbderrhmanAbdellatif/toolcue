@@ -567,6 +567,8 @@ class Gateway:
             tasks.cancel_scope.cancel()
 
     async def _report(self) -> None:
+        if self._reading_tool and self._lock is None:
+            _log(f"{READING_TOOL} believes what the servers say. With --lock, they cannot say something else later")
         await self.ready()
         _log(self.summary())
 

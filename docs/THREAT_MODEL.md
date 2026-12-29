@@ -93,7 +93,7 @@ The borders are the start of a server, its answer to `tools/list`, each call, an
 ### 13. More rights than needed
 
 - What is on after the first start: all tools of the servers in the file, no lock, no log of calls. This is made for a person with their own servers. For a company, start from the [checklist](DEPLOYMENT.md): name the tools that are on, lock, log.
-- Behind a gateway, a client asks about `call_tool` and not about each tool. **Smaller** with `--reading-tool`: reading can be allowed for good, and everything else is still asked.
+- Behind a gateway, a client asks about `call_tool` and not about each tool. **Smaller** with `--reading-tool`: reading can be allowed for good, and everything else is still asked. Which tools read is what their servers say, so use it with `--lock`.
 
 ### 14. A log that tells too much, or nothing
 
