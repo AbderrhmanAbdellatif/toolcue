@@ -1,8 +1,11 @@
+import json
+import os
+import stat
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
-from toolcue._rank import KEPT, Learner, index_of
+from toolcue._rank import KEPT, Learner, forget_lessons, index_of, read_lessons, write_lesson
 
 
 class Tools:
@@ -83,9 +86,10 @@ def test_keeps_its_lessons_in_a_file(tmp_path):
     first.keep(file)
     first.learn("dinner with Tom", "create_event")
     first.learn("عشاء مع توم", "create_event")
+    today = date.today().isoformat()
     assert file.read_text(encoding="utf-8").splitlines() == [
-        '{"request": "dinner with Tom", "name": "create_event"}',
-        '{"request": "عشاء مع توم", "name": "create_event"}',
+        f'{{"request": "dinner with Tom", "name": "create_event", "day": "{today}"}}',
+        f'{{"request": "عشاء مع توم", "name": "create_event", "day": "{today}"}}',
     ]
     with file.open("a", encoding="utf-8") as cut:
         cut.write('[]\n\n{"name": "create_event"}\n{"request": "a line that was c')
@@ -97,7 +101,28 @@ def test_keeps_its_lessons_in_a_file(tmp_path):
     assert tools.found("عشاء", second._index_of) == ["create_event"]
     assert tools.found("lunch", second._index_of) == []
     second.learn("supper", "create_event")
-    assert file.read_text(encoding="utf-8").splitlines()[-1] == '{"request": "supper", "name": "create_event"}'
+    assert file.read_text(encoding="utf-8").splitlines()[-1].startswith('{"request": "supper", "name": "create_event"')
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Windows has other rules for who may read a file")
+def test_nobody_else_can_read_the_lessons(tmp_path):
+    file = tmp_path / "lessons.jsonl"
+    write_lesson(file, "dinner with Tom", "create_event")
+    assert stat.S_IMODE(file.stat().st_mode) == 0o600
+
+
+def test_forgets_old_lessons(tmp_path):
+    file = tmp_path / "lessons.jsonl"
+    forget_lessons(file, 30)  # There is nothing to forget yet.
+    assert not file.exists()
+    days = {"old": 31, "month": 30, "new": 0}
+    lines = [{"request": name, "name": "a", "day": str(date.today() - timedelta(days=ago))} for name, ago in days.items()]
+    without_day = '{"request": "before lessons had a day", "name": "a"}'
+    file.write_text("\n".join([without_day, "a cut li", *map(json.dumps, lines)]), encoding="utf-8")
+    forget_lessons(file, 30)
+    write_lesson(file, "later", "a")
+    assert [request for request, _, _ in read_lessons(file)] == ["month", "new", "later"]
+    assert [found.name for found in tmp_path.iterdir()] == ["lessons.jsonl"]
 
 
 def test_searches_can_run_at_the_same_time():

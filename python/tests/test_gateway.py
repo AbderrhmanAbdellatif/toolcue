@@ -3,6 +3,7 @@ import os
 import re
 import subprocess
 import sys
+from datetime import date
 
 import pytest
 
@@ -265,7 +266,7 @@ def test_learns_from_the_calls_and_keeps_it(office, tmp_path):
 
     run({"office": office}, talk, file)
     lines = [json.loads(line) for line in file.read_text(encoding="utf-8").splitlines()]
-    event = {"server": "office", "name": "create_event"}
+    event = {"server": "office", "name": "create_event", "day": date.today().isoformat()}
     assert lines == [{"request": "book a table", **event}, {"request": "calendar, dinner", **event}]
 
     async def next_day(tools):

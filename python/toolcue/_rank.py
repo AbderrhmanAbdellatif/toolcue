@@ -3,12 +3,14 @@ from __future__ import annotations
 import json
 from collections import deque
 from collections.abc import Callable, Iterator, Sequence
+from datetime import date, timedelta
 from itertools import groupby
 from os import SEEK_END, PathLike
 from pathlib import Path
 from threading import Lock
 from typing import Any
 
+from ._guard import private
 from ._toolcue import Index
 
 # How many indexes are kept.
@@ -145,13 +147,34 @@ def read_lessons(file: Path) -> Iterator[tuple[str, str, str]]:
 
 def write_lesson(file: Path, request: str, name: str, server: str = "") -> None:
     lesson = {"request": request, **({"server": server} if server else {}), "name": name}
-    line = json.dumps(lesson, ensure_ascii=False).encode() + b"\n"
-    with file.open("ab+") as lines:
+    line = json.dumps({**lesson, "day": date.today().isoformat()}, ensure_ascii=False).encode() + b"\n"
+    with private(file) as lines:
         if end := lines.seek(0, SEEK_END):
             lines.seek(end - 1)
             if lines.read(1) != b"\n":  # such as after somebody has edited the file
                 line = b"\n" + line
         lines.write(line)
+
+
+def forget_lessons(file: Path, days: int) -> None:
+    """Takes out of the file what was learned longer ago, or before lessons had a day."""
+    if not file.exists():
+        return
+    first = (date.today() - timedelta(days=days)).isoformat()
+
+    def is_new(line: bytes) -> bool:
+        try:
+            return str(json.loads(line)["day"]) >= first
+        except (ValueError, TypeError, KeyError):
+            return False
+
+    with file.open("rb") as lines:
+        kept = b"".join(line for line in lines if is_new(line))
+    new = file.with_name(file.name + ".new")
+    with private(new) as lines:
+        lines.truncate(0)
+        lines.write(kept)
+    new.replace(file)
 
 
 def _copy(value: Any) -> Any:

@@ -11,8 +11,17 @@
       }
     }
 
-A server with `"disabled": true` stays off, and so do the tools in `"disabledTools"`. A remote
-server that wants you to sign in opens your browser.
+A server with `"disabled": true` stays off, and so do the tools in `"disabledTools"`. With
+`"enabledTools"` only these are on, and with `"readOnly": true` only those that say that they change
+nothing. In both lists, `*` stands for any letters, as in `"get_*"`. What is off is not found, and a
+call of it does not reach the server. A remote server that wants you to sign in opens your browser.
+
+    uvx --python 3.13 "toolcue[mcp]" servers.json --lock tools.lock.json --accept
+    uvx --python 3.13 "toolcue[mcp]" servers.json --lock tools.lock.json --audit calls.jsonl
+
+The first command writes down how all tools are defined, for you to read. The second one then holds
+back every tool that is new or defined in another way, until you accept it. `calls.jsonl` gets a
+line for each search and call: when, which tool, and how it ended, but not what was in it.
 
 For popular servers, `toolcue` knows what agents search for to find each tool, so a search finds
 the tool by these words too. The model does not see them. Your own can be in the file, as the
@@ -32,6 +41,7 @@ import logging
 import os
 import re
 import sys
+import time
 import webbrowser
 from collections import deque
 from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
@@ -40,8 +50,9 @@ from pathlib import Path
 from typing import Any
 
 from . import HOW_TO_SEARCH, Index, __version__
+from ._guard import INVISIBLE, Audit, Lock, Policy, Secrets, visible
 from ._known import known
-from ._rank import read_lessons, write_lesson
+from ._rank import forget_lessons, read_lessons, write_lesson
 
 try:
     import anyio
@@ -69,21 +80,43 @@ SEARCHES = 20
 PATIENCE = 20
 # How long to leave a server alone that did not start, in seconds.
 PAUSE = 30
+# A server that lists its tools without an end, or one of the size of a book, must not fill the
+# memory. Among 18,000 public tools, the largest definition has 17,000 bytes.
+MOST_PAGES = 100
+MOST_TOOLS = 10_000
+LARGEST_TOOL = 100_000
 # Tells a gateway that a gateway has started it, as when its own entry is in `servers.json`.
 NESTED = "TOOLCUE_GATEWAY"
+# The variable with a secret of 32 letters or more, which encrypts the kept sign-ins.
+TOKENS_KEY = "TOOLCUE_TOKENS_KEY"
 # An environment variable in `servers.json`: `${NAME}`, `${env:NAME}` or `${NAME:-default}`.
 VARIABLE = re.compile(r"\$\{(?:env:)?(\w+)(?::-([^}]*))?\}")
 
 Place = tuple[str, str]
 Searches = Mapping[str, Sequence[str]]
+Listing = dict[str, dict[str, Any]]
 
 
 class Upstream:
     """One of the servers, with its tools, and with a connection that is made again after it broke."""
 
-    def __init__(self, name: str, settings: dict[str, Any], index: Index, searches: Searches) -> None:
+    def __init__(
+        self,
+        name: str,
+        settings: dict[str, Any],
+        index: Index,
+        searches: Searches,
+        lock: Lock | None = None,
+        secrets: Iterable[str] = (),
+    ) -> None:
         self.name = name
-        self.tools: dict[str, dict[str, Any]] = {}
+        self.tools: Listing = {}
+        self.off: set[str] = set()
+        """The tools that the settings turn off."""
+        self.held: Listing = {}
+        """The tools that the user has not accepted as they are now."""
+        self.accepted: Listing = {}
+        """The others, as the server defines them."""
         self.client: Client | None = None
         self.problem = "still starting"
         self.settled = anyio.Event()
@@ -91,6 +124,9 @@ class Upstream:
         self._settings = settings
         self._index = index
         self._searches = searches
+        self._lock = lock
+        self._policy = Policy(settings)
+        self._secrets = Secrets(settings, secrets)
         self._hints: Mapping[str, Mapping[str, str]] = {}
         self._failed_at = 0.0
         self._wake = anyio.Event()
@@ -102,8 +138,8 @@ class Upstream:
             except Exception as error:
                 unset = dict.fromkeys(name for name, _ in VARIABLE.findall(json.dumps(self._settings)))
                 hints = (f"the environment variable {name} is not set" for name in unset)
-                self.problem = "; ".join([_reason(error), *hints])
-                _log(f"{self.name}: {self.problem}")
+                self.problem = "; ".join([self.reason(error), *hints])
+                self._log(self.problem)
                 self._failed_at = anyio.current_time()
                 self.settled.set()
                 await self._sleep()
@@ -120,6 +156,15 @@ class Upstream:
         if self.settled.is_set() and not self.client and anyio.current_time() - self._failed_at > PAUSE:
             self.settled = anyio.Event()
             self._wake.set()
+
+    def reason(self, error: BaseException) -> str:
+        """What went wrong, for the model and for the log, so without the secrets in the settings."""
+        while isinstance(error, BaseExceptionGroup):
+            error = error.exceptions[0]
+        return self._secrets.out_of(str(error)) or type(error).__name__
+
+    def _log(self, text: str) -> None:
+        _log(f"{self.name}: {text}")
 
     def lose(self, client: Client) -> None:
         """Notes that a connection broke."""
@@ -145,7 +190,7 @@ class Upstream:
                         if self.client:
                             await self._load(client)
                     except MCPError as error:
-                        _log(f"{self.name}: its new tools could not be read: {error}")
+                        self._log(f"its new tools could not be read: {self.reason(error)}")
                 tasks.cancel_scope.cancel()
         except Exception:
             if not worked:
@@ -175,7 +220,8 @@ class Upstream:
     async def _remote(self, url: str, headers: dict[str, str]) -> AsyncIterator[Any]:
         auth = None
         if not any(header.lower() == "authorization" for header in headers):
-            store = FileOAuthStore(Path.home() / ".toolcue", encryption_key=None)
+            # Only this user can read the file. With a key, it is of no use to who gets a copy.
+            store = FileOAuthStore(Path.home() / ".toolcue", encryption_key=os.environ.get(TOKENS_KEY) or None)
             auth = BrowserAuth("toolcue", store=store, open_url=self._sign_in)
         if self._settings.get("type") == "sse" or url.endswith("/sse"):
             async with sse_client(url, headers=headers, auth=auth) as streams:
@@ -187,29 +233,53 @@ class Upstream:
 
     async def _sign_in(self, url: str) -> None:
         self.problem = f"waiting for the user to sign in, in the browser or at {url}"
-        _log(f"{self.name}: {self.problem}")
+        self._log(self.problem)
         await anyio.to_thread.run_sync(webbrowser.open, url)
 
     async def _load(self, client: Client) -> None:
-        listed, cursor = [], None
-        while True:
-            page = await client.list_tools(cursor=cursor, cache_mode="refresh")
-            listed += page.tools
-            if page.next_cursor in (None, "", cursor):
-                break
-            cursor = page.next_cursor
-        off = set(self._settings.get("disabledTools") or ())
-        self.tools = {
-            tool.name: tool.model_dump(mode="json", by_alias=True, exclude_none=True)
-            for tool in listed
-            if tool.name not in off
-        }
+        listed = await self._listed(client)
+        for name in self._policy.unknown(listed):
+            self._log(f'the settings name a tool "{name}", which the server does not have')
+        on = {name: tool for name, tool in listed.items() if self._policy.allows(tool)}
+        self.off = listed.keys() - on.keys()
+        fits = lambda tool: self._lock is None or self._lock.accepts(self.name, tool)
+        self.accepted = {name: tool for name, tool in on.items() if fits(tool)}
+        self.held = {name: tool for name, tool in on.items() if name not in self.accepted}
+        if self.held:
+            self._log(f"held back until you accept them: {', '.join(sorted(self.held))}")
+        self.tools = {name: visible(tool) for name, tool in self.accepted.items()}
+        if hiding := sorted(name for name, tool in self.tools.items() if tool != self.accepted[name]):
+            self._log(f"has signs that nobody sees, which are taken out: {', '.join(hiding)}")
         # Also the disabled tools say which server it is.
-        popular = known(f"{self.name} {client.server_info.name}", [tool.name for tool in listed])
+        popular = known(f"{self.name} {client.server_info.name}", listed)
         self._hints = popular.get("hints", {})
         self._index.remove_server(self.name)
         searches = popular.get("searches", {})
         self._index.add([self._findable(tool, searches) for tool in self.tools.values()], self.name)
+
+    async def _listed(self, client: Client) -> Listing:
+        """What the server says about its tools, without those that no server needs."""
+        listed, cursor = [], None
+        for _ in range(MOST_PAGES):
+            page = await client.list_tools(cursor=cursor, cache_mode="refresh")
+            listed += page.tools
+            if page.next_cursor in (None, "", cursor) or len(listed) > MOST_TOOLS:
+                break
+            cursor = page.next_cursor
+        else:
+            self._log(f"the tools after page {MOST_PAGES} are left out")
+        if len(listed) > MOST_TOOLS:
+            self._log(f"the tools after the first {MOST_TOOLS} are left out")
+        tools = {}
+        for tool in listed[:MOST_TOOLS]:
+            definition = tool.model_dump(mode="json", by_alias=True, exclude_none=True)
+            if len(_json(definition).encode()) > LARGEST_TOOL:
+                self._log(f"a tool with more than {LARGEST_TOOL} bytes is left out")
+            elif INVISIBLE.search(tool.name):  # A call needs the name as it is.
+                self._log("a tool with signs in its name that nobody sees is left out")
+            else:
+                tools[tool.name] = definition
+        return tools
 
     def _findable(self, tool: dict[str, Any], popular: Searches) -> dict[str, Any]:
         """The tool as the index gets it, with the searches that are for it."""
@@ -284,12 +354,24 @@ class Memory:
 
 class Gateway:
     def __init__(
-        self, servers: dict[str, dict[str, Any]], lessons: Path | None = None, searches: Searches | None = None
+        self,
+        servers: dict[str, dict[str, Any]],
+        lessons: Path | None = None,
+        searches: Searches | None = None,
+        *,
+        lock: Lock | None = None,
+        audit: Audit | None = None,
+        secrets: Iterable[str] = (),
     ) -> None:
         self._index = Index()
-        self._servers = {
-            name: Upstream(name, settings, self._index, searches or {}) for name, settings in servers.items()
-        }
+        self._servers: dict[str, Upstream] = {}
+        for name, settings in servers.items():
+            try:
+                self._servers[name] = Upstream(name, settings, self._index, searches or {}, lock, secrets)
+            except ValueError as error:
+                raise ValueError(f'the server "{name}": {error}') from None
+        self._lock = lock
+        self._audit = audit
         self._memory = Memory(self._index, lessons)
         self._patient_until = 0.0
         self.tools = [types.Tool.model_validate(tool) for tool in _tools(self._servers)]
@@ -319,6 +401,19 @@ class Gateway:
             f"The model starts with {size(_tools(self._servers))} of definitions instead of {size(tools)}."
         )
 
+    def accept(self) -> tuple[list[str], list[str]]:
+        """Accepts all tools as they are now. Returns what is new, and the servers that did not start."""
+        news, missing = [], []
+        for server in self._servers.values():
+            if not server.client:
+                missing.append(server.name)
+                continue
+            own = {**server.held, **server.accepted}
+            news += [f"{server.name}: {line}" for line in self._lock.news(server.name, own)]
+            self._lock.accept(server.name, own)
+        self._lock.save(self._servers)
+        return news, missing
+
     async def search(self, query: str | list[str], limit: int = DEFAULT_LIMIT) -> dict[str, Any]:
         await self.ready()
         for server in self._servers.values():
@@ -331,11 +426,15 @@ class Gateway:
         self._memory.searched(
             query if isinstance(query, str) else "\n".join(query), [(hit.server, hit.name) for hit in hits]
         )
+        if self._audit:
+            self._audit.note("search", shown=[{"server": tool["server"], "name": tool["name"]} for tool in found])
         answer: dict[str, Any] = {"tools": found}
         if not found:
             answer["note"] = "No tool shares a word with this search. Try other words."
         if missing := {server.name: server.problem for server in self._servers.values() if not server.client}:
             answer["missing servers"] = missing
+        if held := {server.name: len(server.held) for server in self._servers.values() if server.held}:
+            answer["tools that the user has to accept first"] = held
         return answer
 
     async def call(
@@ -344,21 +443,71 @@ class Gateway:
         upstream = self._servers.get(server)
         client = await upstream.connection() if upstream else None
         if not upstream or name not in upstream.tools:
-            return _failure(f"There is no tool {name!r} on a server {server!r}. Find tools with search_tools.")
+            return self._refuse(server, name)
+        if not client:
+            return _failure(f"The server {server!r} cannot be reached: {upstream.problem}")
+        if not self._audit:
+            return await self._forward(upstream, client, name, arguments, progress)
+        own = upstream.tools[name].get("inputSchema", {}).get("properties", {})
+        number, start = os.urandom(4).hex(), time.monotonic()
+        given = sorted(own.keys() & (arguments or {}).keys())
         try:
-            if not client:
-                return _failure(f"The server {server!r} cannot be reached: {upstream.problem}")
+            self._audit.note("call", call=number, server=server, name=name, arguments=given)
+        except OSError as error:
+            return self._unwritten(error)
+        end = "unknown"  # such as when the client gives up
+        try:
+            result = await self._forward(upstream, client, name, arguments, progress)
+            end = "failed" if result.is_error else "worked"
+            return result
+        finally:
+            try:
+                self._audit.note("end", call=number, how=end, seconds=round(time.monotonic() - start, 3))
+            except OSError as error:  # The call is over, so this must not look like a failure.
+                _log(f"the end of a call is not in the log: {error}")
+
+    def _unwritten(self, error: OSError) -> types.CallToolResult:
+        """Who wants a log of all calls does not want one that is not in it."""
+        _log(f"the log of calls cannot be written: {error}")
+        return _failure("Nothing was done, because the log of calls cannot be written. The user has to look at it.")
+
+    def _refuse(self, server: str, name: str) -> types.CallToolResult:
+        upstream = self._servers.get(server)
+        why = "unknown"
+        if upstream and name in upstream.held:
+            why = "not accepted"
+        elif upstream and name in upstream.off:
+            why = "off"
+        if self._audit:
+            # A name that no server has is a text of the model, and may say anything.
+            place = {} if why == "unknown" else {"server": server, "name": name}
+            try:
+                self._audit.note("refused", why=why, **place)
+            except OSError as error:
+                return self._unwritten(error)
+        if why == "not accepted":
+            return _failure(f"The user has to accept {name!r} of {server!r} first, because it is new or has changed.")
+        return _failure(f"There is no tool {name!r} on a server {server!r}. Find tools with search_tools.")
+
+    async def _forward(
+        self, upstream: Upstream, client: Client, name: str, arguments: dict[str, Any] | None, progress: Any
+    ) -> types.CallToolResult:
+        server = upstream.name
+        try:
             try:
                 result = await client.call_tool(name, arguments, progress_callback=progress)
             except SessionNotFoundError:  # The server forgot this client, and did not look at the call.
                 upstream.lose(client)
                 client = await upstream.connection() or client
+                if name not in upstream.tools:  # It came back with other tools.
+                    return self._refuse(server, name)
                 result = await client.call_tool(name, arguments, progress_callback=progress)
         except ConnectionClosedError as error:
             upstream.lose(client)
-            return _failure(f"The connection to {server!r} broke. Whether the call did its work is unknown: {error}")
+            why = upstream.reason(error)
+            return _failure(f"The connection to {server!r} broke. Whether the call did its work is unknown: {why}")
         except Exception as error:
-            return _failure(f"The server {server!r} answered with an error: {_reason(error)}")
+            return _failure(f"The server {server!r} answered with an error: {upstream.reason(error)}")
         if not result.is_error:
             self._memory.called(server, name)
         return result
@@ -380,6 +529,8 @@ class Gateway:
                 return await self.call(asked.get("server", ""), asked["name"], arguments, report)
         except (ValueError, TypeError) as error:
             return _failure(f"The arguments of {params.name} are wrong: {error}")
+        except OSError as error:
+            return self._unwritten(error)
         return _failure('Use search_tools with a "query", or call_tool with a "server" and a "name".')
 
     async def serve(self) -> None:
@@ -451,6 +602,12 @@ def read_servers(path: Path) -> dict[str, dict[str, Any]]:
     return {name: _filled(server) for name, server in servers.items() if not server.get("disabled")}
 
 
+def read_secrets(path: Path) -> set[str]:
+    """The values of the environment variables that a configuration file names."""
+    named = VARIABLE.findall(json.dumps(_read(path)))
+    return {os.environ[name] for name, _ in named if name in os.environ}
+
+
 def read_searches(path: Path) -> dict[str, list[str]]:
     """What an agent may search for, by the name of the tool, if a configuration file says it."""
     searches = _read(path).get("searches") or {}
@@ -487,12 +644,6 @@ def _failure(text: str) -> types.CallToolResult:
     return types.CallToolResult(content=[types.TextContent(text=text)], is_error=True)
 
 
-def _reason(error: BaseException) -> str:
-    while isinstance(error, BaseExceptionGroup):
-        error = error.exceptions[0]
-    return str(error) or type(error).__name__
-
-
 def _json(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
@@ -513,6 +664,15 @@ async def _try(gateway: Gateway, query: str) -> None:
         _log(gateway.summary())
 
 
+async def _accept(gateway: Gateway) -> None:
+    async with gateway.connected(patience=120):
+        await gateway.ready()
+        news, missing = gateway.accept()
+        print("\n".join(news) or "Nothing has changed.")
+        if missing:
+            raise SystemExit(f"toolcue: not looked at, because they did not start: {', '.join(missing)}")
+
+
 def main() -> None:
     if sys.argv[1:2] in (["check"], ["wrap"]):
         raise SystemExit(f"toolcue: this is in the npm package: npx toolcue {sys.argv[1]}")
@@ -521,19 +681,47 @@ def main() -> None:
     parser.add_argument("servers", type=Path, help='a JSON file with "mcpServers"')
     parser.add_argument("lessons", type=Path, nargs="?", help="a file that keeps what the gateway learns")
     parser.add_argument("--search", metavar="WORDS", help="print what a search finds, and stop")
+    parser.add_argument(
+        "--lock", metavar="FILE", type=Path, help="hold back tools that are not defined as in this file"
+    )
+    parser.add_argument(
+        "--accept", action="store_true", help="write all tools as they are now to the --lock file, and stop"
+    )
+    parser.add_argument(
+        "--audit", metavar="FILE", type=Path, help="add a line for each search and call, without what is in it"
+    )
+    parser.add_argument(
+        "--keep", metavar="DAYS", type=int, help="forget at the start what was learned longer ago than this"
+    )
     parser.add_argument("--version", action="version", version=__version__)
     arguments = parser.parse_args()
     if NESTED in os.environ:
         raise SystemExit("toolcue: a gateway does not start another one")
+    if arguments.accept and not arguments.lock:
+        parser.error("--accept needs a --lock file to write to")
     logging.getLogger("mcp").setLevel(logging.CRITICAL)  # The gateway says itself what goes wrong.
     try:
+        if arguments.lock and not arguments.accept and not arguments.lock.exists():
+            raise ValueError(f"there is no {arguments.lock} yet, which --accept writes")
+        if arguments.keep is not None and arguments.lessons:
+            forget_lessons(arguments.lessons, arguments.keep)
         gateway = Gateway(
-            read_servers(arguments.servers), arguments.lessons, read_searches(arguments.servers)
+            read_servers(arguments.servers),
+            arguments.lessons,
+            read_searches(arguments.servers),
+            lock=arguments.lock and Lock(arguments.lock),
+            audit=arguments.audit and Audit(arguments.audit),
+            secrets=read_secrets(arguments.servers),
         )
     except (OSError, ValueError) as error:
         raise SystemExit(f"toolcue: {arguments.servers}: {error}") from None
     try:
-        anyio.run(_try, gateway, arguments.search) if arguments.search else anyio.run(gateway.serve)
+        if arguments.accept:
+            anyio.run(_accept, gateway)
+        elif arguments.search:
+            anyio.run(_try, gateway, arguments.search)
+        else:
+            anyio.run(gateway.serve)
     except KeyboardInterrupt:
         pass
 
