@@ -15,7 +15,7 @@ pytest.importorskip("mcp.client.oauth", exc_type=ImportError)
 import anyio
 
 from toolcue import gateway
-from toolcue._guard import Audit, Lock, Policy, Secrets, visible
+from toolcue._guard import Audit, Lock, Policy, Secrets, _fits, visible
 from toolcue.gateway import Gateway, read_servers, read_variables
 
 # Each call leaves a line in a file, so a test sees what has reached the server. The file with the
@@ -101,6 +101,19 @@ FILES = [
     tool("write_file", annotations={"readOnlyHint": False}),
     tool("delete_file"),
 ]
+
+
+@pytest.mark.parametrize(
+    ("pattern", "name", "expected"),
+    [
+        ("*", "", True), ("a", "a", True), ("a", "ab", False), ("a*", "ab", True), ("a*", "ba", False),
+        ("*a", "ba", True), ("a*a", "a", False), ("a*a", "aa", True), ("*b*c*", "a.b-c", True),
+        ("*b*c*", "acb", False), ("a.c", "abc", False), ("", "a", False),
+        ("*b*a*a*b*", "a" * 100_000, False),  # A regular expression would need hours.
+    ],
+)
+def test_a_pattern_fits_a_name(pattern, name, expected):
+    assert _fits(pattern, name) is expected
 
 
 @pytest.mark.parametrize(

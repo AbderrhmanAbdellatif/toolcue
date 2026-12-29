@@ -83,8 +83,8 @@ The borders are the start of a server, its answer to `tools/list`, each call, an
 
 ### 11. Too much of everything
 
-- **Stopped:** endless pages, too many tools and huge definitions in the gateway. In the library: depth of a schema, number of alternatives, of words in a learned request, of learned requests, of lines in a search, and of tools that one question for suppliers looks at. The hash of pairs of words starts from a random number, so nobody can write tools that all fall into one place.
-- **Open:** the library takes what your application gives it. Limit the size of a request that comes from outside. A search needs time in proportion to its length: in an index of 1,000 tools at most 17 milliseconds for 100,000 letters, and 0.2 seconds for a million.
+- **Stopped:** endless pages, too many tools and huge definitions in the gateway, and names so long that a pattern such as `*delete*file*` would take hours. In the library: depth of a schema, number of alternatives, of words in a learned request, of learned requests, of lines in a search, and of tools that one question for suppliers looks at. The hash of pairs of words starts from a random number, so nobody can write tools that all fall into one place.
+- **Open:** a result of any size goes through the gateway to the client. The library takes what your application gives it. Limit the size of a request that comes from outside. A search needs time in proportion to its length: in an index of 1,000 tools at most 17 milliseconds for 100,000 letters, and 0.2 seconds for a million.
 
 ### 12. Something foreign in the package
 

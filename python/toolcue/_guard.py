@@ -66,10 +66,22 @@ def _names(settings: Mapping[str, Any], key: str) -> list[str] | None:
 
 
 def _fits(pattern: str, name: str) -> bool:
-    """Whether this is the name. A `*` stands for any letters."""
-    if "*" not in pattern:
+    """Whether this is the name. A `*` stands for any letters.
+
+    A regular expression could take hours for a long name that a server made for that.
+    """
+    first, *parts = pattern.split("*")
+    if not parts:
         return pattern == name
-    return bool(re.fullmatch(".*".join(map(re.escape, pattern.split("*"))), name, re.DOTALL))
+    at, end = len(first), len(name) - len(parts[-1])
+    if at > end or not (name.startswith(first) and name.endswith(parts[-1])):
+        return False
+    for part in parts[:-1]:
+        found = name.find(part, at, end)
+        if found < 0:
+            return False
+        at = found + len(part)
+    return True
 
 
 class Lock:

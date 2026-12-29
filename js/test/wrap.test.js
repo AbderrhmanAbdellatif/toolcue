@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { withExamples, withHints, withPlainNames } from "../dist/check/better.js";
 import { list, VERSION } from "../dist/check/client.js";
 import { publicTools } from "../dist/check/files.js";
+import { fits } from "../dist/check/policy.js";
 import { known } from "../dist/check/known.js";
 import { Policy } from "../dist/check/policy.js";
 import { hasPlainParameters } from "../dist/check/searches.js";
@@ -444,4 +445,23 @@ test("a signal ends the server too", { skip: process.platform === "win32" }, asy
   child.kill("SIGTERM");
   await end;
   assert.throws(() => process.kill(pid, 0), /ESRCH/);
+});
+
+test("a pattern fits a name, and a long name takes no time", () => {
+  for (const [pattern, name, expected] of [
+    ["*", "", true],
+    ["a", "a", true],
+    ["a", "ab", false],
+    ["a*", "ab", true],
+    ["a*", "ba", false],
+    ["*a", "ba", true],
+    ["a*a", "a", false],
+    ["a*a", "aa", true],
+    ["*b*c*", "a.b-c", true],
+    ["*b*c*", "acb", false],
+    ["a.c", "abc", false],
+    ["", "a", false],
+    ["*b*a*a*b*", "a".repeat(100_000), false],
+  ])
+    assert.equal(fits(pattern, name), expected, `${pattern} and ${name.slice(0, 9)}`);
 });
