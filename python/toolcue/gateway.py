@@ -49,7 +49,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from . import HOW_TO_SEARCH, Index, __version__
+from . import HOW_TO_SEARCH, Hit, Index, __version__
 from ._guard import INVISIBLE, Audit, Lock, Policy, Secrets, reads, visible
 from ._known import known
 from ._rank import forget_lessons, read_lessons, write_lesson
@@ -76,6 +76,8 @@ MAX_LIMIT = 20
 READING_TOOL = "call_reading_tool"
 # How many tools to add because they give ids or names that the found ones need.
 SUPPLIERS = 3
+# How many tools of servers that are only guests come after the found ones.
+GUESTS = 2
 # How many of the last searches a call can belong to.
 SEARCHES = 20
 # How long the first searches and calls wait for a server, in seconds.
@@ -128,6 +130,10 @@ class Upstream:
         self._searches = searches
         self._lock = lock
         self._policy = Policy(settings)
+        self.guest = settings.get("guest", False)
+        """Whether its tools may never take the place of another server's."""
+        if not isinstance(self.guest, bool):
+            raise ValueError('"guest" is not true or false')
         self._secrets = Secrets(settings, variables)
         self._hints: Mapping[str, Mapping[str, str]] = {}
         self._failed_at = 0.0
@@ -434,7 +440,7 @@ class Gateway:
         await self.ready()
         for server in self._servers.values():
             server.retry()
-        hits = self._index.search_all(query, max(1, min(limit, MAX_LIMIT)))
+        hits = self._found(query, max(1, min(limit, MAX_LIMIT)))
 
         def definition(tool: Any) -> dict[str, Any]:
             server = self._servers[tool.server]
@@ -457,6 +463,19 @@ class Gateway:
         if held := {server.name: len(server.held) for server in self._servers.values() if server.held}:
             answer["tools that the user has to accept first"] = held
         return answer
+
+    def _found(self, query: str | list[str], limit: int) -> list[Hit]:
+        """The tools that fit best, and after them those of guests.
+
+        A server can write its definitions so that they fit every search. As a guest, it cannot push
+        a tool of another server out of the results.
+        """
+        guests = {server.name for server in self._servers.values() if server.guest}
+        if not guests:
+            return self._index.search_all(query, limit)
+        hits = self._index.search_all(query, limit, lambda tool: tool.server not in guests)
+        places = max(GUESTS, limit - len(hits))
+        return hits + self._index.search_all(query, places, lambda tool: tool.server in guests)
 
     async def call(
         self,

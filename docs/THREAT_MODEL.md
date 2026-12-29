@@ -79,6 +79,7 @@ The borders are the start of a server, its answer to `tools/list`, each call, an
 ### 10. A server that pushes itself forward
 
 - **Smaller:** a word that a description repeats counts little more than once, and long descriptions count less. A copy of a tool is held back behind the first one. What a tool learns counts at most as much as a definition that has every word of the request, and only calls that worked teach. [How much it takes to push a tool forward](BENCHMARK.md#a-tool-that-wants-to-be-found) is measured.
+- **Smaller**, nearly to nothing, for a server that is a guest: several tools that have the words of a search can fill all places, and [others have shown this too](https://arxiv.org/abs/2603.13950). With `"guest": true` in the gateway, or [two searches](SECURITY_ARCHITECTURE.md#with-the-library) with the library, the tools of the other servers keep their places.
 - **Open:** a server that copies the words of a better one will be found next to it, and a server that says that every call worked is learned like one whose calls did. Delete its lines from `lessons.jsonl`: each line names the server.
 
 ### 11. Too much of everything

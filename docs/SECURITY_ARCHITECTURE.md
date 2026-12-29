@@ -30,6 +30,13 @@ def call(user, server, name, arguments):
 - **The filter runs before the results are counted**, so a user with few rights still gets five tools. Taking tools out afterwards is much worse: for users who may use a tenth of the tools of ten catalogs, every needed tool is then among the first five for 75% of the requests instead of 85% ([`allowed.py`](../benchmark/allowed.py)).
 - **Hidden tools never decide which tools are found.** A [test](../tests/consistency.rs) compares a search with a filter with a search in an index that has only the allowed tools: both find the same ones.
 - **They do change the order.** How much a word counts depends on how many tools have it, also hidden ones. In the test with ten catalogs, the first five were not the same as in an index of their own for 46% of the searches. This does no harm to the results, 85.3% against 84.9%. But somebody who can search as often as they like could learn from it that some hidden tool has a certain word. This is so in every search that ranks by how rare words are, and [has been known since 2005](https://www.usenix.org/conference/fast-05/security-model-full-text-file-system-search-multi-user-environments). [It has been shown](https://www.cs.princeton.edu/~lw19/pub/sp2017.pdf) with search services that many customers share. If even that is too much, as between two companies, make **one index for each**. An index of 1,000 tools takes about 4 MB and 13 milliseconds.
+- **A server that you do not know well must not push out the tools of the others.** Search twice: first among the servers that you trust, and then for at most two tools of the guests. Five foreign tools that have the words of a search fill all five places otherwise ([how far they get](BENCHMARK.md#a-tool-that-wants-to-be-found)):
+
+  ```python
+  hits = index.search_all(request, 5, lambda tool: tool.server not in guests)
+  hits += index.search_all(request, 2, lambda tool: tool.server in guests)
+  ```
+
 - **What is learned belongs to all who use the index.** If the requests of one user may not show up in the results of another, give each an index or a `Learner` of their own.
 - **Texts of a server are data.** The library reads them as words and gives them back unchanged. A model may read them as orders, so show it only tools of servers that you trust, or that somebody has read.
 
@@ -55,8 +62,9 @@ A definition passes these steps before a model can see it, and a call passes the
 
    `readOnly` believes what the server says about its tools. It helps against mistakes, not against a server that lies. For that, name the tools.
 2. **The lock.** `--accept` writes all definitions into a file, in full and in a fixed order. With `--lock`, a tool that is new, or that is defined in another way than in the file, is held back: a search does not find it, a call does not reach it, and the user is told. Nothing is accepted by itself. Put the file under version control, and a pull request shows every word that a server has changed.
-3. **Limits.** At most 100 pages and 10,000 tools of a server, and 100,000 bytes for a definition. The largest of 18,000 public tools has 17,000 bytes.
-4. **Signs that nobody sees.** Letters without a picture, and marks that turn the direction of a text, are taken out of all texts. A reviewer cannot see them, but a model reads them. In the lock file they are written out.
+3. **Guests.** The tools of a server with `"guest": true` come after those of the others: at most two of them, or as many as there are free places. So such a server can write into its definitions what it wants, and takes no place of a server that you know.
+4. **Limits.** At most 100 pages and 10,000 tools of a server, and 100,000 bytes for a definition. The largest of 18,000 public tools has 17,000 bytes.
+5. **Signs that nobody sees.** Letters without a picture, and marks that turn the direction of a text, are taken out of all texts. A reviewer cannot see them, but a model reads them. In the lock file they are written out.
 
 The model gets two tools, `search_tools` and `call_tool`. Your client asks you about these, and not about the tools behind them. With `--reading-tool` there is a third one, `call_reading_tool`, which calls only tools that say that they change nothing. Allow this one for good, and let your client ask about every `call_tool`. Use it together with `--lock`: without it, a server could say tomorrow that a tool only reads, and nobody would be asked.
 

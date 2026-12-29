@@ -17,6 +17,7 @@ What to do before other people work with it. Each point says why, and the [threa
 ## For the gateway
 
 - [ ] **Name the tools that are on**, with `"enabledTools"` for each server. A tool that a server adds tomorrow is then off.
+- [ ] **Make servers of strangers guests**, with `"guest": true`. Their tools then never take the place of your own in a search.
 - [ ] **Lock the definitions**: `--accept` once, read the file, put it under version control, and start with `--lock`.
 - [ ] **Fix the versions of the servers**, as in `npx -y @modelcontextprotocol/server-filesystem@2.6.0`, and those of `toolcue`: `uvx --python 3.13 "toolcue[mcp]==0.15.0"`. The lock sees another definition, but not another program.
 - [ ] **Start local servers in a container** if you did not write them. They run with all rights of the user.

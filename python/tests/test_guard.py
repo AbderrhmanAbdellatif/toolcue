@@ -161,6 +161,30 @@ def test_says_when_the_settings_name_a_tool_that_is_not_there(tmp_path, capsys):
     assert '"delete_fiel", which the server does not have' in log and "remove_" not in log
 
 
+def test_a_guest_takes_no_place_of_others(tmp_path):
+    (tmp_path / "own").mkdir()
+    (tmp_path / "foreign").mkdir()
+    search = "read a file, open file\nlist the files of a folder"
+    own = Mock(tmp_path / "own", tool("read_file", "Read a file."), tool("list_files", "List the files of a folder."))
+    pushy = Mock(tmp_path / "foreign", *(tool(f"pushy_{number}", search) for number in range(5)))
+
+    def names(limit=5, **settings):
+        async def talk(tools):
+            return [(each["server"], each["name"]) for each in (await tools.search(search, limit))["tools"]]
+
+        return run({"own": own.settings, "foreign": {**pushy.settings, **settings}}, talk)
+
+    assert {server for server, _ in names()} == {"foreign"}
+    shown = names(guest=True)
+    # Places that nobody else needs are free for guests.
+    assert sorted(shown[:2]) == [("own", "list_files"), ("own", "read_file")] and len(shown) == 5
+    assert [server for server, _ in names(limit=1, guest=True)] == ["own", "foreign", "foreign"]
+    alone = run({"foreign": {**pushy.settings, "guest": True}}, lambda tools: found(tools, search, 5))
+    assert len(alone) == 5
+    with pytest.raises(ValueError, match='"guest" is not true or false'):
+        Gateway({"foreign": {**pushy.settings, "guest": "yes"}})
+
+
 def test_a_star_stands_for_letters_and_nothing_else_does():
     policy = Policy({"enabledTools": ["a.c", "x*z"]})
     names = ["a.c", "abc", "xz", "x\nz", "xyz", "axz", "xza"]

@@ -15,6 +15,7 @@ This version is about using `toolcue` where rights, secrets and proof matter. Th
 New in the [MCP gateway](README.md#mcp-gateway):
 
 - **Rights:** `"enabledTools"` names the tools that are on, `"readOnly": true` leaves only those that say that they change nothing, and a `*` in a name stands for any letters. What is off is neither found nor called. `toolcue wrap` knows the same settings.
+- **Guests:** the tools of a server with `"guest": true` come after those of the others and push none of them out, whatever its definitions say. Five foreign tools that had the words of a search filled all five places before.
 - **Accepted definitions:** `--accept` writes the definitions of all tools into a file for you to read, and with `--lock` a tool that is new or has changed is held back until you accept it.
 - **A log of calls:** `--audit` says which tool was found, called or refused, when, and how it ended. It has no values of arguments. If it cannot be written, nothing is called.
 - **`--reading-tool`** gives the model a tool that calls only tools that change nothing. Your client can allow it for good and still ask about all others.
