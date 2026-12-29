@@ -14,9 +14,11 @@ from ._guard import private
 from ._toolcue import Index
 
 # How many indexes are always kept, for agents and users with different tools. More of them are kept
-# while they have at most this many tools together, which take about 100 MB.
+# while they have at most this many tools together, which take about 100 MB. A short list counts like
+# one of `SHORT` tools, because looking through thousands of them takes longer than a new index.
 KEPT = 8
 KEPT_TOOLS = 20_000
+SHORT = 100
 # How many lessons are kept. An index keeps fewer for each tool.
 LESSONS = 10_000
 
@@ -68,7 +70,7 @@ class Shelf:
         return kept, False
 
     def _drop_the_oldest(self) -> None:
-        for at, tools in enumerate(accumulate(len(kept.definitions) for kept in self.kept)):
+        for at, tools in enumerate(accumulate(max(len(kept.definitions), SHORT) for kept in self.kept)):
             if at >= KEPT and tools > KEPT_TOOLS:
                 del self.kept[at:]
                 return

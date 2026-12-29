@@ -55,7 +55,8 @@ test("keeps an index for each of many users, but not without end", () => {
     for (let user = 0; user < users; user++) shelf.indexOf(listOf(user, size));
     return made;
   };
-  assert.deepEqual([search(100, 3), search(100, 3)], [100, 0]);
+  assert.deepEqual([search(200, 3), search(200, 3)], [200, 0]);
+  assert.equal(search(201, 3), 1);
   // The last eight are kept, however many tools they have.
   assert.deepEqual([search(8, 3_000), search(8, 3_000)], [8, 0]);
   assert.deepEqual([search(9, 3_000), search(9, 3_000)], [1, 9]);

@@ -5,10 +5,12 @@ export type Tools = readonly (readonly [server: string, tool: object])[];
 
 /**
  * How many indexes are always kept, for agents and users with different tools. More of them are kept
- * while they have at most this many tools together.
+ * while they have at most this many tools together. A short list counts like one of `SHORT` tools,
+ * because looking through thousands of them takes longer than a new index.
  */
 const KEPT = 8;
 const KEPT_TOOLS = 20_000;
+const SHORT = 100;
 
 /** An index of a list of tools. */
 export class Kept {
@@ -54,7 +56,7 @@ export class Shelf {
     this.kept.unshift(kept);
     let all = 0;
     const last = this.kept.findIndex(
-      ({ tools }, at) => (all += tools.length) > KEPT_TOOLS && at >= KEPT,
+      ({ tools }, at) => (all += Math.max(tools.length, SHORT)) > KEPT_TOOLS && at >= KEPT,
     );
     if (last >= 0) this.kept.length = last;
     return kept.index;

@@ -57,13 +57,14 @@ def test_forgets_the_tools_that_were_searched_first(monkeypatch):
             Tools(f"Opens door {number}.", *names).kept()
         return first.kept() is not kept
 
-    # A list for each of a hundred users is not made again for each search.
-    assert not is_forgotten_after(100, "open", "close")
-    monkeypatch.setattr(_rank, "KEPT_TOOLS", 20)
+    # A list for each of two hundred users is not made again for each search.
+    assert not is_forgotten_after(199, "open", "close")
+    assert is_forgotten_after(200, "open", "close")
+    # The last ones are kept, however many tools they have.
+    monkeypatch.setattr(_rank, "KEPT_TOOLS", 1000)
     assert not is_forgotten_after(9, "open", "shut")
     assert is_forgotten_after(10, "open", "shut")
-    # The last ones are kept, however many tools they have.
-    names = [f"open_{number}" for number in range(30)]
+    names = [f"open_{number}" for number in range(200)]
     assert not is_forgotten_after(KEPT - 1, *names)
     assert is_forgotten_after(KEPT, *names)
 
