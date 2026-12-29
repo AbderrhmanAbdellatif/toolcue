@@ -192,6 +192,7 @@ In the test, a tenth of the tasks is new, and the runs of the same model in all 
 - **Few tools make most of it.** 194 of the 223 are that one mistake with Notion. Of all other failed calls in these runs, 3 or 4 of 100 were known. The 25 in LiveMCPBench are all of one server for text files. So with most servers you will see nothing, and with one that misleads your agent you will see a lot.
 - **It takes some sessions.** After 5 runs with a server, 8% were known, after 10 runs 16%, and after 20 runs 21%.
 - **It does not take your own.** When each model learned from the runs of the other five instead, 238 calls were known, and 7 of 16,816 had the form of a mistake but worked. That is why `wrap` can know some already.
+- **Calls in a script are not compared.** Codex can call tools from a script that it writes, and `learn` does not read the arguments there.
 - **What a model does with a hint is not measured yet.** The table says which mistakes `learn` knew, not how many an agent then avoids. And a failed call is not a failed task: most agents find the right way in the end, and a hint can only save the detour. [`hints.mjs`](../benchmark/hints.mjs) measures it with Claude Code and Notion's server, without an account of Notion. If you run it, please [tell what came out](https://github.com/AbderrhmanAbdellatif/toolcue/issues).
 
 [DESIGN.md](DESIGN.md#what-failed-calls-teach) says what counts as a mistake and what each rule brings, and [`mistakes.mjs`](../benchmark/mistakes.mjs) prints the numbers.
