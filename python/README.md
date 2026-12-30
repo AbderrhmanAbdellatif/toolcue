@@ -35,7 +35,7 @@ One MCP server in front of all your others. The model gets two tools, `search_to
 uvx --python 3.13 "toolcue[mcp]" /home/me/servers.json --search "read a file"
 ```
 
-For each server you say which tools are on: `"enabledTools": ["get_*"]`, `"disabledTools": ["delete_file"]` or `"readOnly": true`. The tools of a server with `"guest": true` push no others out of a search. `--lock` holds back tools that a server has added or changed until you accept them, `--audit` logs which tools were called, and `--reading-tool` lets your client allow reading for good while it asks about everything else.
+For each server you say which tools are on: `"enabledTools": ["get_*"]`, `"disabledTools": ["delete_file"]` or `"readOnly": true`. The tools of a server with `"guest": true` push no others out of a search. `--lock` holds back tools that a server has added or changed until you accept them, `--audit` logs which tools were called, `--review` finds in this log which ones nobody needed, and `--reading-tool` lets your client allow reading for good while it asks about everything else.
 
 [What it does, and what to know before](https://github.com/AbderrhmanAbdellatif/toolcue#mcp-gateway), and a [checklist for production](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/DEPLOYMENT.md). It needs Python 3.11.
 
