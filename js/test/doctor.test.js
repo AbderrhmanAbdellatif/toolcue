@@ -280,6 +280,12 @@ command = ${JSON.stringify(NODE)}
 args = ["-e", "console.error(process.env.K); process.exit(3)"]
 env = { K = "v" }
 `,
+    // Answers with an error so long that it must not keep the doctor busy.
+    [join(home, "endless.cjs")]: `const message = "It fails. " + "-key".repeat(50_000) + " --token=long-secret-9999 in the end";
+require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+  const { id } = JSON.parse(line);
+  console.log(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32000, message } }));
+});`,
     [join(home, ".claude.json")]: {
       mcpServers: {
         git: { ...git, env: { TOKEN: secret } },
@@ -301,18 +307,7 @@ env = { K = "v" }
             "redis://:pw-secret-8888@h",
           ],
         },
-        // An error so long that it must not keep the doctor busy.
-        endless: {
-          command: NODE,
-          args: [
-            "-e",
-            `const message = "It fails. " + "-key".repeat(50_000) + " --token=long-secret-9999 in the end";
-require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
-  const { id } = JSON.parse(line);
-  console.log(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32000, message } }));
-});`,
-          ],
-        },
+        endless: { command: NODE, args: [join(home, "endless.cjs")] },
         far: { url: "http://127.0.0.1:9/mcp", headers: { Authorization: `Bearer ${secret}` } },
       },
     },
