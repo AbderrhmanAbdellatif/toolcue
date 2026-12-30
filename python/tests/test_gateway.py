@@ -335,6 +335,15 @@ def test_a_search_from_the_command_line(office, tmp_path):
     assert "8 tools from 1 of 1 servers" in done.stderr
 
 
+def test_a_terminal_without_the_right_letters(office, tmp_path):
+    program = tmp_path / "office.py"
+    program.write_text(OFFICE.replace("Add an event to the calendar.", "Add an event → calendar."), encoding="utf-8")
+    command = start(tmp_path, {"office": office}, "--search", "calendar")
+    ascii_only = {**os.environ, "PYTHONIOENCODING": "ascii"}
+    done = subprocess.run(command, capture_output=True, encoding="ascii", timeout=60, env=ascii_only)
+    assert (done.returncode, done.stdout) == (0, "office: create_event: Add an event \\u2192 calendar.\n")
+
+
 def test_reads_the_searches_in_the_file(office, tmp_path):
     command = start(tmp_path, {"office": office}, "--search", "meeting")
     file = tmp_path / "servers.json"

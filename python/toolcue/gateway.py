@@ -466,9 +466,9 @@ class Gateway:
             yield f"{server.name}: {len(used)} of {len(server.tools)} tools were used"
             if others := len(server.tools.keys() - used - safe):
                 yield f"  Of the others, {others} may change something. Without them:"
-                yield f'  "enabledTools": {json.dumps(sorted(used | safe), ensure_ascii=False)}'
+                yield f'  "enabledTools": {json.dumps(sorted(used | safe))}'
         for (server, name, why), times in refused.most_common():
-            yield f"Refused: {name} of {server}, {times} × ({why})"
+            yield f"Refused, because it is {why}: {name} of {server} ({times})"
 
     async def search(self, query: str | list[str], limit: int = DEFAULT_LIMIT) -> dict[str, Any]:
         await self.ready()
@@ -816,6 +816,8 @@ def main() -> None:
     if arguments.review and not arguments.audit:
         parser.error("--review needs an --audit file to read")
     logging.getLogger("mcp").setLevel(logging.CRITICAL)  # The gateway says itself what goes wrong.
+    # On Windows, a text that goes to a file or to another program may have no letter for every sign.
+    sys.stdout.reconfigure(errors="backslashreplace")
     try:
         if arguments.lock and not arguments.accept and not arguments.lock.exists():
             raise ValueError(f"there is no {arguments.lock} yet, which --accept writes")

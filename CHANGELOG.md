@@ -23,6 +23,7 @@ New in the [MCP gateway](README.md#mcp-gateway):
 - **`--reading-tool`** gives the model a tool that calls only tools that change nothing. Your client can allow it for good and still ask about all others.
 - **`--keep 90`** forgets searches after 90 days, and `TOOLCUE_TOKENS_KEY` encrypts the kept sign-ins.
 - The log says when the address of a server starts with `http` and leads out of the computer, because others in the network can then read what is sent.
+- `--search` no longer stops at a sign that the terminal has no letter for, as it can happen on Windows.
 - A call for a server that is still starting, or that does not start, now says so. Before, the model was told that there is no such tool.
 - Signs that nobody sees are taken out of definitions, and a server that lists tools without an end, or huge ones, no longer fills the memory. In a test, 0.14.0 had taken more than 300 MB after 21 seconds and given no answer, and now the answer comes after 2 or 3.
 

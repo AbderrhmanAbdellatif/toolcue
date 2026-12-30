@@ -517,7 +517,7 @@ def test_a_review_says_which_tools_nobody_needed(tmp_path):
         "  Of the others, 1 may change something. Without them:",
         '  "enabledTools": ["list_files", "read_file", "write_file"]',
         "broken: not looked at, because it did not start",
-        "Refused: move_file of mock, 1 × (off)",
+        "Refused, because it is off: move_file of mock (1)",
     ]
     assert file.read_bytes() == before
 
