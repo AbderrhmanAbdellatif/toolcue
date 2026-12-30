@@ -227,7 +227,7 @@ And when the agent already knows the name, share of the 525 LiveMCPBench tools t
 
 These are the search rules of three open agents, rebuilt from their source. The products around them do more. Codex has two text layouts: the first table shows the better one, the second the one for MCP tools. Differences below about 3 points are within the noise of these datasets. [BENCHMARK.md](docs/BENCHMARK.md) has the intervals, other measures, Ratel, embedding models, and the commands to repeat it all.
 
-Do more tasks get done? For a small model, yes. With 30 tools in its prompt, Qwen3 0.6B did 10% of the tasks, and with the five that `toolcue` found 25%, for less than a tenth of the tokens. Among 1,277 tools it did 30 of 100 tasks with those that `toolcue` found, and 19 with those from the search of the AI SDK. Between the good searches there was no clear difference, and larger models are not tested yet ([whole tasks](docs/BENCHMARK.md#whole-tasks-with-a-small-model)).
+Do more tasks get done? Not always, but each one takes far fewer tokens. With the five tools that `toolcue` found, a task done took less than half of the tokens that it took with all 10, and about a tenth of those with all 60. With 30 tools, Qwen3 0.6B did 25% of the tasks with five of them and 10% with all (measured again: 18 and 3%), Gemma 4 E4B 45 and 32%, and Qwen 3.5 4B, with 30 others, 53 and 62%. With 10 or 60 there was no clear difference, and between the searches none that was clear both times. Large models are not tested yet ([whole tasks](docs/BENCHMARK.md#whole-tasks-with-a-small-model)).
 
 ### Other languages
 
@@ -408,7 +408,7 @@ def joined(by_words, by_meaning, limit=5):
     return sorted(points, key=points.get, reverse=True)[:limit]
 ```
 
-With only a handful of tools, send them all, unless the model is small: one of 0.6 billion parameters did more with five found tools than with all, already from [ten to thirty tools](docs/BENCHMARK.md#whole-tasks-with-a-small-model) on.
+With only a handful of tools, send them all. With ten, five found ones already saved [more than half of the tokens](docs/BENCHMARK.md#whole-tasks-with-a-small-model) for each task done, but no model did clearly more tasks.
 
 ## Use it with a framework
 

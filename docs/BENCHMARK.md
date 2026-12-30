@@ -862,48 +862,59 @@ What helps is to search among fewer tools. If a user may use only some of them, 
 
 Does an agent get more done when a better search gives it the tools? [`tasks.py`](../benchmark/tasks.py) lets a model do the tasks of BFCL that need one call, because BFCL says which function and which arguments are right. A search finds five of the 1,277 functions, and the model gets these five and the request. If the arguments do not fit the definition, it gets the error that a server would send, and has three tries in all. A task is done when the function and all arguments are right. No call goes anywhere.
 
-The model is Qwen3 with 0.6 billion parameters, in 4 bits. It is far smaller than the models that agents use, but it is the only one that we could run without paying. For 100 tasks, drawn by lot with at most two for each function:
+The first model is Qwen3 with 0.6 billion parameters, in 4 bits, far smaller than the models that agents use. Everything here was measured twice with it, the second time in Ollama 0.40.26. For 100 tasks, drawn by lot with at most two for each function:
 
-| Tools from | Right tool shown, % | Tasks done, % | 95% | Points more or less than `toolcue` | Tokens for each task done |
+| Tools from | Right tool shown, % | Tasks done, % | Again, % | Points more or less than `toolcue` | Again |
 |---|---:|---:|---:|---:|---:|
-| the right tool alone | 100 | 45 | 35 to 55 | +15 (7 to 24) | 1,038 |
-| `toolcue` that has learned | 92 | 32 | 23 to 42 | +2 (-4 to 8) | 4,056 |
-| Ratel | 86 | 31 | 22 to 40 | +1 (-4 to 6) | 4,206 |
-| `toolcue` | 82 | 30 | 21 to 39 | | 4,067 |
-| bge-small-en-v1.5 | 77 | 30 | 21 to 39 | 0 (-6 to 7) | 4,036 |
-| `toolcue` with bge-small | 85 | 27 | 19 to 36 | -3 (-8 to 2) | 4,723 |
-| BM25 | 72 | 26 | 18 to 35 | -4 (-10 to 2) | 4,626 |
-| the AI SDK | 55 | 19 | 12 to 27 | -11 (-19 to -4) | 6,376 |
-| `toolcue`, and the model writes the search | 81 | 13 | 7 to 20 | -17 (-25 to -10) | 12,431 |
+| the right tool alone | 100 | 45 | 34 | +15 (7 to 24) | +11 (4 to 19) |
+| `toolcue` that has learned | 92 | 32 | 21 | +2 (-4 to 8) | -2 (-8 to 3) |
+| Ratel | 86 | 31 | 25 | +1 (-4 to 6) | +2 (-4 to 8) |
+| `toolcue` | 82 | 30 | 23 | | |
+| bge-small-en-v1.5 | 77 | 30 | 29 | 0 (-6 to 7) | +6 (0 to 12) |
+| `toolcue` with bge-small | 85 | 27 | 28 | -3 (-8 to 2) | +5 (-2 to 12) |
+| BM25 | 72 | 26 | 22 | -4 (-10 to 2) | -1 (-9 to 7) |
+| the AI SDK | 55 | 19 | 20 | -11 (-19 to -4) | -3 (-11 to 5) |
+| `toolcue`, and the model writes the search | 81, again 49 | 13 | 5 | -17 (-25 to -10) | -18 (-26 to -10) |
 
-- **A weak search costs tasks.** With the search of the AI SDK, the model does 11 fewer of 100 tasks than with `toolcue`, and needs half as many tokens again for each one that it does.
-- **What counts is how often the right tool is shown.** When it is among the five, the model does 32 to 39 of 100 tasks, whichever search has found it.
-- **Between the good searches there is no difference that 100 tasks can show.** It would take many hundreds to show one of three points.
-- **More than half of the tasks fail for other reasons.** Even with the right tool alone, this model does only 45 of 100, mostly because of wrong arguments.
-- **It cannot search by itself.** In 67 of 100 tasks it made no call at the end. That says something about this model: [larger ones](#searches-that-a-model-wrote) write good searches.
+- **Between the searches, no difference is clear both times.** A better search shows the right tool more often: `toolcue` for 82 of the tasks, the AI SDK for 55. But that this model then does more of them is not shown. With the search of the AI SDK it did 11 fewer than with `toolcue` the first time, and 3 fewer the second time, which can be chance.
+- **One run says little.** With the right tool alone, it did 45 tasks the first time and 34 the second.
+- **More than half of the tasks fail for other reasons**, even with the right tool alone, and mostly because of wrong arguments.
+- **It cannot search by itself.** With its own searches it did 13 and 5 of 100 tasks. Qwen 3.5 with 4 billion parameters can: of the first 30 tasks it did 10 with its own searches, 9 with the request as the search, and 17 with the right tool alone.
 
 How many tools should it get? For 60 of these tasks, with the first tools that `toolcue` finds:
 
-| Tools shown | Right one among them, % | Tasks done, % | 95% | Tokens for each task done |
-|---:|---:|---:|---:|---:|
-| 1 | 60.0 | 30.0 | 18 to 42 | 1,453 |
-| 3 | 76.7 | 31.7 | 20 to 43 | 2,629 |
-| 5 | 80.0 | 28.3 | 18 to 40 | 4,262 |
-| 8 | 86.7 | 28.3 | 17 to 40 | 6,149 |
-
-A small model gains nothing from more tools: each one more is also one more to take by mistake. For such a model, one to three are enough, and save 38 to 66% of the tokens.
-
-Is it better to send all tools? For 60 tasks that need one of ten functions, in catalogs of 10, 30 and 60 functions, with all of them in the prompt or with the five that `toolcue` finds:
-
-| Tools in all | Tasks done with all of them, % | With five that were found, % | Points more | Tokens for each task done: all | Five |
+| Tools shown | Right one among them, % | Tasks done, % | Again, % | Tokens for each task done | Again |
 |---:|---:|---:|---:|---:|---:|
-| 10 | 16.7 | 26.7 | +10 (-2 to 22) | 26,057 | 7,237 |
-| 30 | 10.0 | 25.0 | +15 (5 to 25) | 84,850 | 7,216 |
-| 60 | 11.7 | 21.7 | +10 (0 to 20) | 115,499 | 8,061 |
+| 1 | 60.0 | 30.0 | 26.7 | 1,453 | 1,764 |
+| 3 | 76.7 | 31.7 | 23.3 | 2,629 | 3,890 |
+| 5 | 80.0 | 28.3 | 21.7 | 4,262 | 6,328 |
+| 8 | 86.7 | 28.3 | 21.7 | 6,149 | 9,291 |
 
-With 30 and more tools, this model does about twice as many tasks with a search, and reads less than a tenth for each. A service that keeps the start of a prompt charges less for tools that are in every question, so the money saved is less than that. The ten functions are those with the most tasks, and some have long definitions.
+A small model gains nothing from more tools: each one more is also one more to take by mistake. For such a model, one to three are enough, and save 38 to 72% of the tokens of five.
 
-Larger models should lose less in a long list and make fewer mistakes with arguments, and they can search by themselves. How much of all this holds for them is not known yet. To find out with your own, start [`tasks.py`](../benchmark/tasks.py) with its address. It works with every service that has the chat completions API.
+Is it better to send all tools? For 60 tasks that need one of ten functions, in catalogs of 10, 30 and 60 functions, with all of them in the prompt or with the five that `toolcue` finds. Two larger models that a normal computer can run did this too, in Ollama and without thinking (`--more '{"reasoning_effort": "none"}'`):
+
+| Model | Tools in all | Tasks done with all of them, % | With five that were found, % | Points more | Tokens for each task done: all | Five |
+|---|---:|---:|---:|---:|---:|---:|
+| Qwen3 0.6B | 10 | 16.7 | 26.7 | +10 (-2 to 22) | 26,057 | 7,237 |
+| | 30 | 10.0 | 25.0 | +15 (5 to 25) | 84,850 | 7,216 |
+| | 60 | 11.7 | 21.7 | +10 (0 to 20) | 115,499 | 8,061 |
+| Qwen3 0.6B, again | 10 | 13.3 | 15.0 | +2 (-10 to 12) | 30,807 | 13,038 |
+| | 30 | 3.3 | 18.3 | +15 (5 to 25) | 255,953 | 9,347 |
+| | 60 | 13.3 | 15.0 | +2 (-8 to 12) | 110,162 | 11,522 |
+| Gemma 4 E4B | 10 | 45.0 | 41.7 | -3 (-12 to 5) | 8,451 | 3,868 |
+| | 30 | 31.7 | 45.0 | +13 (5 to 23) | 25,590 | 3,305 |
+| | 60 | 41.7 | 43.3 | +2 (-7 to 10) | 32,422 | 3,196 |
+| Qwen3 0.6B, other tasks \* | 30 | 23.3 | 38.3 | +15 (2 to 28) | 43,198 | 4,581 |
+| Qwen 3.5 4B, other tasks \* | 30 | 61.7 | 53.3 | -8 (-18 to 2) | 17,210 | 3,743 |
+
+\* 60 tasks that need one of these thirty functions, not of ten. Measured once.
+
+- **A search saves tokens each time.** For each task done, the five take 28 to 46% of the tokens of 10 tools, 4 to 22% of those of 30, and 7 to 10% of those of 60. A service that keeps the start of a prompt charges less for tools that are in every question, so the money saved is less than that. The ten functions are those with the most tasks, and some have long definitions.
+- **More tasks get done only with 30 tools, and not with every model.** Qwen3 0.6B did 15 points more there, all three times, and Gemma 4 E4B 13. Qwen 3.5 4B did 8 fewer, which can be chance. With 10 and 60 tools, the gain of the first run did not come again.
+- **Each catalog is one list of tools, and that says little.** With all 30 in the prompt, fewer tasks were done than with all 60, in all three runs that had both. So which tools they are, and in which order, counts too.
+
+How much of this holds for the large models that most agents use is not known yet. To find out with your own, start [`tasks.py`](../benchmark/tasks.py) with its address. It works with every service that has the chat completions API.
 
 ## Learning
 
@@ -1057,7 +1068,7 @@ Up to 10,000 tools, 99% of the searches take less than 0.2 milliseconds. With a 
 ## What this does not show
 
 - Most requests are sentences that people or models wrote for a benchmark. In an agent, the model writes the search, and can search again when the result is poor. For that there is [one recorded agent, and the searches of three models](#searches-that-a-model-wrote). All four are Claude models, and others may write other searches.
-- Whether an agent with a large model finishes its tasks more often. [One small model](#whole-tasks-with-a-small-model) does, compared with a weak search and with all tools in its prompt. Whether suppliers help it was not tested.
+- Whether an agent with a large model finishes its tasks more often. [Three smaller ones](#whole-tasks-with-a-small-model) read much less with a search, but did not do more tasks in general. Whether suppliers help was not tested.
 - Catalogs in languages other than English, Chinese and Arabic. `itc_all` has some requests in many of them, and [the test in 52 languages](#the-same-requests-in-52-languages) has no real tools.
 - Requests in one language for tools described in another. They share no words, so no word search helps until [a model writes the search](#searches-that-a-model-wrote) or it has [learned](#learning) from such requests. Requests that [mix both languages](#hindi-in-latin-letters-mixed-with-english) are in between.
 - How much an agent learns by itself in real use. Real requests repeat, and an agent finds some tools only with its second search. Both should help `learn`. For the first, [one model that searches after another](#what-one-model-teaches-another) is as close as public data comes.
