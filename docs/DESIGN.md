@@ -46,7 +46,7 @@ gain = ln(1 + (N − n + 0.5) / (n + 0.5)) × 2.6 × f / (1.6 + f)
 Two additions:
 
 - **Pairs.** Two neighboring words that are also neighbors in a tool ("pull request") count as one more word, at 0.4 of its gain.
-- **Longer and shorter forms.** A word that no tool has stands for the indexed words that begin with it, or that it begins with ("repo" and "repository"). The gain is multiplied by 0.6 and by the ratio of the two lengths.
+- **Longer and shorter forms.** A word that no tool has stands for the indexed words that begin with it, or that it begins with ("repo" and "repository"). The gain is multiplied by 0.6 and by the ratio of the two lengths. In a search with a filter, a word that only hidden tools have counts as one that no tool has.
 
 An Arabic word that no tool has also stands for the words with the same letters. A request says "احسب" (calculate) and a description "حساب" (calculation): without the long vowels "ا" and "ي", and without one leading and one trailing letter that only marks the form, both are "حسب". The gain is multiplied by 0.6.
 
