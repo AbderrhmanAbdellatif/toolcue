@@ -24,8 +24,9 @@ SECRET_NAME = re.compile(r"key|token|secret|pass|auth|credential|cookie", re.IGN
 # A value with such a name is secret from 4 letters on, and one with another name from 8. Shorter
 # ones, such as "true" or "info", are also in texts that have nothing to do with them.
 LEAST_SECRET, LEAST_VALUE = 4, 8
-# An address, up to its path. Some servers have the key of the user in the path.
-ADDRESS = re.compile(r"(\w+://)(?:[^\s/@]*@)?([^\s/?#\"'<>]+)/?([^\s\"'<>]*)")
+# An address, up to its path. Some servers have the key of the user in the path. Without the `\b`, a
+# server could keep the gateway busy for hours with a long word.
+ADDRESS = re.compile(r"\b(\w+://)(?:[^\s/@]*@)?([^\s/?#\"'<>]+)/?([^\s\"'<>]*)")
 
 
 class Policy:
@@ -181,7 +182,7 @@ class Secrets:
         longest_first = lambda texts, least: sorted((t for t in texts if len(t) >= least), key=len, reverse=True)
         self._found = longest_first(found | keys, LEAST_SECRET)
         keys |= {quote(key, safe="") for key in keys}
-        self.keys = [json.dumps(key, ensure_ascii=False)[1:-1] for key in longest_first(keys, LEAST_VALUE)]
+        self.keys = longest_first(keys, LEAST_VALUE)
 
     def out_of(self, text: str) -> str:
         text = ADDRESS.sub(lambda url: url[1] + url[2] + ("/***" if url[3] else ""), text)
@@ -189,13 +190,18 @@ class Secrets:
             text = text.replace(secret, "***")
         return text
 
-    def out_of_result(self, result: str) -> str:
-        """Takes keys out of the JSON of what a tool gives back.
+    def out_of_result(self, result: Any) -> Any:
+        """Takes keys out of what a tool gives back.
 
         Everything else stays, because an address or the path of a folder can be what the user wants.
         """
-        for key in self.keys:
-            result = result.replace(key, "***")
+        if isinstance(result, str):
+            for key in self.keys:
+                result = result.replace(key, "***")
+        elif isinstance(result, list):
+            return [self.out_of_result(inner) for inner in result]
+        elif isinstance(result, dict):
+            return {self.out_of_result(name): self.out_of_result(inner) for name, inner in result.items()}
         return result
 
 

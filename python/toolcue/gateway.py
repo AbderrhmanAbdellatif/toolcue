@@ -84,10 +84,11 @@ SEARCHES = 20
 PATIENCE = 20
 # How long to leave a server alone that did not start, in seconds.
 PAUSE = 30
-# A server that lists its tools without an end, or one of the size of a book, must not fill the
+# A server that lists its tools without an end, or some of the size of a book, must not fill the
 # memory. Among 18,000 public tools, the largest definition has 17,000 bytes.
 MOST_PAGES = 100
 MOST_TOOLS = 10_000
+MOST_BYTES = 30_000_000
 LARGEST_TOOL = 100_000
 # Tells a gateway that a gateway has started it, as when its own entry is in `servers.json`.
 NESTED = "TOOLCUE_GATEWAY"
@@ -175,12 +176,12 @@ class Upstream:
         """A server knows its keys and may say them, as in an error with the address that it asked."""
         if not self._secrets.keys:
             return result
-        text = result.model_dump_json(by_alias=True, exclude_none=True)
-        clean = self._secrets.out_of_result(text)
-        if clean == text:
+        said = result.model_dump(mode="json", by_alias=True, exclude_none=True)
+        clean = self._secrets.out_of_result(said)
+        if clean == said:
             return result
         self._log("a result had a key of the settings in it, which is taken out")
-        return types.CallToolResult.model_validate_json(clean)
+        return types.CallToolResult.model_validate(clean)
 
     def _log(self, text: str) -> None:
         _log(f"{self.name}: {text}")
@@ -278,26 +279,28 @@ class Upstream:
 
     async def _listed(self, client: Client) -> Listing:
         """What the server says about its tools, without those that no server needs."""
-        listed, cursor = [], None
+        tools: Listing = {}
+        cursor, seen, filled = None, 0, 0
         for _ in range(MOST_PAGES):
             page = await client.list_tools(cursor=cursor, cache_mode="refresh")
-            listed += page.tools
-            if page.next_cursor in (None, "", cursor) or len(listed) > MOST_TOOLS:
-                break
+            for tool in page.tools:
+                if seen == MOST_TOOLS or filled > MOST_BYTES:
+                    self._log(f"the tools after the first {seen} are left out, because they are too much")
+                    return tools
+                definition = tool.model_dump(mode="json", by_alias=True, exclude_none=True)
+                size = len(_json(definition).encode())
+                seen += 1
+                if size > LARGEST_TOOL:
+                    self._log(f"a tool with more than {LARGEST_TOOL} bytes is left out")
+                elif INVISIBLE.search(tool.name):  # A call needs the name as it is.
+                    self._log("a tool with signs in its name that nobody sees is left out")
+                else:
+                    tools[tool.name] = definition
+                    filled += size
+            if page.next_cursor in (None, "", cursor):
+                return tools
             cursor = page.next_cursor
-        else:
-            self._log(f"the tools after page {MOST_PAGES} are left out")
-        if len(listed) > MOST_TOOLS:
-            self._log(f"the tools after the first {MOST_TOOLS} are left out")
-        tools = {}
-        for tool in listed[:MOST_TOOLS]:
-            definition = tool.model_dump(mode="json", by_alias=True, exclude_none=True)
-            if len(_json(definition).encode()) > LARGEST_TOOL:
-                self._log(f"a tool with more than {LARGEST_TOOL} bytes is left out")
-            elif INVISIBLE.search(tool.name):  # A call needs the name as it is.
-                self._log("a tool with signs in its name that nobody sees is left out")
-            else:
-                tools[tool.name] = definition
+        self._log(f"the tools after page {MOST_PAGES} are left out")
         return tools
 
     def _findable(self, tool: dict[str, Any], popular: Searches) -> dict[str, Any]:

@@ -301,6 +301,18 @@ env = { K = "v" }
             "redis://:pw-secret-8888@h",
           ],
         },
+        // An error so long that it must not keep the doctor busy.
+        endless: {
+          command: NODE,
+          args: [
+            "-e",
+            `const message = "It fails. " + "-key".repeat(50_000) + " --token=long-secret-9999 in the end";
+require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+  const { id } = JSON.parse(line);
+  console.log(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32000, message } }));
+});`,
+          ],
+        },
         far: { url: "http://127.0.0.1:9/mcp", headers: { Authorization: `Bearer ${secret}` } },
       },
     },
@@ -325,6 +337,7 @@ env = { K = "v" }
   assert.match(out, /broken: did not start: it stopped with code 3/);
   assert.match(out, /leaky: did not start: it stopped with code 3/);
   assert.match(out, /far: did not start/);
+  assert.match(out, /endless: did not start: It fails\. … --token=… in the end/);
   assert.ok(out.includes(`Run "npx toolcue@${VERSION} doctor --fix"`), out);
 
   const one = run(where, "--agent", "cursor");

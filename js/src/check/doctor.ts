@@ -81,6 +81,15 @@ const clean = (text: string) =>
     (sign) => `\\u${sign.charCodeAt(0).toString(16).padStart(4, "0")}`,
   );
 
+/**
+ * The start and the end of a long text, without half a word at the cut. The patterns below would
+ * take hours for an error that a server made for that, and only the two ends of an error are shown.
+ */
+const ends = (text: string) =>
+  text.length > 1200
+    ? `${text.slice(0, 500).replace(/\S*$/, "")}… ${text.slice(-700).replace(/^\S*/, "")}`
+    : text;
+
 /** Hides what may be secret, before anything about a server is printed. */
 function hider(secrets: readonly string[]): (text: string) => string {
   const long = [...new Set(secrets.filter((one) => one.length >= 6))];
@@ -221,7 +230,8 @@ async function listAll(
         return [start, { listing: await list(entry.server, PATIENCE) }];
       } catch (error) {
         const hide = hider(secretsOf(entry, where));
-        const text = hide((error as Error).message.replace(/\. Put a token in its "headers"/, ""));
+        const said = (error as Error).message.replace(/\. Put a token in its "headers"/, "");
+        const text = hide(ends(said));
         const one = clean(text.replace(/\s+/g, " ").trim());
         const end = one.length > 300 ? `${one.slice(0, 80)} … ${one.slice(-200)}` : one;
         return [start, { problem: `did not start: ${end}` }];

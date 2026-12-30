@@ -11,6 +11,7 @@ This version is about using `toolcue` where rights, secrets and proof matter. Th
 - **Tools that are off could still be called behind `toolcue wrap`.** `"disabledTools"` and the like took them out of the list, but a call by name reached the server. Now it is refused.
 - **An error of the MCP gateway could show a key.** If the address of a server had a key in it, the text of the error had it too, for the model and for the log. Now errors are without the secrets of the settings, and results of tools are without the keys that the settings give to their server.
 - **`lessons.jsonl` could be read by every user of the computer.** A new one can only be read by you.
+- **A server could keep `toolcue doctor` busy without an end**, with an error that is one very long word. Now `doctor` reads only the two ends of an error, which are all that it shows.
 
 New in the [MCP gateway](README.md#mcp-gateway):
 

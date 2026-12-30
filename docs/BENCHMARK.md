@@ -917,7 +917,7 @@ Median time in microseconds, one thread:
 | toolcue 0.6.0 | 10000 | 423247 | 134 | 407 |
 | toolcue | 10000 | 176463 | 19 | 69 |
 
-Measured on one core of a cloud machine (Intel Xeon, 2.1 GHz) with Rust 1.97. The short searches are five requests such as "create calendar event", the full questions 50 requests from ToolBench. The index of 1,000 tools takes 3.5 MB and that of 10,000 tools 30 MB, with names and server names but without descriptions. What the searches keep for the next ones adds up to 3%. 100,000 tools take 236 MB, and a short search among them 180 microseconds.
+Measured on one core of a cloud machine (Intel Xeon, 2.1 GHz) with Rust 1.97. The short searches are five requests such as "create calendar event", the full questions 50 requests from ToolBench. The index of 1,000 tools takes 3.5 MB and that of 10,000 tools 30 MB, with names and server names but without descriptions. What the searches keep for the next ones adds up to 3%. [Below](#from-a-thousand-to-a-million-tools) are larger ones.
 
 `search_all` runs a search for each line and one for all of them. For the searches that a model wrote for `ots_mcp_1k`, 1.6 lines on average, that takes 37 microseconds. The requests themselves take 33.
 
@@ -954,6 +954,21 @@ A small program that already uses `serde_json` grows by this much, with everythi
 | `toolcue` 0.3.1, without learning | 373 KB | 205 KB | 1 |
 | `toolcue` 0.2.4, without suppliers | 229 KB | 128 KB | 1 |
 | `bm25` 2.3.2 | 1,243 KB | 917 KB | 35 |
+
+### From a thousand to a million tools
+
+This shows where the limits are, not what agents have today. The tools are made from the 14,059 of ToolBench: the name of one, the description of a second and the parameters of a third, 100 on each server. All times are in microseconds, on one thread. Of the searches, 50% / 95% / 99% take no longer than this, and the numbers are the medians of three runs:
+
+| Tools | Search, a line that a model wrote | Search, full question | First search after a change | Replace one tool | A server's 100 tools go and come back |
+|---:|---:|---:|---:|---:|---:|
+| 1,000 | 8 / 15 / 25 | 23 / 38 / 45 | 18 / 35 / 47 | 10 / 35 / 60 | 1,200 |
+| 10,000 | 21 / 44 / 59 | 62 / 108 / 147 | 68 / 213 / 281 | 28 / 91 / 170 | 2,600 |
+| 100,000 | 152 / 409 / 507 | 507 / 995 / 1,336 | 758 / 3,010 / 4,156 | 255 / 621 / 844 | 6,900 |
+| 1,000,000 | 2,012 / 5,165 / 6,254 | 7,060 / 15,078 / 21,106 | 13,129 / 46,628 / 69,295 | 2,833 / 5,457 / 6,794 | 29,600 |
+
+100,000 tools take 190 MB and are read in 2 seconds, a million take 2.6 GB and 20 seconds. Threads can share an index: two of them make 56,000 to 63,000 searches a second among 10,000 tools, one makes 28,000 to 33,000.
+
+Up to 10,000 tools, 99% of the searches take less than 0.2 milliseconds. With a million, two things are slow: the index is not kept on the disk, so each start takes 20 seconds, and the first search after a change works out again what each word is worth.
 
 ## What this does not show
 
