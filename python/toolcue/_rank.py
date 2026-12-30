@@ -5,12 +5,12 @@ from collections import deque
 from collections.abc import Callable, Iterator, Sequence
 from datetime import date, timedelta
 from itertools import accumulate, groupby
-from os import SEEK_END, PathLike
+from os import PathLike
 from pathlib import Path
 from threading import Lock
 from typing import Any
 
-from ._guard import private
+from ._guard import add_line, private
 from ._toolcue import Index
 
 # How many indexes are always kept, for agents and users with different tools. More of them are kept
@@ -168,13 +168,7 @@ def read_lessons(file: Path) -> Iterator[tuple[str, str, str]]:
 
 def write_lesson(file: Path, request: str, name: str, server: str = "") -> None:
     lesson = {"request": request, **({"server": server} if server else {}), "name": name}
-    line = json.dumps({**lesson, "day": date.today().isoformat()}, ensure_ascii=False).encode() + b"\n"
-    with private(file) as lines:
-        if end := lines.seek(0, SEEK_END):
-            lines.seek(end - 1)
-            if lines.read(1) != b"\n":  # such as after somebody has edited the file
-                line = b"\n" + line
-        lines.write(line)
+    add_line(file, json.dumps({**lesson, "day": date.today().isoformat()}, ensure_ascii=False))
 
 
 def forget_lessons(file: Path, days: int) -> None:

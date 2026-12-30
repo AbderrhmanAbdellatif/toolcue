@@ -211,11 +211,14 @@ class Upstream:
                 tasks.start_soon(self._listen, client)
                 while self.client:
                     await self._sleep()
+                    start = anyio.current_time()
                     try:
                         if self.client:
                             await self._load(client)
                     except MCPError as error:
                         self._log(f"its new tools could not be read: {self.reason(error)}")
+                    # A server that says without an end that its tools changed gets a tenth of the time.
+                    await anyio.sleep(min(9 * (anyio.current_time() - start), 5))
                 tasks.cancel_scope.cancel()
         except Exception:
             if not worked:
@@ -298,8 +301,10 @@ class Upstream:
                 seen += 1
                 if size > LARGEST_TOOL:
                     self._log(f"a tool with more than {LARGEST_TOOL} bytes is left out")
-                elif INVISIBLE.search(tool.name):  # A call needs the name as it is.
-                    self._log("a tool with signs in its name that nobody sees is left out")
+                elif INVISIBLE.search(tool.name + _json(visible(definition))):  # A call needs the names as they are.
+                    self._log(
+                        "a tool is left out, because its name or that of an argument has signs that nobody sees"
+                    )
                 else:
                     tools[tool.name] = definition
                     filled += size
@@ -527,12 +532,11 @@ class Gateway:
         client = await upstream.connection() if upstream else None
         if upstream and not client and (name in upstream.tools or not upstream.listed):
             return _failure(f"The server {server!r} cannot be reached: {upstream.problem}")
-        if not upstream or name not in upstream.tools:
-            return self._refuse(server, name)
-        if only_reads and not reads(upstream.tools[name]):
-            return _failure(f"{name!r} of {server!r} may change something. Call it with call_tool.")
+        if refused := self._refused(server, name, only_reads):
+            return refused
+        forward = lambda: self._forward(upstream, client, name, arguments, progress, only_reads)
         if not self._audit:
-            return await self._forward(upstream, client, name, arguments, progress)
+            return await forward()
         own = upstream.tools[name].get("inputSchema", {}).get("properties", {})
         number, start = os.urandom(4).hex(), time.monotonic()
         given = sorted(own.keys() & (arguments or {}).keys())
@@ -542,7 +546,7 @@ class Gateway:
             return self._unwritten(error)
         end = "unknown"  # such as when the client gives up
         try:
-            result = await self._forward(upstream, client, name, arguments, progress)
+            result = await forward()
             end = "failed" if result.is_error else "worked"
             return result
         finally:
@@ -556,10 +560,15 @@ class Gateway:
         _log(f"the log of calls cannot be written: {error}")
         return _failure("Nothing was done, because the log of calls cannot be written. The user has to look at it.")
 
-    def _refuse(self, server: str, name: str) -> types.CallToolResult:
+    def _refused(self, server: str, name: str, only_reads: bool) -> types.CallToolResult | None:
+        """The answer to a call that may not go on to the server, as its tools are now."""
         upstream = self._servers.get(server)
         why = "unknown"
-        if upstream and name in upstream.held:
+        if upstream and name in upstream.tools:
+            if not only_reads or reads(upstream.tools[name]):
+                return None
+            why = "not only reading"
+        elif upstream and name in upstream.held:
             why = "not accepted"
         elif upstream and name in upstream.off:
             why = "off"
@@ -572,10 +581,18 @@ class Gateway:
                 return self._unwritten(error)
         if why == "not accepted":
             return _failure(f"The user has to accept {name!r} of {server!r} first, because it is new or has changed.")
+        if why == "not only reading":
+            return _failure(f"{name!r} of {server!r} may change something. Call it with call_tool.")
         return _failure(f"There is no tool {name!r} on a server {server!r}. Find tools with search_tools.")
 
     async def _forward(
-        self, upstream: Upstream, client: Client, name: str, arguments: dict[str, Any] | None, progress: Any
+        self,
+        upstream: Upstream,
+        client: Client,
+        name: str,
+        arguments: dict[str, Any] | None,
+        progress: Any,
+        only_reads: bool,
     ) -> types.CallToolResult:
         server = upstream.name
         try:
@@ -584,8 +601,8 @@ class Gateway:
             except SessionNotFoundError:  # The server forgot this client, and did not look at the call.
                 upstream.lose(client)
                 client = await upstream.connection() or client
-                if name not in upstream.tools:  # It came back with other tools.
-                    return self._refuse(server, name)
+                if refused := self._refused(server, name, only_reads):  # It may have come back with other tools.
+                    return refused
                 result = await client.call_tool(name, arguments, progress_callback=progress)
         except ConnectionClosedError as error:
             upstream.lose(client)

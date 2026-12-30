@@ -20,13 +20,23 @@ INVISIBLE = re.compile(
     "[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u180e\u200b\u202a-\u202e"
     "\u2060-\u206f\ufeff\U000e0000-\U000e01ef]"
 )
-SECRET_NAME = re.compile(r"key|token|secret|pass|auth|credential|cookie", re.IGNORECASE)
+# Git knows an author by `GIT_AUTHOR_NAME`, who is no secret.
+SECRET_NAME = re.compile(r"key|token|secret|pass|auth(?!or(?!i[sz]))|credential|cookie", re.IGNORECASE)
 # A value with such a name is secret from 4 letters on, and one with another name from 8. Shorter
 # ones, such as "true" or "info", are also in texts that have nothing to do with them.
 LEAST_SECRET, LEAST_VALUE = 4, 8
+# A key of letters alone may be a word, such as the password "postgres", and results have words. Longer
+# ones are none: of the words in the definitions of 69 public servers, 23% have 8 letters or more, and
+# 0.5% have 16, which are nearly all names such as `fileAbsolutePath`.
+LEAST_LETTERS = 16
+# A value with a name in a longer text: "TOKEN=abc" after "-e", "Server=db;Password=abc", or
+# '{"Authorization": "Bearer abc"}'.
+NAMED = re.compile(
+    r"""([\w-]+)(?:=|["']\s*:|:\s)\s*["']?(?:(?:Bearer|Basic|Token)\s+)?(?=([^\s;&"',]+))""", re.IGNORECASE
+)
 # An address, up to its path. Some servers have the key of the user in the path. Without the `\b`, a
-# server could keep the gateway busy for hours with a long word.
-ADDRESS = re.compile(r"\b(\w+://)(?:[^\s/@]*@)?([^\s/?#\"'<>]+)/?([^\s\"'<>]*)")
+# server could keep the gateway busy for hours with a long word. A password can have an `@` too.
+ADDRESS = re.compile(r"\b(\w+://)(?:[^\s/]*@)?([^\s/?#\"'<>]+)/?([^\s\"'<>]*)")
 
 
 class Policy:
@@ -174,15 +184,18 @@ class Secrets:
             parts, own = _in_address(text)
             found |= parts
             named += own
+        for text in map(str, [*(settings.get("args") or ()), *(settings.get("env") or {}).values()]):
+            named += [*_in_address(text)[1], *NAMED.findall(text)]
         for name, value in headers:
             token = value.partition(" ")[2]  # such as "Bearer abc"
             found |= {value, token}
             named += [(name, value), (name, token)]
         keys = {value for name, value in named if SECRET_NAME.search(name)}
         longest_first = lambda texts, least: sorted((t for t in texts if len(t) >= least), key=len, reverse=True)
-        self._found = longest_first(found | keys, LEAST_SECRET)
         keys |= {quote(key, safe="") for key in keys}
-        self.keys = longest_first(keys, LEAST_VALUE)
+        self._found = longest_first(found | keys, LEAST_SECRET)
+        no_words = (key for key in keys if len(key) >= LEAST_LETTERS or not key.isalpha())
+        self.keys = longest_first(no_words, LEAST_VALUE)
 
     def out_of(self, text: str) -> str:
         text = ADDRESS.sub(lambda url: url[1] + url[2] + ("/***" if url[3] else ""), text)
@@ -224,7 +237,10 @@ def _in_address(text: str) -> tuple[set[str], list[tuple[str, str]]]:
 
 def is_open(url: str) -> bool:
     """Whether others in the network can read what goes to this address."""
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+    except ValueError:  # The connection will say what is wrong with it.
+        return False
     return parts.scheme == "http" and parts.hostname not in ("localhost", "127.0.0.1", "::1")
 
 
@@ -239,8 +255,7 @@ class Audit:
 
     def note(self, event: str, **what: Any) -> None:
         now = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
-        with private(self._file) as lines:
-            lines.write(json.dumps({"at": now, "event": event, **what}).encode() + b"\n")
+        add_line(self._file, json.dumps({"at": now, "event": event, **what}))
 
     def read(self) -> Iterator[dict[str, Any]]:
         """What happened so far, without a line that was cut, as when the disk was full."""
@@ -250,6 +265,16 @@ class Audit:
                     yield json.loads(line)
                 except ValueError:
                     continue
+
+
+def add_line(file: Path, line: str) -> None:
+    """Adds a line to a file that only this user can read."""
+    with private(file) as lines:
+        if end := lines.seek(0, os.SEEK_END):
+            lines.seek(end - 1)
+            if lines.read(1) != b"\n":  # such as when the disk was full, or after somebody has edited it
+                line = "\n" + line
+        lines.write(line.encode() + b"\n")
 
 
 def private(file: Path) -> IO[bytes]:
