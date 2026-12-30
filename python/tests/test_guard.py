@@ -580,7 +580,7 @@ def test_plain_words_and_names_stay_in_results():
     secrets = Secrets({"args": ["postgresql://postgres:postgres@localhost/app"], "env": env})
     text = "By Mona Lisa <mona@example.com>: owner postgres of a postgresql table with a column password, 2022-06-28"
     assert secrets.out_of_result(text) == text
-    # Such as the app passwords of Google, which are 16 letters.
+    # Such as an app password of Google, which has 16 characters.
     assert Secrets({"env": {"MAIL_PASSWORD": "madeupmadeupmade"}}).out_of_result("madeupmadeupmade") == "***"
 
 

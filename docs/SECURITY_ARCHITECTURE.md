@@ -64,7 +64,7 @@ A definition passes these steps before a model can see it, and a call passes the
 2. **The lock.** `--accept` writes all definitions into a file, in full and in a fixed order. With `--lock`, a tool that is new, or that is defined in another way than in the file, is held back: a search does not find it, a call does not reach it, and the user is told. Nothing is accepted by itself. Put the file under version control, and a pull request shows every word that a server has changed.
 3. **Guests.** The tools of a server with `"guest": true` come after those of the others: at most two of them, or as many as there are free places. They are in an index of their own. So such a server can write into its definitions what it wants, and takes no place of a server that you know.
 4. **Limits.** At most 100 pages, 10,000 tools and 30 MB of definitions from a server, and 100,000 bytes for one definition. The largest of 18,000 public tools has 17,000 bytes.
-5. **Signs that nobody sees.** Letters without a picture, and marks that turn the direction of a text, are taken out of all texts. A reviewer cannot see them, but a model reads them. A tool that has them in its name, or in the name of an argument, is left out, because a call needs these names as they are. In the lock file they are written out.
+5. **Signs that nobody sees.** Letters without a picture, and marks that turn the direction of a text, are taken out of all texts. A reviewer cannot see them, but a model reads them. In the lock file they are written out. A tool that has them in its name, or in the name of an argument, is left out, because a call needs these names as they are.
 
 The model gets two tools, `search_tools` and `call_tool`. Your client asks you about these, and not about the tools behind them. With `--reading-tool` there is a third one, `call_reading_tool`, which calls only tools that say that they change nothing. Allow this one for good, and let your client ask about every `call_tool`. Use it together with `--lock`: without it, a server could say tomorrow that a tool only reads, and nobody would be asked.
 
@@ -85,7 +85,7 @@ The gateway speaks to one client over its standard input and output, and runs wi
 
 ## With `toolcue wrap`
 
-It stands before one local server. `"enabledTools"`, `"disabledTools"` and `"readOnly"` in the entry of the server work as in the gateway: the tools are not in the list, and a call of one gets the answer "Unknown tool" and does not reach the server. So does a call of a tool that the server has not listed. With one of these settings, a message that is no JSON does not reach the server either. It has no lock and no log of calls. Everything else passes as it is.
+It stands before one local server. `"enabledTools"`, `"disabledTools"` and `"readOnly"` in the entry of the server work as in the gateway: the tools are not in the list, and a call of one gets the answer "Unknown tool" and does not reach the server. The same goes for a call of a tool that the server has not listed. With one of these settings, a message that is no JSON does not reach the server either. It has no lock and no log of calls. Everything else passes as it is.
 
 ## Where the secrets are
 
