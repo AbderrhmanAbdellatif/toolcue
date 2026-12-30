@@ -8,9 +8,9 @@ This version is about using `toolcue` where rights, secrets and proof matter. Th
 
 **Update if you rely on one of these**, because 0.14.0 did not hold them back:
 
-- **Tools that are off could still be called behind `toolcue wrap`.** `"disabledTools"` and the like took them out of the list, but a call by name reached the server. Now it is refused.
+- **Tools that are off could still be called behind `toolcue wrap`.** `"disabledTools"` and the like took them out of the list, but a call by name reached the server. Now it is refused. `npx toolcue doctor` says if an older `wrap` with such settings is in those of your agent.
 - **An error of the MCP gateway could show a key.** If the address of a server had a key in it, the text of the error had it too, for the model and for the log. Now errors are without the secrets of the settings, and results of tools are without the keys that the settings give to their server.
-- **`lessons.jsonl` could be read by every user of the computer.** A new one can only be read by you.
+- **`lessons.jsonl` could be read by every user of the computer.** A new one can only be read by you. For one that is there already, `chmod 600 lessons.jsonl` does the same.
 - **A server could keep `toolcue doctor` busy without an end**, with an error that is one very long word. Now `doctor` reads only the two ends of an error, which are all that it shows.
 
 New in the [MCP gateway](README.md#mcp-gateway):
@@ -25,7 +25,7 @@ New in the [MCP gateway](README.md#mcp-gateway):
 - The log says when the address of a server starts with `http` and leads out of the computer, because others in the network can then read what is sent.
 - `--search` no longer stops at a sign that the terminal has no letter for, as it can happen on Windows.
 - A call for a server that is still starting, or that does not start, now says so. Before, the model was told that there is no such tool.
-- Signs that nobody sees are taken out of definitions, and a server that lists tools without an end, or huge ones, no longer fills the memory. In a test, 0.14.0 had taken more than 300 MB after 21 seconds and given no answer, and now the answer comes after 2 or 3.
+- Signs that nobody sees are taken out of definitions, and a server that lists tools without an end, or huge ones, no longer fills the memory. In a test, 0.14.0 had taken more than 300 MB after 21 seconds and given no answer, and now the answer comes after 2 or 3. A server that says without an end that its tools have changed no longer keeps a processor core busy.
 
 In the library, in all three languages:
 
@@ -36,7 +36,7 @@ In the library, in all three languages:
 
 `search` gives the same results as before, to the last bit, for all 13,190 requests of the benchmarks. `search_all` gives another first five for 66 of them. One of these loses a needed tool, and none gains one.
 
-Benchmark: [`tasks.py`](benchmark/tasks.py) lets a model do whole tasks with all tools, or with those of nine searches: [a small model does more of them with a search](docs/BENCHMARK.md#whole-tasks-with-a-small-model). [`translated.py`](benchmark/translated.py) asks the same in seven languages, [`allowed.py`](benchmark/allowed.py) looks at users with few rights, [`pushy.py`](benchmark/pushy.py) at a tool that wants to be found, [`crowded.py`](benchmark/crowded.py) at what larger catalogs do to the results, [`rights.py`](benchmark/rights.py) at how long to log before you turn tools off, and `scale` at the time that up to a million tools take. A [job](.github/workflows/audit.yml) looks for known problems in the dependencies every week.
+Benchmark: [`tasks.py`](benchmark/tasks.py) lets a model do whole tasks with all tools, or with those of nine searches: [a small model does more of them with a search](docs/BENCHMARK.md#whole-tasks-with-a-small-model). [`translated.py`](benchmark/translated.py) asks the same in seven languages, [`allowed.py`](benchmark/allowed.py) looks at users with few rights, [`pushy.py`](benchmark/pushy.py) at a tool that wants to be found, [`crowded.py`](benchmark/crowded.py) at what larger catalogs do to the results, [`rights.py`](benchmark/rights.py) at how long to log before you turn tools off, and `scale` at the time that up to a million tools take. [`hinglish.mjs`](benchmark/hinglish.mjs) is new too: it asks in [Hindi that is written in Latin letters and mixed with English](docs/BENCHMARK.md#hindi-in-latin-letters-mixed-with-english). A [job](.github/workflows/audit.yml) looks for known problems in the dependencies every week.
 
 ## 0.14.0
 

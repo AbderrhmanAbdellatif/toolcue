@@ -14,12 +14,12 @@ There is one exception, and only if you call it: `keep(file)` of the framework a
 |---|---|---|---|
 | `lessons.jsonl`, or the name that you give | The gateway, if you name a file, and `keep(file)` | For each call that worked: **the search of the model as it was**, the server, the name of the tool, and the day | The user \* |
 | The file after `--audit` | The gateway, if you ask for it | For each search and call: the time, the server, the name of the tool, the names of the arguments that its schema has, whether it worked and how long it took. Not the search, no values and no results | The user \* |
-| The file after `--lock` | The gateway with `--accept` | The definitions of all tools | As you set it. It has no secrets |
+| The file after `--lock` | The gateway with `--accept` | The definitions of all tools, as the servers give them | As you set it. It has no secrets, unless a server writes one into a definition |
 | `~/.toolcue/oauth.sqlite3` | The gateway, when you sign in at a remote server | The tokens of your sign-ins, encrypted if `TOOLCUE_TOKENS_KEY` is set | The user \* |
 | `~/.toolcue/learned.json` | `npx toolcue learn` | General words with which your agent looked for tools, and which calls keep failing, without values ([all rules](WRAP.md#what-it-reads-and-keeps)) | The user \* |
 | `*.before-toolcue`, next to the settings of an agent | `npx toolcue doctor --fix`, after you said yes | The settings as they were before | As the settings |
 
-\* On Linux and macOS, the file is made so that no other user can read it. On Windows, the rights are those of the folder.
+\* On Linux and macOS, the file is made so that no other user can read it. A `lessons.jsonl` from before 0.15.0 keeps its rights: `chmod 600 lessons.jsonl` takes them from the others. On Windows, the rights are those of the folder.
 
 What an MCP server or your agent keeps is their business. `toolcue` deletes none of it.
 
