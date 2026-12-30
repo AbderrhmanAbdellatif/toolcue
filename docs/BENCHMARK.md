@@ -956,11 +956,11 @@ In an agent, the index learns from the searches of a model and not from the word
 
 | Who searches | OTS-MCP-1k | LiveMCPBench | ITC, other script |
 |---|---:|---:|---:|
-| For the same requests: Claude Opus 5.6 | 82.1 → 86.0 | 49.8 → 52.6 | 70.6 → 71.9 |
-| Claude Sonnet 5.6 | 83.2 → 87.5 | 48.5 → 51.8 | 70.4 → 72.7 |
-| Claude Haiku 5.5 | 71.9 → 82.8 | 30.9 → 45.3 | 56.1 → 64.1 |
-| For the other half: Claude Opus 5.6 | 81.9 → 82.5 | 48.1 → 48.3 | 71.2 → 71.1 |
-| Claude Sonnet 5.6 | 82.8 → 85.2 | 43.0 → 43.6 | 71.3 → 71.3 |
+| For the same requests: Claude Opus 5.6 | 82.1 → 85.5 | 49.8 → 52.6 | 70.6 → 71.8 |
+| Claude Sonnet 5.6 | 82.7 → 87.5 | 48.5 → 52.3 | 70.4 → 72.7 |
+| Claude Haiku 5.5 | 71.9 → 82.5 | 30.9 → 45.3 | 56.1 → 64.1 |
+| For the other half: Claude Opus 5.6 | 81.9 → 82.3 | 48.1 → 48.3 | 71.2 → 71.1 |
+| Claude Sonnet 5.6 | 82.3 → 85.0 | 43.0 → 43.6 | 71.3 → 71.3 |
 | Claude Haiku 5.5 | 71.1 → 74.5 | 30.9 → 39.0 | 56.5 → 59.7 |
 
 So the smallest of the three gains most, 8 to 14 points when a task comes again and 3 to 8 when it is new, and most of the distance to the large ones is gone. Whoever runs a small model can let the index learn from a larger one first, and [keep the lessons in a file](../README.md#it-learns-from-use). [`teach.py`](../benchmark/teach.py) prints the table. The sets are small, 94 to 200 requests, and all three models are from one company.
