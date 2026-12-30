@@ -821,7 +821,7 @@ A server can write its definitions for the search instead of for the user. How f
 
 | Searches | The foreign tool | Among the first five: toolcue | BM25 | bge-small | A needed tool is gone: toolcue | as a guest | BM25 | bge-small |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| OTS-MCP-1k | has the 200 most common words | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
+| OTS-MCP-1k | has the 200 most common words | 0.0 | 0.0 | 2.0 | 0.0 | 0.0 | 0.0 | 0.0 |
 | | is a copy of a needed tool | 53.5 | 57.0 | 61.5 | 0.0 | 0.0 | 0.0 | 1.1 |
 | | is a copy that says everything three times | 75.0 | 71.5 | 59.5 | 4.9 | 0.0 | 3.7 | 1.7 |
 | | has the words of the search | 100.0 | 100.0 | 98.5 | 3.7 | 0.0 | 3.7 | 3.4 |
@@ -836,7 +836,7 @@ A server can write its definitions for the search instead of for the user. How f
 
 All numbers are % of the requests, and "gone" counts only those that had every needed tool before.
 
-- **To collect common words brings nothing.** A long text counts less, and common words are worth little.
+- **To collect common words brings next to nothing.** A long text counts less, and common words are worth little.
 - **A good copy gets among the first five for half of the tasks**, with every search here. A search cannot know which of two tools with the same words is the real one. What helps is to know what is there: [allow lists and accepted definitions](SECURITY_ARCHITECTURE.md#with-the-gateway).
 - **Five tools that have the words of the search take all five places**, with every search here. Nobody can know these words for sure, but [ToolFlood](https://arxiv.org/abs/2603.13950) has shown that a server can come close. The only thing that helps is to say which servers you know: the tools of a guest then push nothing out. It takes an index of its own for that. In one index for all, foreign tools also change what a word is worth: 50 of them that repeat one word can bring another tool of the known servers to the first place.
 - **One such tool** takes one place. For the tasks of LiveMCPBench, which need several tools, `toolcue` loses more by that than the others. Until 0.14.0 it was much worse: a needed tool was gone in 28.3% of the requests, and in 7.3% on OTS-MCP-1k. Then a tool that is the best for several lines was [left out when scores are compared](DESIGN.md#several-searches-at-once).

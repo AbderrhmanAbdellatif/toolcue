@@ -53,7 +53,8 @@ TYPES = {"dict": "object", "float": "number", "tuple": "array", "any": None}
 
 def tasks_of(folder):
     """The functions of BFCL as tools, and the tasks that need one call of one of them."""
-    [wheel] = glob(os.path.join(folder, "cache", "bfcl", "*.whl"))
+    cache = os.environ.get("TOOLCUE_CACHE", os.path.join(folder, "sources"))
+    [wheel] = glob(os.path.join(cache, "bfcl", "*.whl"))
     archive = zipfile.ZipFile(wheel)
 
     def lines(part, answers=""):

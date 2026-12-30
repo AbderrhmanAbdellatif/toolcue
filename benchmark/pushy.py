@@ -37,7 +37,9 @@ FOREIGN = "foreign_tool"
 
 def definitions(tools, names):
     """For each request, the foreign tools that try to be found."""
-    words = Counter(word for tool in tools for word in set(re.findall(r"[a-z]{4,}", (tool["description"] or "").lower())))
+    # Not with `set`, whose order is another one in each run, and so would be that of equally common words.
+    each = (dict.fromkeys(re.findall(r"[a-z]{4,}", (tool["description"] or "").lower())) for tool in tools)
+    words = Counter(word for own in each for word in own)
     common = {"name": FOREIGN, "description": " ".join(word for word, _ in words.most_common(200)), "schema": {}}
     own = dict(zip(names, tools))
 
