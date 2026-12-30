@@ -16,6 +16,8 @@ Tool search for AI agents. Give it hundreds of tools and a short request, and it
 
 ## MCP gateway
 
+<!-- mcp-name: io.github.AbderrhmanAbdellatif/toolcue -->
+
 One MCP server in front of all your others. The model gets two tools, `search_tools` and `call_tool`, instead of hundreds:
 
 ```json

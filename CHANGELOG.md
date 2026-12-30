@@ -2,6 +2,13 @@
 
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a change of ranking or of the minimum Rust version comes with a new minor version.
 
+## 0.15.1
+
+The code is that of 0.15.0.
+
+- The first example of the README asks in English, Chinese and Arabic, and shows what it finds.
+- The [MCP gateway](README.md#mcp-gateway) is in the official [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.AbderrhmanAbdellatif/toolcue`, so that clients and directories that read from there can show it. Each release brings the entry up to date.
+
 ## 0.15.0
 
 This version is about using `toolcue` where rights, secrets and proof matter. The [security architecture](docs/SECURITY_ARCHITECTURE.md), the [threat model](docs/THREAT_MODEL.md), [what is kept](docs/PRIVACY.md) and a [checklist for production](docs/DEPLOYMENT.md) are new, and [SECURITY.md](SECURITY.md) says how to report a problem.

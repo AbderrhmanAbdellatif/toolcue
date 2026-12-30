@@ -99,5 +99,6 @@ It stands before one local server. `"enabledTools"`, `"disabledTools"` and `"rea
 
 - A tag starts the release. Each package is built on GitHub and published with a short-lived token of the registry ("trusted publishing"), so there is no key that somebody could take.
 - The actions of the release are fixed to a commit, and `npm ci --ignore-scripts` runs no code of dependencies.
+- One job of the release enters the gateway in the MCP Registry, with the program that the registry gives out for it. The job knows this program by its checksum, and it has no right to publish a package.
 - The crate has one optional dependency, `serde_json`, and no `unsafe`. The npm package has none. The gateway needs the official MCP SDK.
 - Once a week, and for each change of dependencies, [a job](../.github/workflows/audit.yml) compares them with the lists of known problems, and the Rust ones with [the licences and sources](../deny.toml) that are allowed.

@@ -22,6 +22,7 @@ jobs:
           grep -qx "version = \"$version\"" python/pyproject.toml
           grep -qx "  \"version\": \"$version\"," js/package.json
           grep -q "toolcue@$version check" action.yml
+          test "$(grep -c "\"version\": \"$version\"\|toolcue\[mcp\]==$version\"" server.json)" = 3
       - run: cargo test
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -97,6 +98,31 @@ jobs:
           merge-multiple: true
           path: dist
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  # The MCP gateway in the official MCP Registry, from which clients and other directories read. No other
+  # job waits for this one. It has no `environment`, so that the program that it downloads cannot publish
+  # a package: crates.io, PyPI and npm take a release only from the environment `release`.
+  registry:
+    needs: python
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Publish server.json, unless this version is already there
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          registry=https://registry.modelcontextprotocol.io/v0.1/servers
+          curl -sfo /dev/null "$registry/io.github.AbderrhmanAbdellatif%2Ftoolcue/versions/$version" && exit
+          # The registry looks for its own name in the page on PyPI, which can come a little after the package.
+          until curl -sf "https://pypi.org/pypi/toolcue/$version/json" | grep -q "mcp-name: io.github"; do sleep 10; done
+          curl -sSfLo publisher.tar.gz https://github.com/modelcontextprotocol/registry/releases/download/v1.8.28/mcp-publisher_linux_amd64.tar.gz
+          echo "8ba42ca239ce11eea875c006dd258e7992ee0bbac2ebc8adcb3a5aeeb9493943  publisher.tar.gz" | sha256sum -c
+          tar xzf publisher.tar.gz mcp-publisher
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
 
   npm:
     needs: check

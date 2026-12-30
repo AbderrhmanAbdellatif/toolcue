@@ -19,7 +19,7 @@ runs:
         MIN: ${{ inputs.min }}
       run: |
         code=0
-        npx --yes toolcue@0.15.0 check "$FILE" --min "$MIN" > "$RUNNER_TEMP/toolcue.txt" || code=$?
+        npx --yes toolcue@0.15.1 check "$FILE" --min "$MIN" > "$RUNNER_TEMP/toolcue.txt" || code=$?
         cat "$RUNNER_TEMP/toolcue.txt"
         { echo '```'; cat "$RUNNER_TEMP/toolcue.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
         exit $code
