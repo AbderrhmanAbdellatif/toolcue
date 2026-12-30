@@ -12,6 +12,9 @@ use std::time::Instant;
 use toolcue::Index;
 
 const DRAWS: u64 = 10;
+/// How many results a search is asked for, as by an agent. What a way of learning does to the last
+/// place would not show in the first five of a longer list.
+const SHOWN: usize = 5;
 /// What part of the earlier requests the index learned from.
 const PARTS: [f64; 3] = [0.1, 0.5, 1.0];
 
@@ -122,7 +125,7 @@ impl<'a> Bench<'a> {
                     request.needed.iter().map(|g| heard(g[0])).collect()
                 }
                 Teacher::Shown | Teacher::Careless => {
-                    let shown = self.search(&index, &request.text, 5);
+                    let shown = self.search(&index, &request.text, SHOWN);
                     let mut right = shown.clone();
                     right.retain(|tool| request.needed.iter().any(|g| g.contains(tool)));
                     if right.is_empty() && teacher == Teacher::Careless {
@@ -169,7 +172,7 @@ impl<'a> Bench<'a> {
         let known: HashSet<usize> = past.iter().flat_map(needed).collect();
         let mut found = Found::default();
         for request in new {
-            let ranking = self.search(index, &request.text, LIMIT);
+            let ranking = self.search(index, &request.text, SHOWN);
             let old = request.needed.iter().flatten().any(|t| known.contains(t));
             found.count(if old { 1 } else { 2 }, Score::of(&ranking, request).all5);
         }
