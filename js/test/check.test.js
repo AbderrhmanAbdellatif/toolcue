@@ -308,6 +308,26 @@ test("lists the tools of a remote server, and ends the session", async () => {
   });
 });
 
+test("lets go of a remote server that never comes to an end", async () => {
+  const open = [];
+  const http = createServer((request, response) => {
+    if (request.method === "DELETE") return;
+    response.writeHead(200, { "Content-Type": "text/event-stream", "Mcp-Session-Id": "a" });
+    const timer = setInterval(() => response.write(":\n\n"), 20);
+    open.push(new Promise((resolve) => response.on("close", () => resolve(clearInterval(timer)))));
+  });
+  await new Promise((resolve) => http.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${http.address().port}/mcp`;
+  const late = new Promise((resolve) => setTimeout(resolve, 5_000, "still connected").unref());
+  try {
+    const gone = assert.rejects(list({ url }, 300), /no answer within 0\.3 seconds/);
+    assert.equal(await Promise.race([gone.then(() => Promise.all(open)).then(() => "gone"), late]), "gone");
+  } finally {
+    http.closeAllConnections();
+    http.close();
+  }
+});
+
 test("speaks to a remote server without sessions", async () => {
   const use = async (url, calls) => {
     assert.equal((await list({ url }, 20_000)).tools.length, 1);

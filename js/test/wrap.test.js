@@ -385,6 +385,27 @@ test("a line that is no JSON stays here, because the server may find a call in i
   }
 });
 
+test("a server cannot show a tool that is off by writing its list in another way", () => {
+  const list = '[{"name":"read_file"},{"name":"delete_file"}]';
+  const deep = `${'{"a":'.repeat(20_000)}1${"}".repeat(20_000)}`;
+  const improve = improver("s", { disabledTools: ["delete_file"] }, {});
+  const shown = (result) => improve(`{"jsonrpc":"2.0","id":7,"result":{${result}}}`);
+  assert.match(shown(`"to\\u006fls":${list}`), /read_file/);
+  for (const result of [
+    `"tools":${list}`,
+    `"to\\u006fls":${list}`,
+    `"tools":${list},"deep":${deep}`,
+    `"tools":${list},"odd":NaN`,
+  ]) {
+    assert.doesNotMatch(shown(result), /delete_file/, result.slice(0, 60));
+  }
+  assert.equal(JSON.parse(shown(`"tools":${list},"deep":${deep}`)).id, 7);
+  // Without such settings, everything passes as it is.
+  const line = `{"id":7,"result":{"tools":${list},"odd":NaN}}`;
+  assert.equal(improver("s", {}, {})(line), line);
+  assert.equal(improve("Server is starting..."), "Server is starting...");
+});
+
 test("a tool that the server does not list is not called", () => {
   const policy = new Policy({ disabledTools: ["delete_file"] });
   const passes = (name) =>

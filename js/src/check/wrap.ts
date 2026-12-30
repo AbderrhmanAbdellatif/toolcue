@@ -17,6 +17,11 @@ type Tool = Schema & { readonly name: string };
 const isTool = (value: unknown): value is Tool => isObject(value) && typeof value.name === "string";
 const textIn = (tool: Tool, key: string) => (typeof tool[key] === "string" ? tool[key] : "");
 
+/** The same line with plain letters, because `"to\\u006fls"` is the key `"tools"` too. */
+const plain = (line: string) =>
+  line.replace(/\\u00([2-7][\da-f])/gi, (_, code) => String.fromCharCode(Number.parseInt(code, 16)));
+const UNREADABLE = "a list of tools is held back, because it cannot be read and may have some that are off";
+
 /**
  * Stands between a client and a server, and changes only what the server says about its tools. All
  * other messages pass as they are, but for calls of tools that the settings turn off. The result is
@@ -56,7 +61,10 @@ export async function wrap(
     last = text;
   };
   const better = improver(name, server, searches, say, learned, policy);
-  const passed = eachLine(child.stdout!, (line) => void process.stdout.write(`${better(line)}\n`));
+  const passed = eachLine(child.stdout!, (line) => {
+    const made = better(line);
+    if (made !== "") process.stdout.write(`${made}\n`);
+  });
   try {
     const [code] = await Promise.all([end, passed]);
     return code;
@@ -143,13 +151,20 @@ export function improver(
     return instructions === undefined ? own : { ...own, result: { ...result, instructions } };
   };
   return (line) => {
-    if (!line.includes('"tools"') && !line.includes('"capabilities"')) return line;
+    const text = plain(line);
+    if (!text.includes('"tools"') && !text.includes('"capabilities"')) return line;
+    let id: unknown;
     try {
       const own: unknown = JSON.parse(line);
+      id = isObject(own) ? own.id : undefined;
       const better = Array.isArray(own) ? own.map(message) : message(own);
       return better === own ? line : JSON.stringify(better);
     } catch {
-      return line;
+      // It is no JSON, or lists in lists that go deeper than `JSON.stringify` does.
+      if (!policy.isSet || !/^\s*[[{]/.test(line)) return line;
+      say(UNREADABLE);
+      if (id === undefined) return "";
+      return JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32603, message: UNREADABLE } });
     }
   };
 }

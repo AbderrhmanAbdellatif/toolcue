@@ -273,11 +273,14 @@ function kill(pid: number, signal: NodeJS.Signals): void {
 
 function reach(url: string, own: Readonly<Record<string, string>> = {}): Connection {
   let session: string | undefined;
+  /** For answers that the server keeps open without an end. */
+  const end = new AbortController();
   const headers = () => (session === undefined ? own : { ...own, "Mcp-Session-Id": session });
   return {
     async send(message, more) {
       const response = await fetch(url, {
         method: "POST",
+        signal: end.signal,
         headers: {
           Accept: "application/json, text/event-stream",
           "Content-Type": "application/json",
@@ -298,8 +301,10 @@ function reach(url: string, own: Readonly<Record<string, string>> = {}): Connect
     },
     said: () => "",
     async close() {
+      end.abort();
       if (session === undefined) return;
-      await fetch(url, { method: "DELETE", headers: headers() }).catch(() => {});
+      const signal = AbortSignal.timeout(2000);
+      await fetch(url, { method: "DELETE", headers: headers(), signal }).catch(() => {});
     },
   };
 }
