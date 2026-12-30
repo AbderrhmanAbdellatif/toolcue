@@ -11,13 +11,25 @@ Tool search for AI agents. Give it hundreds of MCP or function tools and a short
 from toolcue import Index
 
 index = Index()
-index.add(tools, server="github")          # a tools/list result or a list of tool dictionaries
-for hit in index.search("open a pull request", limit=5):
-    print(hit.server, hit.name)
+index.add([  # or a tools/list result: index.add(tools, server="github")
+    {"name": "create_pull_request", "description": "Open a pull request in a GitHub repository"},
+    {"name": "get_forecast", "description": "查询指定城市的天气预报"},
+    {"name": "book_appointment", "description": "حجز موعد مع طبيب"},
+])
+for request in ["open a pull request", "上海明天天气怎么样", "احجز لي موعدًا غدًا"]:
+    for hit in index.search(request, limit=5):
+        print(hit.name, "<-", request)
+```
+
+```text
+create_pull_request <- open a pull request
+get_forecast <- 上海明天天气怎么样
+book_appointment <- احجز لي موعدًا غدًا
 ```
 
 An agent with many MCP servers cannot send every tool definition to the model on every turn. The usual answer is to send one search tool and load the rest on demand. `toolcue` is the search behind that tool:
 
+- **Chinese and Arabic too.** The last two requests above ask for the weather in Shanghai tomorrow and for an appointment tomorrow. Chinese has no spaces between its words, and an Arabic word comes in many forms. On Chinese tools, 13 of the 18 other projects succeed for fewer than 13% of requests, and `toolcue` for 74% and 97% ([numbers](#other-languages)).
 - **Lets the model do the understanding.** Told [how to search](#tell-the-model-how-to-search), a model writes a line for each tool that it needs, and `toolcue` takes them all at once. Among 1,000 MCP tools, that lifts the requests that get every needed tool from 60% to between 72% and 83% with three Claude models. For requests in another script than the tools, such as Hindi or Arabic for tools described in English, it is 55% to 71% instead of 9%. Small open models [do not gain](docs/BENCHMARK.md#small-open-models).
 - **Level with embedding models, without one.** With such words, `toolcue` finds as much as three small embedding models, and more than 16 of the 18 other projects that we measured. OpenCode and Strands Agents are level with it ([all 19 in one table](docs/TOOL-SEARCHES.md)).
 - **Fast and small.** About 7 microseconds for a few keywords among 1,000 tools, 26 for a full question, and 19 and 69 among 10,000. In the same language, the searches of the 18 other projects take [3 to 600 times as long](docs/TOOL-SEARCHES.md#how-long-it-takes). It adds about 230 KB to a size-optimized program, with no model, no network and no `unsafe`. `serde_json` is the only dependency, and it is optional.
@@ -25,7 +37,6 @@ An agent with many MCP servers cannot send every tool definition to the model on
 - **Covers a request with several steps.** Near-copies of a tool already found are held back, so "check the weather and email it" gets a tool for each part.
 - **Knows what the found tools need.** `send_message` needs a `channel_id`. `list_channels` gives it but shares no word with the request, and `toolcue` adds it on demand, from names and schemas alone ([how well](#tools-that-other-tools-need)).
 - **Learns from use.** Tell it which tool answered a request, and later requests like it find that tool, whatever its description says and whatever language they are in. On nine datasets, that lifts the requests that get every needed tool from 48% to 64%, or to 53% when it hears only of the tools that it found itself ([how](#it-learns-from-use)).
-- **Chinese and Arabic too.** On Chinese tools, 13 of the 18 other projects succeed for fewer than 13% of requests, and `toolcue` for 74% and 97% ([numbers](#other-languages)).
 - **Keeps to the rights of a user.** A [filter](#leave-tools-out) takes out what a user may not use before the results are counted. For users with a tenth of the tools, that gets every needed tool for 85% of the requests instead of 75% ([numbers](docs/BENCHMARK.md#tools-that-a-user-may-not-use)). The [gateway](#mcp-gateway) also refuses calls of tools that are off, and definitions that nobody has accepted ([security](docs/SECURITY_ARCHITECTURE.md), [checklist for production](docs/DEPLOYMENT.md)).
 - **Always the same answer.** The order in which servers connect, or in which it learned, never changes a result. Equal runs send equal prompts, which prompt caches need.
 - **Fits into ten frameworks, mostly with one line.** In Python, Google ADK and Strands Agents have no tool search of their own, and get one this way.
