@@ -749,6 +749,31 @@ test("your servers start at home, and those that use this folder start only on a
   assert.ok(!existsSync(join(where.home, "ran")), "the file of this folder ran");
 });
 
+test("it says when an older toolcue wrap lets calls of tools through that are off", () => {
+  const make = (version, settings) =>
+    place(({ home }) => {
+      const file = join(home, "toolcue.json");
+      const args = ["-y", `toolcue@${version}`, "wrap", file, "support"];
+      const support = { command: NODE, args: [FAKE, "plain"], ...settings };
+      return {
+        [join(home, ".claude.json")]: { mcpServers: { support: { command: "npx", args } } },
+        [file]: { mcpServers: { support } },
+      };
+    });
+  const off = { disabledTools: ["close_ticket"] };
+  const old = run(make("0.14.0", off)).out;
+  const says = `toolcue 0.14.0 lets calls of the tools through that its file turns off\n    write toolcue@${VERSION} in the settings`;
+  assert.ok(old.includes(says), old);
+  for (const [version, settings] of [
+    ["0.14.0", {}],
+    [VERSION, off],
+  ]) {
+    const { out } = run(make(version, settings));
+    assert.match(out, /behind toolcue wrap already/);
+    assert.doesNotMatch(out, /turns off|in the settings/);
+  }
+});
+
 test("--fix asks npx at home, not in this folder", () => {
   const where = place(({ home }) => ({ [join(home, ".claude.json")]: { mcpServers: { git } } }));
   const file = join(where.home, "npx-cwd");

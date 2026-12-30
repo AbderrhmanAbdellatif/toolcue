@@ -19,7 +19,7 @@ import { isDeepStrictEqual } from "node:util";
 import { check, type Report } from "./check.js";
 import { list, NPX, VERSION, type Listing } from "./client.js";
 import { jsonc, rewrite, rewriteToml } from "./edit.js";
-import { definitions } from "./files.js";
+import { definitions, readSetup } from "./files.js";
 import {
   AGENTS,
   codexList,
@@ -34,6 +34,7 @@ import {
 } from "./hosts.js";
 import { known } from "./known.js";
 import { hintsFor, learnedFile, readLearned, taughtFor, type Learned } from "./learned.js";
+import { Policy } from "./policy.js";
 import { prompt, section, type Diagnosis } from "./report.js";
 import { hasPlainParameters, SEARCHES, type Definition } from "./searches.js";
 
@@ -276,14 +277,29 @@ interface Diagnosed {
   readonly open: readonly Definition[];
 }
 
-/** The first versions whose `wrap` adds words of past sessions, and says how calls do not fail. */
-const SINCE = { words: "0.12.0", hints: "0.14.0" };
+/**
+ * The first versions whose `wrap` adds words of past sessions, says how calls do not fail, and holds
+ * back calls of tools that are off.
+ */
+const SINCE = { words: "0.12.0", hints: "0.14.0", rights: "0.15.0" };
 const isOlder = (version: string, than: string) =>
   version.localeCompare(than, "en", { numeric: true }) < 0;
 
 /** The version of `toolcue` in a command that goes through `wrap`, if it has one. */
 const versionIn = (command: readonly string[]) =>
   command.flatMap((word) => /(?:^|[\\/])toolcue@(\d[\w.-]*)$/.exec(word)?.[1] ?? [])[0];
+
+/** Whether the file that a command gives to `wrap` turns off tools of the server. */
+function turnsOff(command: readonly string[]): boolean {
+  const [file, name] = command.slice(command.indexOf("wrap") + 1);
+  if (file === undefined || file === "--") return false;
+  try {
+    const { servers } = readSetup(file);
+    return new Policy(servers[name ?? Object.keys(servers)[0]!] ?? {}).isSet;
+  } catch {
+    return false; // Then `wrap` does not start either.
+  }
+}
 
 function diagnose(
   host: Host,
@@ -328,7 +344,8 @@ function diagnose(
     // These help also where the agent shows the tool without a search.
     const helped = lacks(SINCE.hints) ? hintsFor(learned, listing.name, all, popular) : {};
     const failing = usable.map(({ name }) => name).filter((name) => Object.hasOwn(helped, name));
-    const outdated = wrapped && words + failing.length > 0 ? version : undefined;
+    const lets = wrapped && lacks(SINCE.rights) && turnsOff(entry.written);
+    const outdated = wrapped && (words + failing.length > 0 || lets) ? version : undefined;
     let found = 0;
     for (const tool of searched) {
       if (popular !== undefined && Object.hasOwn(popular.searches, tool.name)) {
@@ -344,7 +361,7 @@ function diagnose(
     const remote = helps && !plugin && entry.written.length === 0;
     if (helps && !plugin && !remote) worth.push(group);
     const direct = usable.length - searched.length;
-    const past = { words, failing };
+    const past = { words, failing, lets };
     return { name, tools: usable.length, direct, wrapped, outdated, ...past, odd, remote, plugin };
   });
   const agents = host.search ? SEARCHES.filter(({ name }) => name === host.search) : SEARCHES;

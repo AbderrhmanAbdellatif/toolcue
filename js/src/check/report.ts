@@ -199,6 +199,8 @@ export type Diagnosis =
       readonly words: number;
       /** Tools whose calls keep failing, and for which no `wrap` gives a hint yet. */
       readonly failing: readonly string[];
+      /** Whether its `wrap` lets calls of tools through that are off. */
+      readonly lets: boolean;
       readonly checked: readonly ToolReport[];
       /** Tools with parameter names that some agents leave out. */
       readonly odd: readonly string[];
@@ -211,7 +213,7 @@ export type Diagnosis =
 function diagnosis(server: Diagnosis): string {
   if ("problem" in server) return `${server.name}: ${server.problem}`;
   const { name, tools, direct, wrapped, outdated, words, failing, checked } = server;
-  const { odd, remote, plugin } = server;
+  const { lets, odd, remote, plugin } = server;
   const rows = checked.filter(({ found }) => found !== null);
   const searched = rows.reduce((sum, row) => sum + row.searches.filter(counts).length, 0);
   const mean = (of: (row: ToolReport) => number) =>
@@ -239,6 +241,7 @@ function diagnosis(server: Diagnosis): string {
       );
     }
   }
+  if (lets) lines.push(`  toolcue ${outdated} lets calls of the tools through that its file turns off`);
   if (outdated !== undefined) lines.push(`  write toolcue@${VERSION} in the settings`);
   if (!wrapped) {
     const seldom = rows.filter(({ found }) => found! < SELDOM).sort((a, b) => a.found! - b.found!);
