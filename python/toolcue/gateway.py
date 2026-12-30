@@ -117,6 +117,8 @@ class Upstream:
     ) -> None:
         self.name = name
         self.tools: Listing = {}
+        self.listed = False
+        """Whether the server has ever said which tools it has."""
         self.off: set[str] = set()
         """The tools that the settings turn off."""
         self.held: Listing = {}
@@ -277,6 +279,7 @@ class Upstream:
         self._index.remove_server(self.name)
         searches = popular.get("searches", {})
         self._index.add([self._findable(tool, searches) for tool in self.tools.values()], self.name)
+        self.listed = True
 
     async def _listed(self, client: Client) -> Listing:
         """What the server says about its tools, without those that no server needs."""
@@ -485,9 +488,12 @@ class Gateway:
         if self._audit:
             self._audit.note("search", shown=[{"server": tool["server"], "name": tool["name"]} for tool in found])
         answer: dict[str, Any] = {"tools": found}
-        if not found:
+        missing = {server.name: server.problem for server in self._servers.values() if not server.client}
+        if not found and len(missing) == len(self._servers):
+            answer["note"] = "None of the servers is there now."
+        elif not found:
             answer["note"] = "No tool shares a word with this search. Try other words."
-        if missing := {server.name: server.problem for server in self._servers.values() if not server.client}:
+        if missing:
             answer["missing servers"] = missing
         if held := {server.name: len(server.held) for server in self._servers.values() if server.held}:
             answer["tools that the user has to accept first"] = held
@@ -517,12 +523,12 @@ class Gateway:
     ) -> types.CallToolResult:
         upstream = self._servers.get(server)
         client = await upstream.connection() if upstream else None
+        if upstream and not client and (name in upstream.tools or not upstream.listed):
+            return _failure(f"The server {server!r} cannot be reached: {upstream.problem}")
         if not upstream or name not in upstream.tools:
             return self._refuse(server, name)
         if only_reads and not reads(upstream.tools[name]):
             return _failure(f"{name!r} of {server!r} may change something. Call it with call_tool.")
-        if not client:
-            return _failure(f"The server {server!r} cannot be reached: {upstream.problem}")
         if not self._audit:
             return await self._forward(upstream, client, name, arguments, progress)
         own = upstream.tools[name].get("inputSchema", {}).get("properties", {})

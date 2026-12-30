@@ -197,6 +197,9 @@ def test_works_without_a_server_that_does_not_start(office):
         assert names(answer) == [("office", "create_event")]
         assert list(answer["missing servers"]) == ["broken"]
         assert "from 1 of 2 servers" in tools.summary()
+        # Its tools may well be there later, so this is no tool that does not exist.
+        lost = await tools.call("broken", "read_file")
+        assert lost.is_error and "cannot be reached" in text(lost)
 
     run({"broken": {"command": "/no/such/program"}, "office": office}, talk)
 
@@ -205,7 +208,9 @@ def test_says_which_variable_is_not_set(monkeypatch):
     monkeypatch.delenv("NOTHING", raising=False)
 
     async def talk(tools):
-        assert (await tools.search("calendar"))["missing servers"]["docs"].endswith("variable NOTHING is not set")
+        answer = await tools.search("calendar")
+        assert answer["missing servers"]["docs"].endswith("variable NOTHING is not set")
+        assert answer["note"] == "None of the servers is there now."
 
     run({"docs": {"command": "${NOTHING}/docs", "args": ["${NOTHING}"]}}, talk)
 
