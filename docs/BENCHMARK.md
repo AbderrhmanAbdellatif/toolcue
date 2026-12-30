@@ -242,7 +242,9 @@ Many people write and dictate Hindi in Latin letters and mix it with English: "s
 
 The English words in a request do the work, and nearly half of the words here are English ([paper](https://arxiv.org/abs/2211.07514), table 4). The 249 requests without any find their tool in 3.8% of the cases, and in 36.3% when each tool has learned up to one request.
 
-Learning has a price here. `toolcue` does not know small Hindi words such as "hai" and "ko", so a tool that has learned 20 requests fits a little to everything. For 13 of the 58 tools there was nothing to learn from. The 173 requests for these find their tool in 69.2% of the cases before the others learn, and in 42.6% after. With the same requests in English it is 75.7% and 68.3%.
+Learning has a price here. For 13 of the 58 tools there was nothing to learn from. The 173 requests for these find their tool in 69.2% of the cases before the others learn, and in 42.6% after. With the same requests in English it is 75.7% and 68.3%.
+
+Two kinds of words do this, and each is about half of it. `toolcue` does not know small Hindi words such as "hai" and "ko", so a tool that has learned 20 requests fits a little to everything. When the lessons leave out the 39 that the requests for a quarter of the tools have, it is 55.9% instead of 42.6%. And the tools with nothing to learn from share English words such as "reminder" with busier ones. When the lessons leave out all English words, it is 57.1%. But all 5,642 requests together then find their tool in 84.6% and 81.1% of the cases instead of 87.3%, so nothing is left out. What else was tried helps the rare tools at the cost of the others too ([numbers](DESIGN.md#what-was-tried-and-left-out)).
 
 ### The same requests in seven languages, for tools in English
 

@@ -324,6 +324,17 @@ None of these raised the tuning data by more than 0.2 points. The test data woul
 
 Adding the requests to the descriptions needs no code at all, and finds as much. It costs new tools more than twice as much, and an agent that has just connected a new server needs these. Where nearly every request needs a tool that was used before, it is the better way: on the test part of ITC it finds 76.3%, and `learn` 73.4%. The lead for tools with few requests looks best in the first two columns. But then teaching a tool makes it worse for all requests that it already answered well, which nobody would expect.
 
+**A place for the best definition.** Once other tools have learned a lot, one that learned little can fall out of the results although its definition fits best, most of all [where a request mixes two languages](BENCHMARK.md#hindi-in-latin-letters-mixed-with-english). So the tool that would come first without lessons got the last place, if it was not among the results. How often every needed tool is in the first 5:
+
+| Version | Hinglish: all requests | For tools with 1 to 4 lessons | For tools without lessons | MetaTool, two tools | ITC |
+|---|---:|---:|---:|---:|---:|
+| **As shipped** | 87.3 | 40.0 | 42.6 | 82.0 | 73.4 |
+| The best definition gets the last place | 87.1 | 47.5 | 47.3 | 81.2 | 73.6 |
+| Only if it scores at least half as much as the tool that has to go | 87.1 | 45.3 | 46.9 | 81.4 | 73.7 |
+| Nobody learns "hai", "ko", "ka", "ki", "ke" and "se" | 86.8 | 52.3 | 50.6 | 82.0 | 73.3 |
+
+This moves hits from busy tools to rare ones, and finds no more in total. Where a request needs two tools, the best definition is mostly none of them, and takes the place of one that is needed: over ten draws of MetaTool, 25 requests lost a tool by it and 5 gained one. The other sets of [the table on learning](BENCHMARK.md#learning) stay as they are. With two results instead of five it cost up to 2.6 points on the tuning data, and for three searches at once at least 1.3 on one of the sets.
+
 **Scripts without spaces.** How often the right tool is in the first 5, for the part `dev` of [the requests in 52 languages](BENCHMARK.md#the-same-requests-in-52-languages):
 
 | Thai, Khmer and Burmese text is cut into | Thai | Khmer | Burmese | Mean |
