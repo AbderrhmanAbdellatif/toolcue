@@ -57,7 +57,7 @@ The borders are the start of a server, its answer to `tools/list`, each call, an
 
 ### 6. Settings and keys
 
-- **Smaller:** `servers.json` can name variables instead of keys. Sign-ins are in a file that only the user can read, and are encrypted if you give a key. Any program that runs as the same user can read what the gateway can read.
+- **Smaller:** `servers.json` can name variables instead of keys. Sign-ins are in a file that only the user can read, and are encrypted if you give a key. Any program that runs as the same user can read what the gateway can read. If the address of a server starts with `http` and leads out of the computer, others in the network can read the keys. The log of the gateway says so, but it connects.
 - **Open:** who can change `servers.json` can run any program as you. Protect it like a script.
 
 ### 7. An MCP server that is not what it says

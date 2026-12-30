@@ -16,7 +16,7 @@ pytest.importorskip("mcp.client.oauth", exc_type=ImportError)
 import anyio
 
 from toolcue import gateway
-from toolcue._guard import Audit, Lock, Policy, Secrets, _fits, visible
+from toolcue._guard import Audit, Lock, Policy, Secrets, _fits, is_open, visible
 from toolcue.gateway import Gateway, read_servers, read_variables
 
 # Each call leaves a line in a file, so a test sees what has reached the server. The file with the
@@ -380,6 +380,26 @@ def test_errors_have_no_secrets(tmp_path, monkeypatch, capsys):
     assert "403" in said and f"http://127.0.0.1:{web.server_port}/***" in said and "it went wrong with ***" in said
     for secret in ("made-up", "sk-not"):
         assert secret not in said
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("http://a.example/mcp", True), ("http://10.0.0.2:8000/mcp", True), ("https://a.example/mcp", False),
+        ("http://localhost:3000/mcp", False), ("http://127.0.0.1/mcp", False), ("http://[::1]:3000/mcp", False),
+    ],
+)
+def test_knows_which_addresses_others_can_read(url, expected):
+    assert is_open(url) is expected
+
+
+def test_says_that_others_can_read_what_is_sent(capsys):
+    async def talk(tools):
+        assert "away" in (await tools.search("files"))["missing servers"]
+
+    run({"away": {"url": "http://0.0.0.0:9/mcp"}, "near": {"url": "http://127.0.0.1:9/mcp"}}, talk)
+    log = capsys.readouterr().err
+    assert "away: its address starts with http and not https" in log and "near: its address" not in log
 
 
 def test_knows_where_settings_have_secrets():

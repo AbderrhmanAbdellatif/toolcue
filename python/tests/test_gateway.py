@@ -299,7 +299,7 @@ def start(tmp_path, servers, *more):
 
 @pytest.mark.parametrize("mode", ["auto", "legacy"])
 def test_is_an_mcp_server(office, tmp_path, mode):
-    command, *arguments = start(tmp_path, {"office": office})
+    command, *arguments = start(tmp_path, {"office": office}, "--audit", str(tmp_path / "calls.jsonl"))
 
     async def talk():
         progress = []
@@ -321,7 +321,9 @@ def test_is_an_mcp_server(office, tmp_path, mode):
             assert progress == [(1, 3), (2, 3), (3, 3)]
             for name, wrong in ((search.name, {}), (search.name, {"query": "a", "limit": "b"}), (call.name, {})):
                 assert (await client.call_tool(name, wrong)).is_error
-            assert (await client.call_tool(call.name, {**event, "arguments": "{"})).is_error
+            for wrong in ("{", "[1, 2]", [1, 2], "7"):
+                failed = await client.call_tool(call.name, {**event, "arguments": wrong})
+                assert failed.is_error and "are wrong" in text(failed)
 
     anyio.run(talk)
 

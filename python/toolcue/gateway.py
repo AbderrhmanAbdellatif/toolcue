@@ -51,7 +51,7 @@ from pathlib import Path
 from typing import Any
 
 from . import HOW_TO_SEARCH, Hit, Index, __version__
-from ._guard import INVISIBLE, Audit, Lock, Policy, Secrets, reads, visible
+from ._guard import INVISIBLE, Audit, Lock, Policy, Secrets, is_open, reads, visible
 from ._known import known
 from ._rank import forget_lessons, read_lessons, write_lesson
 
@@ -144,6 +144,8 @@ class Upstream:
         self._wake = anyio.Event()
 
     async def run(self) -> None:
+        if is_open(self._settings.get("url") or ""):
+            self._log("its address starts with http and not https, so others in the network can read what is sent")
         while True:
             try:
                 await self._stay_connected()
@@ -359,7 +361,7 @@ class Memory:
             index.learn(*lesson)
 
     def searched(self, request: str, shown: Iterable[Place]) -> None:
-        self._tries.append(request)
+        self._tries = [*self._tries, request][-SEARCHES:]
         if shown := set(shown):
             self._searches.appendleft((self._tries, shown))
             self._tries = []
@@ -609,6 +611,8 @@ class Gateway:
                 arguments = asked.get("arguments")
                 if isinstance(arguments, str):  # Some models write the arguments as text.
                     arguments = json.loads(arguments or "{}")
+                if not isinstance(arguments or {}, dict):
+                    raise TypeError('"arguments" is not an object')
                 report = context.session.report_progress
                 place = asked.get("server", ""), asked["name"]
                 return await self.call(*place, arguments, report, only_reads=only_reads)

@@ -222,6 +222,12 @@ def _in_address(text: str) -> tuple[set[str], list[tuple[str, str]]]:
     return found, [(name, own) for name, value in named for own in (value, unquote(value))]
 
 
+def is_open(url: str) -> bool:
+    """Whether others in the network can read what goes to this address."""
+    parts = urlsplit(url)
+    return parts.scheme == "http" and parts.hostname not in ("localhost", "127.0.0.1", "::1")
+
+
 class Audit:
     """A line of JSON for each search and call: which tools, when, and how it ended.
 
