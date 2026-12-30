@@ -2,12 +2,13 @@
 
     pip install ./python onnxruntime "tokenizers>=1"
     python3 benchmark/prepare.py
-    python3 benchmark/crowded.py [DATA_DIR]        (default: benchmark/data, 20 minutes)
+    python3 benchmark/crowded.py [DATA_DIR]        (default: benchmark/data, 25 minutes, 4 GB of memory)
 
 The requests and the tools that they need stay the same. The tools of all other datasets join them,
-in an order drawn by lot, until the catalog has 3,000, 10,000 or 25,000 tools. A tool with the name or
-the description of a needed one is left out, because it could be right as well. Others that would also
-do may be left, so the numbers for large catalogs are a little too low, for all searches alike.
+in an order drawn by lot, until the catalog has 3,000, 10,000 or 25,000 tools. Tools with the name or
+the description of a needed one are left out, but many others also do what a request asks for, and
+nobody has marked these. So the numbers say whether one certain tool is found, and not whether the
+agent gets a tool that would do.
 """
 
 import os
@@ -19,12 +20,10 @@ from shared import HERE, complete, in_turns, load, percent, table
 from tasks import bm25
 from toolcue import Index
 
-SETS = {"ots_mcp_1k_searches": "OTS-MCP-1k, a model's searches", "livemcpbench_searches": "LiveMCPBench, a model's searches",
-        "ots_mcp_1k": "OTS-MCP-1k, questions", "bfcl_live": "BFCL live, questions"}
+SETS = {"ots_mcp_1k_searches": "OTS-MCP-1k", "livemcpbench_searches": "LiveMCPBench"}
 MORE = ["toolret_toolbench", "seal_test", "toolret_apigen", "itc_all", "toolret_toolink", "toolret_gorilla",
         "bfcl_live", "ots_mcp_1k", "livemcpbench", "metatool_multi"]
 SIZES = [None, 3000, 10_000, 25_000]
-MOST = 300
 MODEL = "bge-small-en-v1.5"
 
 
@@ -56,7 +55,6 @@ def main():
     model = embed.Model(os.path.join(kept, MODEL), *embed.MODELS[MODEL])
     for dataset, title in SETS.items():
         tools, names, requests = load(folder, dataset)
-        requests = requests if len(requests) <= MOST else random.Random(1).sample(requests, MOST)
         needed = {name for _, golds in requests for gold in golds for name in gold}
         others = list(crowd(folder, tools, names, needed))
         columns, rows = [], {}
@@ -66,7 +64,7 @@ def main():
             columns.append(f"{len(own[0]):,} tools")
             for search, find in searches(model, *own).items():
                 rows.setdefault(search, []).append(percent(complete(find(text), golds) for text, golds in requests))
-        table(f"{title}: every needed tool in the first 5, % of {len(requests)} requests", columns, rows)
+        table(f"{title}, the searches of a model: every needed tool in the first 5, % of requests", columns, rows)
 
 
 if __name__ == "__main__":

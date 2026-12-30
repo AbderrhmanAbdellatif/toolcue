@@ -25,6 +25,7 @@ python3 teach.py                                # what one model teaches another
 python3 parts.py                                # a plain BM25, one part changed at a time, 10 seconds
 python3 allowed.py                              # users who may use only some tools, 2 minutes
 python3 pushy.py                                # a tool that wants to be found, 5 minutes
+python3 crowded.py                              # the same searches in larger catalogs, 25 minutes
 python3 translated.py                           # the same requests in seven languages, 2 minutes
 python3 tasks.py http://127.0.0.1:11434/v1 qwen3:0.6b   # a model does whole tasks, hours
 cargo run --release -- data scale               # up to a million tools, 2 minutes and 3 GB
@@ -820,6 +821,21 @@ All numbers are % of the requests, and "gone" counts only those that had every n
 - **A good copy gets among the first five for half of the tasks**, with every search here. A search cannot know which of two tools with the same words is the real one. What helps is to know what is there: [allow lists and accepted definitions](SECURITY_ARCHITECTURE.md#with-the-gateway).
 - **Five tools that have the words of the search take all five places**, with every search here. Nobody can know these words for sure, but [ToolFlood](https://arxiv.org/abs/2603.13950) has shown that a server can come close. The only thing that helps is to say which servers you know: the tools of a guest then push next to nothing out. The 2.2% are one of 46 requests, and come from what a word is worth, which depends on all tools.
 - **One such tool** takes one place. For the tasks of LiveMCPBench, which need several tools, `toolcue` loses more by that than the others. Until 0.14.0 it was much worse: a needed tool was gone in 28.3% of the requests, and in 7.3% on OTS-MCP-1k. Then a tool that is the best for several lines was [left out when scores are compared](DESIGN.md#several-searches-at-once).
+
+## The same searches in larger catalogs
+
+What happens to the results when more and more tools join? [`crowded.py`](../benchmark/crowded.py) keeps the searches of a model and the tools that they need, and adds the tools of all other datasets, drawn by lot. How often every needed tool is in the first 5, in %:
+
+| Search | OTS-MCP-1k: 1,000 tools | 3,000 | 10,000 | 25,000 | LiveMCPBench: 525 tools | 3,000 | 10,000 | 25,000 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `toolcue` | 82.0 | 77.0 | 71.5 | 56.5 | 48.9 | 35.1 | 30.9 | 25.5 |
+| BM25 | 81.0 | 74.0 | 63.5 | 56.0 | 40.4 | 26.6 | 23.4 | 19.1 |
+| bge-small-en-v1.5 | 87.0 | 79.5 | 72.5 | 65.0 | 43.6 | 33.0 | 24.5 | 22.3 |
+| `toolcue` with bge-small | 90.0 | 83.0 | 75.0 | 64.5 | 45.7 | 36.2 | 28.7 | 22.3 |
+
+**All of them lose a quarter to a half, and no search here is spared.** One reason is that many of the added tools do the same as the one that counts as right. A language model has judged the 21 different searches of the first set that `toolcue` answered among 10,000 tools and not among 25,000, and no person has checked it. For 13 of them, the first five had another tool for the same job: five other sources of random cat facts, or a hotel search of another company. So an agent loses less than the table says, but it may get the wrong company's tool.
+
+What helps is to search among fewer tools. If a user may use only some of them, [say so before the search](#tools-that-a-user-may-not-use) and not after it.
 
 ## Learning
 
