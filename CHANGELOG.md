@@ -20,7 +20,7 @@ New in the [MCP gateway](README.md#mcp-gateway):
 - **A log of calls:** `--audit` says which tool was found, called or refused, when, and how it ended. It has no values of arguments. If it cannot be written, nothing is called.
 - **`--reading-tool`** gives the model a tool that calls only tools that change nothing. Your client can allow it for good and still ask about all others.
 - **`--keep 90`** forgets searches after 90 days, and `TOOLCUE_TOKENS_KEY` encrypts the kept sign-ins.
-- Signs that nobody sees are taken out of definitions, and a server that lists tools without an end, or huge ones, no longer fills the memory. In a test, 0.14.0 had taken 369 MB after 21 seconds and given no answer, and now the answer comes after 2.
+- Signs that nobody sees are taken out of definitions, and a server that lists tools without an end, or huge ones, no longer fills the memory. In a test, 0.14.0 had taken more than 300 MB after 21 seconds and given no answer, and now the answer comes after 2 or 3.
 
 In the library, in all three languages:
 
