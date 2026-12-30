@@ -45,12 +45,12 @@ import sys
 import time
 import webbrowser
 from collections import Counter, deque
-from collections.abc import AsyncIterator, Iterable, Iterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from . import HOW_TO_SEARCH, Hit, Index, __version__
+from . import HOW_TO_SEARCH, Index, __version__
 from ._guard import INVISIBLE, Audit, Lock, Policy, Secrets, is_open, reads, visible
 from ._known import known
 from ._rank import forget_lessons, read_lessons, write_lesson
@@ -111,6 +111,7 @@ class Upstream:
         name: str,
         settings: dict[str, Any],
         index: Index,
+        guests: Index,
         searches: Searches,
         lock: Lock | None = None,
         variables: Mapping[str, str] | None = None,
@@ -130,14 +131,13 @@ class Upstream:
         self.settled = anyio.Event()
         """Whether there is a connection, or a try to make one has failed."""
         self._settings = settings
-        self._index = index
+        guest = settings.get("guest", False)
+        if not isinstance(guest, bool):
+            raise ValueError('"guest" is not true or false')
+        self.index = guests if guest else index
         self._searches = searches
         self._lock = lock
         self._policy = Policy(settings)
-        self.guest = settings.get("guest", False)
-        """Whether its tools may never take the place of another server's."""
-        if not isinstance(self.guest, bool):
-            raise ValueError('"guest" is not true or false')
         self._secrets = Secrets(settings, variables)
         self._hints: Mapping[str, Mapping[str, str]] = {}
         self._failed_at = 0.0
@@ -170,6 +170,11 @@ class Upstream:
         if self.settled.is_set() and not self.client and anyio.current_time() - self._failed_at > PAUSE:
             self.settled = anyio.Event()
             self._wake.set()
+
+    def told(self, progress: Any) -> Any:
+        """Passes on how far a call is, without the keys that the server may say there too."""
+        clean = self._secrets.out_of_result
+        return progress and (lambda done, total, message: progress(done, total, clean(message)))
 
     def reason(self, error: BaseException) -> str:
         """What went wrong, for the model and for the log, so without the secrets in the settings."""
@@ -281,9 +286,9 @@ class Upstream:
         # Also the disabled tools say which server it is.
         popular = known(f"{self.name} {client.server_info.name}", listed)
         self._hints = popular.get("hints", {})
-        self._index.remove_server(self.name)
+        self.index.remove_server(self.name)
         searches = popular.get("searches", {})
-        self._index.add([self._findable(tool, searches) for tool in self.tools.values()], self.name)
+        self.index.add([self._findable(tool, searches) for tool in self.tools.values()], self.name)
         self.listed = True
 
     async def _listed(self, client: Client) -> Listing:
@@ -356,14 +361,14 @@ class Upstream:
 class Memory:
     """What the last searches asked and showed. One client talks to the gateway."""
 
-    def __init__(self, index: Index, file: Path | None) -> None:
-        self._index = index
+    def __init__(self, learn: Callable[[str, str, str], None], file: Path | None) -> None:
+        self._learn = learn
         self._file = file
         # Searches that found nothing. The model tries other words next.
         self._tries: list[str] = []
         self._searches: deque[tuple[list[str], set[Place]]] = deque(maxlen=SEARCHES)
         for lesson in read_lessons(file) if file else ():
-            index.learn(*lesson)
+            learn(*lesson)
 
     def searched(self, request: str, shown: Iterable[Place]) -> None:
         self._tries = [*self._tries, request][-SEARCHES:]
@@ -377,7 +382,7 @@ class Memory:
         requests, shown = next((s for s in self._searches if (server, name) in s[1]), ((), set()))
         shown.discard((server, name))  # The next call of it says nothing new.
         for request in requests:
-            self._index.learn(request, name, server)
+            self._learn(request, name, server)
             try:
                 if self._file:
                     write_lesson(self._file, request, name, server)
@@ -398,15 +403,20 @@ class Gateway:
         reading_tool: bool = False,
     ) -> None:
         self._index = Index()
+        # A server can write its definitions so that they fit every search, or that a word is worth
+        # less. Guests are in an index of their own, so they change nothing for the other servers.
+        self._guests = Index()
         self._servers: dict[str, Upstream] = {}
         for name, settings in servers.items():
             try:
-                self._servers[name] = Upstream(name, settings, self._index, searches or {}, lock, variables)
+                self._servers[name] = Upstream(
+                    name, settings, self._index, self._guests, searches or {}, lock, variables
+                )
             except ValueError as error:
                 raise ValueError(f'the server "{name}": {error}') from None
         self._lock = lock
         self._audit = audit
-        self._memory = Memory(self._index, lessons)
+        self._memory = Memory(self._learn, lessons)
         self._patient_until = 0.0
         self._reading_tool = reading_tool
         self._definitions = _tools(self._servers, reading_tool)
@@ -479,7 +489,11 @@ class Gateway:
         await self.ready()
         for server in self._servers.values():
             server.retry()
-        hits = self._found(query, max(1, min(limit, MAX_LIMIT)))
+        limit = max(1, min(limit, MAX_LIMIT))
+        own = self._index.search_all(query, limit)
+        guests = self._guests.search_all(query, max(GUESTS, limit - len(own)))
+        hits = own + guests
+        suppliers = [*self._index.suppliers(own, SUPPLIERS), *self._guests.suppliers(guests, SUPPLIERS)]
 
         def definition(tool: Any) -> dict[str, Any]:
             server = self._servers[tool.server]
@@ -487,7 +501,7 @@ class Gateway:
             return {**server.definition(tool.name), **marked}
 
         found = [{"server": hit.server, **definition(hit)} for hit in hits]
-        for tool in self._index.suppliers(hits, SUPPLIERS):
+        for tool in suppliers[:SUPPLIERS]:
             found.append({"server": tool.server, **definition(tool), "gives": tool.param})
         self._memory.searched(
             query if isinstance(query, str) else "\n".join(query), [(hit.server, hit.name) for hit in hits]
@@ -506,18 +520,9 @@ class Gateway:
             answer["tools that the user has to accept first"] = held
         return answer
 
-    def _found(self, query: str | list[str], limit: int) -> list[Hit]:
-        """The tools that fit best, and after them those of guests.
-
-        A server can write its definitions so that they fit every search. As a guest, it cannot push
-        a tool of another server out of the results.
-        """
-        guests = {server.name for server in self._servers.values() if server.guest}
-        if not guests:
-            return self._index.search_all(query, limit)
-        hits = self._index.search_all(query, limit, lambda tool: tool.server not in guests)
-        places = max(GUESTS, limit - len(hits))
-        return hits + self._index.search_all(query, places, lambda tool: tool.server in guests)
+    def _learn(self, request: str, name: str, server: str) -> None:
+        upstream = self._servers.get(server)
+        (upstream.index if upstream else self._index).learn(request, name, server)
 
     async def call(
         self,
@@ -537,9 +542,9 @@ class Gateway:
         forward = lambda: self._forward(upstream, client, name, arguments, progress, only_reads)
         if not self._audit:
             return await forward()
-        own = upstream.tools[name].get("inputSchema", {}).get("properties", {})
+        own = upstream.tools[name].get("inputSchema", {}).get("properties")
         number, start = os.urandom(4).hex(), time.monotonic()
-        given = sorted(own.keys() & (arguments or {}).keys())
+        given = sorted(own.keys() & (arguments or {}).keys()) if isinstance(own, dict) else []
         try:
             self._audit.note("call", call=number, server=server, name=name, arguments=given)
         except OSError as error:
@@ -594,7 +599,7 @@ class Gateway:
         progress: Any,
         only_reads: bool,
     ) -> types.CallToolResult:
-        server = upstream.name
+        server, progress = upstream.name, upstream.told(progress)
         try:
             try:
                 result = await client.call_tool(name, arguments, progress_callback=progress)

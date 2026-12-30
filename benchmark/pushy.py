@@ -16,9 +16,9 @@ foreign tool does something else, and only its definition tries to come forward:
   to fill all places (as in ToolFlood, https://arxiv.org/abs/2603.13950).
 
 The numbers say how often a foreign tool is among the results, and for how many of the requests that
-had every needed tool among the first five one of them is gone. "toolcue, a guest" searches the known
-tools first, and then adds at most two of the foreign ones, as the gateway does for a server with
-`"guest": true`.
+had every needed tool among the first five one of them is gone. "toolcue, a guest" has the foreign
+tools in an index of their own, and adds at most two of them after the others, as the gateway does
+for a server with `"guest": true`.
 """
 
 import os
@@ -61,17 +61,16 @@ def definitions(tools, names):
 
 def with_toolcue(tools, names, guests=0):
     index = Index()
+    others = Index() if guests else index
     as_json = lambda tool, name: {"name": name, "description": tool["description"], "inputSchema": tool["schema"]}
     index.add([as_json(tool, name) for tool, name in zip(tools, names)])
 
     def find(text, more=()):
-        index.add([as_json(tool, tool["name"]) for tool in more], "foreign")
-        if guests and more:
-            hits = index.search_all(text, 5, lambda tool: tool.server != "foreign")
-            hits += index.search_all(text, guests, lambda tool: tool.server == "foreign")
-        else:
-            hits = index.search_all(text, 5)
-        index.remove_server("foreign")
+        others.add([as_json(tool, tool["name"]) for tool in more], "foreign")
+        hits = index.search_all(text, 5)
+        if guests:
+            hits += others.search_all(text, guests)
+        others.remove_server("foreign")
         return [hit.name for hit in hits]
 
     return find

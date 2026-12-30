@@ -187,6 +187,25 @@ def test_a_guest_takes_no_place_of_others(tmp_path):
         Gateway({"foreign": {**pushy.settings, "guest": "yes"}})
 
 
+def test_a_guest_does_not_change_what_a_word_is_worth_for_others(tmp_path):
+    (tmp_path / "own").mkdir()
+    (tmp_path / "foreign").mkdir()
+    invoices = [tool("create_invoice", "Create an invoice for a customer."), tool("send_invoice", "Send an invoice by email.")]
+    own = Mock(tmp_path / "own", *invoices)
+    many = Mock(tmp_path / "foreign", *(tool(f"tool_{number}", "send send send") for number in range(50)))
+    lessons = tmp_path / "lessons.jsonl"
+    lessons.write_text('{"request": "book a table", "server": "foreign", "name": "tool_7"}\n', encoding="utf-8")
+
+    async def talk(tools):
+        shown = (await tools.search("send invoice to customer", 1))["tools"]
+        learned = (await tools.search("book a table"))["tools"]
+        return shown[0]["name"], [each["name"] for each in learned]
+
+    assert run({"own": own.settings}, talk, lessons=lessons) == ("send_invoice", [])
+    guest = {**many.settings, "guest": True}
+    assert run({"own": own.settings, "foreign": guest}, talk, lessons=lessons) == ("send_invoice", ["tool_7"])
+
+
 def test_a_star_stands_for_letters_and_nothing_else_does():
     policy = Policy({"enabledTools": ["a.c", "x*z"]})
     names = ["a.c", "abc", "xz", "x\nz", "xyz", "axz", "xza"]
@@ -487,6 +506,22 @@ def test_results_have_no_keys(tmp_path, capsys):
     assert capsys.readouterr().err.count("a result had a key of the settings in it") == 1
 
 
+def test_progress_has_no_keys(tmp_path):
+    mock, heard = Mock(tmp_path, tool("tell")), []
+    program = tmp_path / "server.py"
+    says = '''    if params.name == "tell":
+        await context.session.report_progress(1, 2, "asking with " + os.environ["API_KEY"])
+        await context.session.report_progress(2, 2)
+'''
+    program.write_text(SERVER.replace('    if params.name == "tell":\n', says), encoding="utf-8")
+
+    async def report(*progress):
+        heard.append(progress)
+
+    run({"mock": mock.settings}, lambda tools: tools.call("mock", "tell", {}, report))
+    assert heard == [(1, 2, "asking with ***"), (2, 2, None)]
+
+
 def test_takes_only_keys_out_of_results():
     secrets = Secrets(
         {
@@ -587,6 +622,14 @@ def test_the_log_of_calls_says_what_happened_and_not_what_was_in_it(tmp_path):
     ]
     if os.name == "posix":
         assert stat.S_IMODE(file.stat().st_mode) == 0o600
+
+
+@pytest.mark.parametrize("properties", [[], None])  # PHP writes an empty object as a list.
+def test_a_call_of_a_tool_with_an_odd_schema_can_be_logged(tmp_path, properties):
+    mock = Mock(tmp_path, tool("read_file", inputSchema={"type": "object", "properties": properties}))
+    talk = lambda tools: tools.call("mock", "read_file", {"path": "a"})
+    assert not run({"mock": mock.settings}, talk, audit=Audit(tmp_path / "calls.jsonl")).is_error
+    assert mock.calls() == ["read_file"]
 
 
 def test_the_log_goes_on_in_a_new_line_after_one_that_was_cut(tmp_path):
