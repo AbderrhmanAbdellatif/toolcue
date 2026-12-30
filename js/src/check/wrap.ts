@@ -40,11 +40,13 @@ export async function wrap(
     process.on(signal, () => child.kill(signal));
   }
   if (policy.isSet) {
-    void eachLine(process.stdin, (line) => {
+    const sent = eachLine(process.stdin, (line) => {
       const { on, back } = policy.filter(line);
       if (on !== "") child.stdin!.write(`${on}\n`);
       if (back !== "") process.stdout.write(`${back}\n`);
-    }).finally(() => child.stdin!.end());
+    });
+    // It breaks off if the server stops first.
+    void sent.catch(() => {}).then(() => child.stdin!.end());
   } else process.stdin.pipe(child.stdin!);
   // The client is gone.
   process.stdout.on("error", () => child.kill());

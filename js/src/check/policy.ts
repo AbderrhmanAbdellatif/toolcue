@@ -32,13 +32,15 @@ function names(server: Server, key: "enabledTools" | "disabledTools"): readonly 
   throw new Error(`"${key}" is not a list of names`);
 }
 
+const PARSE_ERROR = { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } };
+
 /** Which tools of a server an agent can see and call. */
 export class Policy {
   readonly #on: readonly string[] | null;
   readonly #off: readonly string[];
   readonly #readOnly: boolean;
-  /** The tools of the last lists that say that they change nothing. */
-  readonly #reading = new Set<string>();
+  /** The tools of the last lists, and whether each is on. */
+  readonly #listed = new Map<string, boolean>();
 
   constructor(server: Server) {
     this.#on = names(server, "enabledTools");
@@ -56,21 +58,22 @@ export class Policy {
   allows(tool: { readonly name: string }): boolean {
     const { annotations } = tool as Schema;
     const reads = isObject(annotations) && annotations.readOnlyHint === true;
-    if (reads) this.#reading.add(tool.name);
-    else this.#reading.delete(tool.name);
-    return this.#mayCall(tool.name);
+    const on = (reads || !this.#readOnly) && this.#isNamed(tool.name);
+    this.#listed.set(tool.name, on);
+    return on;
   }
 
   /**
    * Holds back the calls of tools that are off. Gives what goes on to the server, and the answers
-   * for the client. A tool that nobody has listed yet is no tool that changes nothing.
+   * for the client. What is no JSON stays here too: a server may read more than JSON, such as
+   * `NaN`, and find a call in it.
    */
   filter(line: string): { readonly on: string; readonly back: string } {
     let sent: unknown;
     try {
       sent = JSON.parse(line);
     } catch {
-      return { on: line, back: "" };
+      return { on: "", back: line.trim() === "" ? "" : JSON.stringify(PARSE_ERROR) };
     }
     const all = Array.isArray(sent) ? sent : [sent];
     const refused = all.filter((message) => {
@@ -92,8 +95,17 @@ export class Policy {
     };
   }
 
+  /**
+   * A server may know a tool by more names than it lists, so what is not in its list is off. Before
+   * the first list, only the settings can say something, and not whether a tool changes nothing.
+   */
   #mayCall(name: string): boolean {
-    if (this.#readOnly && !this.#reading.has(name)) return false;
+    if (this.#listed.size > 0) return this.#listed.get(name) === true;
+    return !this.#readOnly && this.#isNamed(name);
+  }
+
+  /** Whether the lists in the settings leave a tool with this name on. */
+  #isNamed(name: string): boolean {
     const on = this.#on === null || this.#on.some((pattern) => fits(pattern, name));
     return on && !this.#off.some((pattern) => fits(pattern, name));
   }

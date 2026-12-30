@@ -8,9 +8,8 @@ import { fileURLToPath } from "node:url";
 import { withExamples, withHints, withPlainNames } from "../dist/check/better.js";
 import { list, VERSION } from "../dist/check/client.js";
 import { publicTools } from "../dist/check/files.js";
-import { fits } from "../dist/check/policy.js";
 import { known } from "../dist/check/known.js";
-import { Policy } from "../dist/check/policy.js";
+import { fits, Policy } from "../dist/check/policy.js";
 import { hasPlainParameters } from "../dist/check/searches.js";
 import { improver } from "../dist/check/wrap.js";
 
@@ -332,7 +331,6 @@ test("calls of tools that are off stay here", () => {
     JSON.stringify(call(1, "read_file")),
     '{"id": 1, "method": "tools/list", "params": {"name": "delete_file"}}',
     '{"id": 1, "result": {"method": "tools/call"}}',
-    "no message",
     "[]",
     "",
   ]) {
@@ -365,6 +363,40 @@ test("calls of tools that are off stay here", () => {
   assert.ok(!passes("read_file"));
 });
 
+test("a line that is no JSON stays here, because the server may find a call in it", () => {
+  const policy = new Policy({ disabledTools: ["delete_file"] });
+  const call = '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"delete_file"}}';
+  const ping = '{"jsonrpc":"2.0","id":2,"method":"ping"}';
+  for (const line of [
+    // A client in Python writes these for numbers that JSON does not have, and a server reads them.
+    call.replace('"}}', '","arguments":{"x":NaN}}}'),
+    call.replace('"}}', '","arguments":{"x":Infinity}}}'),
+    `${ping}\r${call}`,
+    `${ping}${call}`,
+    "no message",
+  ]) {
+    const { on, back } = policy.filter(line);
+    assert.equal(on, "", line);
+    assert.deepEqual(JSON.parse(back), {
+      jsonrpc: "2.0",
+      id: null,
+      error: { code: -32700, message: "Parse error" },
+    });
+  }
+});
+
+test("a tool that the server does not list is not called", () => {
+  const policy = new Policy({ disabledTools: ["delete_file"] });
+  const passes = (name) =>
+    policy.filter(JSON.stringify({ id: 1, method: "tools/call", params: { name } })).on !== "";
+  // A client may know the tools from before, and then calls one without asking for the list.
+  assert.deepEqual([passes("read_file"), passes("delete_file")], [true, false]);
+  FILES.forEach((tool) => policy.allows(tool));
+  assert.deepEqual([passes("read_file"), passes("delete_file")], [true, false]);
+  // Some servers know a tool by more names than they list, or do not look at capitals.
+  for (const name of ["Delete_File", " delete_file", "remove_file"]) assert.ok(!passes(name), name);
+});
+
 test("the server never hears of a call of a tool that is off", async () => {
   const file = join(folder, "policy.json");
   const server = { command: process.execPath, args: [FAKE, "plain"], disabledTools: ["close_*"] };
@@ -387,6 +419,16 @@ test("the server never hears of a call of a tool that is off", async () => {
   const { status, stderr } = spawnSync(process.execPath, [CLI, "wrap", file], { encoding: "utf8" });
   assert.equal(status, 2);
   assert.match(stderr, /the server "tickets": "disabledTools" is not a list of names/);
+});
+
+test("a server that stops by itself ends the wrapper with its code", async () => {
+  const file = join(folder, "stops.json");
+  const server = { command: process.execPath, args: [FAKE, "broken"], disabledTools: ["close_*"] };
+  writeFileSync(file, JSON.stringify({ mcpServers: { tickets: server } }));
+  const { child, end } = talk(wrapped(file));
+  let said = "";
+  child.stderr.on("data", (part) => (said += part));
+  assert.deepEqual([await end, said.trim()], [3, "The token is missing."]);
 });
 
 test("everything else passes as it is, also many large messages", async () => {
