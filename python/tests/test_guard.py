@@ -474,6 +474,39 @@ def test_the_log_of_calls_says_what_happened_and_not_what_was_in_it(tmp_path):
         assert stat.S_IMODE(file.stat().st_mode) == 0o600
 
 
+def test_a_review_says_which_tools_nobody_needed(tmp_path):
+    mock, file = Mock(tmp_path, *FILES, tool("move_file")), tmp_path / "calls.jsonl"
+    servers = {"mock": {**mock.settings, "disabledTools": ["move_file"]}, "broken": {"command": "/no/such/program"}}
+    assert start(tmp_path, servers, "--review").returncode == 2
+    early = start(tmp_path, servers, "--audit", file, "--review")
+    assert early.returncode == 1 and "which the gateway writes" in early.stderr
+
+    async def talk(tools):
+        await tools.search("files")
+        for name in ("write_file", "read_file", "write_file", "move_file", "private name"):
+            await tools.call("mock", name)
+
+    run({"mock": servers["mock"]}, talk, audit=Audit(file))
+    with open(file, "a", encoding="utf-8") as lines:
+        lines.write('{"at": "20')  # as when the disk was full
+    before, day = file.read_bytes(), json.loads(file.read_text(encoding="utf-8").splitlines()[0])["at"][:10]
+    review = start(tmp_path, servers, "--audit", file, "--review")
+    assert review.returncode == 0 and review.stdout.splitlines() == [
+        f"3 calls from {day} to {day}.",
+        "mock: 2 of 4 tools were used",
+        "  Of the others, 1 may change something. Without them:",
+        '  "enabledTools": ["list_files", "read_file", "write_file"]',
+        "broken: not looked at, because it did not start",
+        "Refused: move_file of mock, 1 × (off)",
+    ]
+    assert file.read_bytes() == before
+
+    # With the settings that it proposes, there is nothing more to propose.
+    servers["mock"].update(json.loads(f"{{{review.stdout.splitlines()[3]}}}"))
+    again = start(tmp_path, servers, "--audit", file, "--review").stdout
+    assert "mock: 2 of 3 tools were used\nbroken" in again
+
+
 def test_nothing_is_called_that_cannot_be_logged(tmp_path, capsys):
     mock = Mock(tmp_path, *FILES)
 

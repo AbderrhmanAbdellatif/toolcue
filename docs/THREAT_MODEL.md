@@ -84,8 +84,8 @@ The borders are the start of a server, its answer to `tools/list`, each call, an
 
 ### 11. Too much of everything
 
-- **Stopped:** endless pages, too many tools and huge definitions in the gateway, and names so long that a pattern such as `*delete*file*` would take hours. In the library: depth of a schema, number of alternatives, of words in a learned request, of learned requests, of lines in a search, and of tools that one question for suppliers looks at. The hash of pairs of words starts from a random number, so nobody can write tools that all fall into one place.
-- **Open:** a result of any size goes through the gateway to the client. The library takes what your application gives it. Limit the size of a request that comes from outside. A search needs time in proportion to its length: in an index of 1,000 tools at most 17 milliseconds for 100,000 letters, and 0.2 seconds for a million.
+- **Stopped** in the gateway: endless pages, too many tools, huge definitions, and names or errors so long that a pattern would need hours for them. Such an error no longer keeps `doctor` busy either ([`doctor.test.js`](../js/test/doctor.test.js)). In the library: depth of a schema, number of alternatives, of words in a learned request, of learned requests, of lines in a search, and of tools that one question for suppliers looks at. The hash of pairs of words starts from a random number, so nobody can write tools that all fall into one place.
+- **Open:** `check` and `doctor` repeat the searches of 18 agents as these are. Some of them take more than half a minute for a description that is one word of 90,000 letters. A result of any size goes through the gateway to the client. The library takes what your application gives it. Limit the size of a request that comes from outside. A search needs time in proportion to its length: in an index of 1,000 tools at most 17 milliseconds for 100,000 letters, and 0.2 seconds for a million.
 
 ### 12. Something foreign in the package
 
@@ -95,6 +95,7 @@ The borders are the start of a server, its answer to `tools/list`, each call, an
 ### 13. More rights than needed
 
 - What is on after the first start: all tools of the servers in the file, no lock, no log of calls. This is made for a person with their own servers. For a company, start from the [checklist](DEPLOYMENT.md): name the tools that are on, lock, log.
+- **Smaller:** `--review` names the tools that may change something and were never used, so rights can follow what is needed.
 - Behind a gateway, a client asks about `call_tool` and not about each tool. **Smaller** with `--reading-tool`: reading can be allowed for good, and everything else is still asked. Which tools read is what their servers say, so use it with `--lock`.
 
 ### 14. A log that tells too much, or nothing

@@ -21,7 +21,8 @@ call of it does not reach the server. A remote server that wants you to sign in 
 
 The first command writes down how all tools are defined, for you to read. The second one then holds
 back every tool that is new or defined in another way, until you accept it. `calls.jsonl` gets a
-line for each search and call: when, which tool, and how it ended, but not what was in it.
+line for each search and call: when, which tool, and how it ended, but not what was in it. Together
+with `--review`, it says which tools can change something and were never used, for you to turn off.
 
 For popular servers, `toolcue` knows what agents search for to find each tool, so a search finds
 the tool by these words too. The model does not see them. Your own can be in the file, as the
@@ -43,8 +44,8 @@ import re
 import sys
 import time
 import webbrowser
-from collections import deque
-from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
+from collections import Counter, deque
+from collections.abc import AsyncIterator, Iterable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -439,6 +440,31 @@ class Gateway:
         self._lock.save(self._servers)
         return news, missing
 
+    def review(self, log: Iterable[Mapping[str, Any]]) -> Iterator[str]:
+        """Compares the tools that are on with those that were called."""
+        calls: Counter[Place] = Counter()
+        refused: Counter[tuple[str, ...]] = Counter()
+        days = set()
+        for line in log:
+            days.add(line["at"][:10])
+            if line["event"] == "call":
+                calls[line["server"], line["name"]] += 1
+            elif line["event"] == "refused" and "name" in line:
+                refused[line["server"], line["name"], line["why"]] += 1
+        yield f"{calls.total()} calls from {min(days)} to {max(days)}." if days else "The log is empty."
+        for server in self._servers.values():
+            if not server.client:
+                yield f"{server.name}: not looked at, because it did not start"
+                continue
+            used = {name for name in server.tools if calls[server.name, name]}
+            safe = {name for name, tool in server.tools.items() if reads(tool)}
+            yield f"{server.name}: {len(used)} of {len(server.tools)} tools were used"
+            if others := len(server.tools.keys() - used - safe):
+                yield f"  Of the others, {others} may change something. Without them:"
+                yield f'  "enabledTools": {json.dumps(sorted(used | safe), ensure_ascii=False)}'
+        for (server, name, why), times in refused.most_common():
+            yield f"Refused: {name} of {server}, {times} × ({why})"
+
     async def search(self, query: str | list[str], limit: int = DEFAULT_LIMIT) -> dict[str, Any]:
         await self.ready()
         for server in self._servers.values():
@@ -724,6 +750,13 @@ async def _try(gateway: Gateway, query: str) -> None:
         _log(gateway.summary())
 
 
+async def _review(gateway: Gateway, audit: Audit) -> None:
+    async with gateway.connected(patience=120):
+        await gateway.ready()
+        for says in gateway.review(audit.read()):
+            print(says)
+
+
 async def _accept(gateway: Gateway) -> None:
     async with gateway.connected(patience=120):
         await gateway.ready()
@@ -751,6 +784,11 @@ def main() -> None:
         "--audit", metavar="FILE", type=Path, help="add a line for each search and call, without what is in it"
     )
     parser.add_argument(
+        "--review",
+        action="store_true",
+        help="print which tools can change something and were never used, by the --audit file, and stop",
+    )
+    parser.add_argument(
         "--reading-tool",
         action="store_true",
         help=f"add {READING_TOOL}, which calls only tools that say that they change nothing, for clients that ask "
@@ -765,18 +803,23 @@ def main() -> None:
         raise SystemExit("toolcue: a gateway does not start another one")
     if arguments.accept and not arguments.lock:
         parser.error("--accept needs a --lock file to write to")
+    if arguments.review and not arguments.audit:
+        parser.error("--review needs an --audit file to read")
     logging.getLogger("mcp").setLevel(logging.CRITICAL)  # The gateway says itself what goes wrong.
     try:
         if arguments.lock and not arguments.accept and not arguments.lock.exists():
             raise ValueError(f"there is no {arguments.lock} yet, which --accept writes")
+        if arguments.review and not arguments.audit.exists():
+            raise ValueError(f"there is no {arguments.audit} yet, which the gateway writes")
         if arguments.keep is not None and arguments.lessons:
             forget_lessons(arguments.lessons, arguments.keep)
+        audit = arguments.audit and Audit(arguments.audit)
         gateway = Gateway(
             read_servers(arguments.servers),
             arguments.lessons,
             read_searches(arguments.servers),
             lock=arguments.lock and Lock(arguments.lock),
-            audit=arguments.audit and Audit(arguments.audit),
+            audit=audit,
             variables=read_variables(arguments.servers),
             reading_tool=arguments.reading_tool,
         )
@@ -785,6 +828,8 @@ def main() -> None:
     try:
         if arguments.accept:
             anyio.run(_accept, gateway)
+        elif arguments.review:
+            anyio.run(_review, gateway, audit)
         elif arguments.search:
             anyio.run(_try, gateway, arguments.search)
         else:

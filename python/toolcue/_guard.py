@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import IO, Any
@@ -235,6 +235,15 @@ class Audit:
         now = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
         with private(self._file) as lines:
             lines.write(json.dumps({"at": now, "event": event, **what}).encode() + b"\n")
+
+    def read(self) -> Iterator[dict[str, Any]]:
+        """What happened so far, without a line that was cut, as when the disk was full."""
+        with open(self._file, encoding="utf-8") as lines:
+            for line in lines:
+                try:
+                    yield json.loads(line)
+                except ValueError:
+                    continue
 
 
 def private(file: Path) -> IO[bytes]:

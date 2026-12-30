@@ -70,6 +70,17 @@ The model gets two tools, `search_tools` and `call_tool`. Your client asks you a
 
 `--audit` writes a line for each search and call. Without it the call is not made: if the file cannot be written, nothing is called.
 
+`--review` reads this log, asks the servers which tools they have, and stops. For each server it prints how many tools were used and how many others may change something, the `"enabledTools"` that leave these out, and which calls were refused:
+
+```
+97 calls from 2026-10-01 to 2026-12-30.
+tickets: 3 of 24 tools were used
+  Of the others, 11 may change something. Without them:
+  "enabledTools": ["create_ticket", "get_ticket", "list_tickets", …]
+```
+
+It changes nothing by itself. [How long to log before that](BENCHMARK.md#how-long-to-log-before-you-turn-tools-off) was tested with public runs.
+
 The gateway speaks to one client over its standard input and output, and runs with the rights of the user who started it. It has no sign-in of its own, and no port that others could reach. For many users on one machine, start one for each.
 
 ## With `toolcue wrap`

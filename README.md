@@ -227,6 +227,8 @@ And when the agent already knows the name, share of the 525 LiveMCPBench tools t
 
 These are the search rules of three open agents, rebuilt from their source. The products around them do more. Codex has two text layouts: the first table shows the better one, the second the one for MCP tools. Differences below about 3 points are within the noise of these datasets. [BENCHMARK.md](docs/BENCHMARK.md) has the intervals, other measures, Ratel, embedding models, and the commands to repeat it all.
 
+Do more tasks get done? For a small model, yes, compared with a weak search: with the tools that `toolcue` finds it does 30 of 100 tasks, with those from the search of the AI SDK 19, and with the right tool alone 45. Between the good searches there was no clear difference ([whole tasks](docs/BENCHMARK.md#whole-tasks-with-a-small-model)).
+
 ### Other languages
 
 The same measure, with both the requests and the descriptions in Chinese or Arabic:
@@ -664,7 +666,7 @@ It tells the model [how to search](#tell-the-model-how-to-search), and a search 
 - **You decide what is there.** A server with `"disabled": true` stays off, and so do the tools in its `"disabledTools": ["delete_*"]`. With `"enabledTools"` only the named ones are on, and with `"readOnly": true` those that say that they change nothing. What is off is not found, and a call of it does not reach the server.
 - **A server that you do not know well pushes no other out.** With `"guest": true`, its tools come after those of the other servers, whatever words it writes into them. Without that, [five foreign tools can fill all places](docs/BENCHMARK.md#a-tool-that-wants-to-be-found) of a search.
 - **No server changes its tools behind your back.** `--lock tools.lock.json --accept` writes down how all tools are defined, for you or your team to read. Started with `--lock tools.lock.json`, the gateway holds back each tool that is new or has changed, until somebody accepts it.
-- **It can say what happened.** `--audit calls.jsonl` adds a line for each search and call: when, which tool, and how it ended, but not what was in it. [How the protection is built](docs/SECURITY_ARCHITECTURE.md), [what it cannot stop](docs/THREAT_MODEL.md), [what is kept](docs/PRIVACY.md), and a [checklist for production](docs/DEPLOYMENT.md).
+- **It can say what happened, and what was never needed.** `--audit calls.jsonl` adds a line for each search and call: when, which tool, and how it ended, but not what was in it. After a while, add `--review` in a terminal: it prints which tools may change something and were never used, and the `"enabledTools"` without them. In public runs of six models, the tools of the first 20 sessions with a server, and all that only read, were enough for [97% of the calls in new projects](docs/BENCHMARK.md#how-long-to-log-before-you-turn-tools-off). [How the protection is built](docs/SECURITY_ARCHITECTURE.md), [what it cannot stop](docs/THREAT_MODEL.md), [what is kept](docs/PRIVACY.md), and a [checklist for production](docs/DEPLOYMENT.md).
 
 What to know before:
 

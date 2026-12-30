@@ -47,11 +47,12 @@ node whole.mjs                                  # examples in 17 popular servers
 node instructions.mjs                           # the instructions of these servers, which it starts
 node learned.mjs                                # words from past sessions, 3 minutes
 python3 runs.py                                 # downloads public runs of seven agents, 23 MB
+python3 rights.py                               # how long to log before you turn tools off, half a minute
 node mistakes.mjs                               # calls that keep failing, 2 seconds
 node hints.mjs 10                               # what Claude Code does with a hint, 20 short sessions
 ```
 
-The last ten, from `findable.mjs` on, are about definitions and not about searches: [CHECK.md](CHECK.md#what-helps) and [WRAP.md](WRAP.md#what-it-brings) have their results. [`ported.mjs`](../benchmark/ported.mjs) compares the searches that `toolcue check` repeats with the originals.
+Those from `findable.mjs` on, but for `rights.py`, are about definitions and not about searches: [CHECK.md](CHECK.md#what-helps) and [WRAP.md](WRAP.md#what-it-brings) have their results. [`ported.mjs`](../benchmark/ported.mjs) compares the searches that `toolcue check` repeats with the originals.
 
 `prepare.py` reads every dataset from its own source at a fixed revision. Only a sample of 195 Arabic requests and the translations of 39 others are kept in this repository.
 
@@ -796,6 +797,24 @@ To take tools out afterwards wastes places: the fewer rights a user has, the mor
 
 A filter has a price. In Python, a function that looks each tool up in a set makes a search among 1,000 tools take 29 to 41 microseconds instead of 9, and among 10,000 tools 100 to 328 instead of 24.
 
+### How long to log before you turn tools off
+
+The gateway writes down which tools were called, and `--review` says which ones may change something and were never used. When is it safe to turn these off? [`rights.py`](../benchmark/rights.py) asks this of public runs: 127 tasks of [MCPMark](https://github.com/eval-sys/mcpmark-experiments) with five servers, by six models. The first runs with a server, in an order drawn by lot, say which of its tools stay on. How many of the calls that worked in later runs would then have been refused, in %, and in brackets how many of these runs would have had such a call:
+
+| What stays on | Later runs | After 5 runs | 10 | 20 | 40 | 80 |
+|---|---|---:|---:|---:|---:|---:|
+| Only what was used | of all kinds | 8.8 (37) | 3.3 (19) | 1.0 (9) | 0.4 (4) | 0.1 (2) |
+| | in new projects | 17.1 (52) | 12.1 (43) | 6.3 (28) | 3.1 (17) | 1.6 (8) |
+| What was used, and everything that only reads | of all kinds | 3.8 (18) | 1.2 (8) | 0.3 (3) | 0.1 (1) | 0.0 (0) |
+| | in new projects | 9.2 (32) | 6.8 (26) | 3.2 (15) | 1.1 (7) | 0.3 (2) |
+
+The numbers are means of the five servers: Filesystem, GitHub, Notion, Playwright and PostgreSQL. New projects are pages, files or tables that no earlier run had. There, after 20 runs and with the reading tools left on, between none (PostgreSQL) and 7.1% (Filesystem) of the calls are refused.
+
+- **Leave on what only reads.** That halves the refused calls or better, and what an agent can break is in the other tools. `--review` proposes it this way.
+- **Log 20 to 40 sessions with a server**, and look again when the work changes. A refused call is in the log, and the next `--review` names it.
+
+What this does not show: these are tasks of a benchmark, and a tool that is needed once a year is in no log of three months. Which tools only read was told by their names here.
+
 ## A tool that wants to be found
 
 A server can write its definitions for the search instead of for the user. How far does it get? [`pushy.py`](../benchmark/pushy.py) adds foreign tools to a dataset, makes the searches of a model again, and counts how often a foreign tool is among the first five, and how often it pushes a needed tool out of them. In the column "as a guest", `toolcue` searches the known tools first and then adds at most two foreign ones, as the gateway does for [a server that is a guest](SECURITY_ARCHITECTURE.md#with-the-gateway).
@@ -836,6 +855,43 @@ What happens to the results when more and more tools join? [`crowded.py`](../ben
 **All of them lose a quarter to a half, and no search here is spared.** One reason is that many of the added tools do the same as the one that counts as right. A language model has judged the 21 different searches of the first set that `toolcue` answered among 10,000 tools and not among 25,000, and no person has checked it. For 13 of them, the first five had another tool for the same job: five other sources of random cat facts, or a hotel search of another company. So an agent loses less than the table says, but it may get the wrong company's tool.
 
 What helps is to search among fewer tools. If a user may use only some of them, [say so before the search](#tools-that-a-user-may-not-use) and not after it.
+
+## Whole tasks with a small model
+
+Does an agent get more done when a better search gives it the tools? [`tasks.py`](../benchmark/tasks.py) lets a model do the tasks of BFCL that need one call, because BFCL says which function and which arguments are right. A search finds five of the 1,277 functions, and the model gets these five and the request. If the arguments do not fit the definition, it gets the error that a server would send, and has three tries in all. A task is done when the function and all arguments are right. No call goes anywhere.
+
+The model is Qwen3 with 0.6 billion parameters, in 4 bits. It is far smaller than the models that agents use, but it is the only one that we could run without paying. For 100 tasks, drawn by lot with at most two for each function:
+
+| Tools from | Right tool shown, % | Tasks done, % | 95% | Points more or less than `toolcue` | Tokens for each task done |
+|---|---:|---:|---:|---:|---:|
+| the right tool alone | 100 | 45 | 35 to 55 | +15 (7 to 24) | 1,038 |
+| `toolcue` that has learned | 92 | 32 | 23 to 42 | +2 (-4 to 8) | 4,056 |
+| Ratel | 86 | 31 | 22 to 40 | +1 (-4 to 6) | 4,206 |
+| `toolcue` | 82 | 30 | 21 to 39 | | 4,067 |
+| bge-small-en-v1.5 | 77 | 30 | 21 to 39 | 0 (-6 to 7) | 4,036 |
+| `toolcue` with bge-small | 85 | 27 | 19 to 36 | -3 (-8 to 2) | 4,723 |
+| BM25 | 72 | 26 | 18 to 35 | -4 (-10 to 2) | 4,626 |
+| the AI SDK | 55 | 19 | 12 to 27 | -11 (-19 to -4) | 6,376 |
+| `toolcue`, and the model writes the search | 81 | 13 | 7 to 20 | -17 (-25 to -10) | 12,431 |
+
+- **A weak search costs tasks.** With the search of the AI SDK, the model does 11 fewer of 100 tasks than with `toolcue`, and needs half as many tokens again for each one that it does.
+- **What counts is how often the right tool is shown.** When it is among the five, the model does 32 to 39 of 100 tasks, whichever search has found it.
+- **Between the good searches there is no difference that 100 tasks can show.** It would take many hundreds to show one of three points.
+- **More than half of the tasks fail for other reasons.** Even with the right tool alone, this model does only 45 of 100, mostly because of wrong arguments.
+- **It cannot search by itself.** In 67 of 100 tasks it made no call at the end. That says something about this model: [larger ones](#searches-that-a-model-wrote) write good searches.
+
+How many tools should it get? For 60 of these tasks, with the first tools that `toolcue` finds:
+
+| Tools shown | Right one among them, % | Tasks done, % | 95% | Tokens for each task done |
+|---:|---:|---:|---:|---:|
+| 1 | 60.0 | 30.0 | 18 to 42 | 1,453 |
+| 3 | 76.7 | 31.7 | 20 to 43 | 2,629 |
+| 5 | 80.0 | 28.3 | 18 to 40 | 4,262 |
+| 8 | 86.7 | 28.3 | 17 to 40 | 6,149 |
+
+A small model gains nothing from more tools: each one more is also one more to take by mistake. For such a model, two or three are enough, and save half of the tokens.
+
+SIZES
 
 ## Learning
 
@@ -989,7 +1045,7 @@ Up to 10,000 tools, 99% of the searches take less than 0.2 milliseconds. With a 
 ## What this does not show
 
 - Most requests are sentences that people or models wrote for a benchmark. In an agent, the model writes the search, and can search again when the result is poor. For that there is [one recorded agent, and the searches of three models](#searches-that-a-model-wrote). All four are Claude models, and others may write other searches.
-- Whether an agent finishes its task more often, with the search or with suppliers. That needs runs with real models, which cost money and were not done.
+- Whether an agent with a large model finishes its tasks more often. [One small model](#whole-tasks-with-a-small-model) does, compared with a weak search. Whether suppliers help it was not tested.
 - Catalogs in languages other than English, Chinese and Arabic. `itc_all` has some requests in many of them, and [the test in 52 languages](#the-same-requests-in-52-languages) has no real tools.
 - Requests in one language for tools described in another. They share no words, so no word search helps until [a model writes the search](#searches-that-a-model-wrote) or it has [learned](#learning) from such requests. Requests that [mix both languages](#hindi-in-latin-letters-mixed-with-english) are in between.
 - How much an agent learns by itself in real use. Real requests repeat, and an agent finds some tools only with its second search. Both should help `learn`. For the first, [one model that searches after another](#what-one-model-teaches-another) is as close as public data comes.

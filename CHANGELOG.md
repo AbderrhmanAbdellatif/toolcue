@@ -19,6 +19,7 @@ New in the [MCP gateway](README.md#mcp-gateway):
 - **Guests:** the tools of a server with `"guest": true` come after those of the others and push none of them out, whatever its definitions say. Five foreign tools that had the words of a search filled all five places before.
 - **Accepted definitions:** `--accept` writes the definitions of all tools into a file for you to read, and with `--lock` a tool that is new or has changed is held back until you accept it.
 - **A log of calls:** `--audit` says which tool was found, called or refused, when, and how it ended. It has no values of arguments. If it cannot be written, nothing is called.
+- **What nobody needs:** `--review` compares this log with the tools that are on. It prints which ones may change something and were never used, and the `"enabledTools"` without them. In public runs of six models, what the first 20 sessions with a server used, and all that only reads, was enough for 97% of the calls in new projects ([numbers](docs/BENCHMARK.md#how-long-to-log-before-you-turn-tools-off)).
 - **`--reading-tool`** gives the model a tool that calls only tools that change nothing. Your client can allow it for good and still ask about all others.
 - **`--keep 90`** forgets searches after 90 days, and `TOOLCUE_TOKENS_KEY` encrypts the kept sign-ins.
 - Signs that nobody sees are taken out of definitions, and a server that lists tools without an end, or huge ones, no longer fills the memory. In a test, 0.14.0 had taken more than 300 MB after 21 seconds and given no answer, and now the answer comes after 2 or 3.
@@ -32,7 +33,7 @@ In the library, in all three languages:
 
 `search` gives the same results as before, to the last bit, for all 13,190 requests of the benchmarks. `search_all` gives another first five for 66 of them. One of these loses a needed tool, and none gains one.
 
-Benchmark: [`tasks.py`](benchmark/tasks.py) lets a model do whole tasks with the tools of nine searches, [`translated.py`](benchmark/translated.py) asks the same in seven languages, [`allowed.py`](benchmark/allowed.py) looks at users with few rights, [`pushy.py`](benchmark/pushy.py) at a tool that wants to be found, [`crowded.py`](benchmark/crowded.py) at what larger catalogs do to the results, and `scale` at the time that up to a million tools take. A [job](.github/workflows/audit.yml) looks for known problems in the dependencies every week.
+Benchmark: [`tasks.py`](benchmark/tasks.py) lets a model do whole tasks with the tools of nine searches, [`translated.py`](benchmark/translated.py) asks the same in seven languages, [`allowed.py`](benchmark/allowed.py) looks at users with few rights, [`pushy.py`](benchmark/pushy.py) at a tool that wants to be found, [`crowded.py`](benchmark/crowded.py) at what larger catalogs do to the results, [`rights.py`](benchmark/rights.py) at how long to log before you turn tools off, and `scale` at the time that up to a million tools take. A [job](.github/workflows/audit.yml) looks for known problems in the dependencies every week.
 
 ## 0.14.0
 
