@@ -889,9 +889,19 @@ How many tools should it get? For 60 of these tasks, with the first tools that `
 | 5 | 80.0 | 28.3 | 18 to 40 | 4,262 |
 | 8 | 86.7 | 28.3 | 17 to 40 | 6,149 |
 
-A small model gains nothing from more tools: each one more is also one more to take by mistake. For such a model, two or three are enough, and save half of the tokens.
+A small model gains nothing from more tools: each one more is also one more to take by mistake. For such a model, one to three are enough, and save 38 to 66% of the tokens.
 
-SIZES
+Is it better to send all tools? For 60 tasks that need one of ten functions, in catalogs of 10, 30 and 60 functions, with all of them in the prompt or with the five that `toolcue` finds:
+
+| Tools in all | Tasks done with all of them, % | With five that were found, % | Points more | Tokens for each task done: all | Five |
+|---:|---:|---:|---:|---:|---:|
+| 10 | 16.7 | 26.7 | +10 (-2 to 22) | 26,057 | 7,237 |
+| 30 | 10.0 | 25.0 | +15 (5 to 25) | 84,850 | 7,216 |
+| 60 | 11.7 | 21.7 | +10 (0 to 20) | 115,499 | 8,061 |
+
+With 30 and more tools, this model does about twice as many tasks with a search, and reads less than a tenth for each. A service that keeps the start of a prompt charges less for tools that are in every question, so the money saved is less than that. The ten functions are those with the most tasks, and some have long definitions.
+
+Larger models should lose less in a long list and make fewer mistakes with arguments, and they can search by themselves. How much of all this holds for them is not known yet. To find out with your own, start [`tasks.py`](../benchmark/tasks.py) with its address. It works with every service that has the chat completions API.
 
 ## Learning
 
@@ -1045,7 +1055,7 @@ Up to 10,000 tools, 99% of the searches take less than 0.2 milliseconds. With a 
 ## What this does not show
 
 - Most requests are sentences that people or models wrote for a benchmark. In an agent, the model writes the search, and can search again when the result is poor. For that there is [one recorded agent, and the searches of three models](#searches-that-a-model-wrote). All four are Claude models, and others may write other searches.
-- Whether an agent with a large model finishes its tasks more often. [One small model](#whole-tasks-with-a-small-model) does, compared with a weak search. Whether suppliers help it was not tested.
+- Whether an agent with a large model finishes its tasks more often. [One small model](#whole-tasks-with-a-small-model) does, compared with a weak search and with all tools in its prompt. Whether suppliers help it was not tested.
 - Catalogs in languages other than English, Chinese and Arabic. `itc_all` has some requests in many of them, and [the test in 52 languages](#the-same-requests-in-52-languages) has no real tools.
 - Requests in one language for tools described in another. They share no words, so no word search helps until [a model writes the search](#searches-that-a-model-wrote) or it has [learned](#learning) from such requests. Requests that [mix both languages](#hindi-in-latin-letters-mixed-with-english) are in between.
 - How much an agent learns by itself in real use. Real requests repeat, and an agent finds some tools only with its second search. Both should help `learn`. For the first, [one model that searches after another](#what-one-model-teaches-another) is as close as public data comes.

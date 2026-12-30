@@ -35,7 +35,7 @@ In the library, in all three languages:
 
 `search` gives the same results as before, to the last bit, for all 13,190 requests of the benchmarks. `search_all` gives another first five for 66 of them. One of these loses a needed tool, and none gains one.
 
-Benchmark: [`tasks.py`](benchmark/tasks.py) lets a model do whole tasks with the tools of nine searches, [`translated.py`](benchmark/translated.py) asks the same in seven languages, [`allowed.py`](benchmark/allowed.py) looks at users with few rights, [`pushy.py`](benchmark/pushy.py) at a tool that wants to be found, [`crowded.py`](benchmark/crowded.py) at what larger catalogs do to the results, [`rights.py`](benchmark/rights.py) at how long to log before you turn tools off, and `scale` at the time that up to a million tools take. A [job](.github/workflows/audit.yml) looks for known problems in the dependencies every week.
+Benchmark: [`tasks.py`](benchmark/tasks.py) lets a model do whole tasks with all tools, or with those of nine searches: [a small model does more of them with a search](docs/BENCHMARK.md#whole-tasks-with-a-small-model). [`translated.py`](benchmark/translated.py) asks the same in seven languages, [`allowed.py`](benchmark/allowed.py) looks at users with few rights, [`pushy.py`](benchmark/pushy.py) at a tool that wants to be found, [`crowded.py`](benchmark/crowded.py) at what larger catalogs do to the results, [`rights.py`](benchmark/rights.py) at how long to log before you turn tools off, and `scale` at the time that up to a million tools take. A [job](.github/workflows/audit.yml) looks for known problems in the dependencies every week.
 
 ## 0.14.0
 
