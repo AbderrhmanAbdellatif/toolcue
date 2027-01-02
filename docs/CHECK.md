@@ -90,7 +90,7 @@ For the plugins of Claude Code, `doctor` asks `claude plugin list --json`, so `c
 `--fix` leaves these servers: the next update of the plugin would overwrite the change. To have `wrap` for one all the same, turn it off in `/mcp`, which Claude Code remembers for this project, and add your own:
 
 ```sh
-claude mcp add --scope user playwright -- npx -y toolcue@0.16.0 wrap -- npx @playwright/mcp@latest
+claude mcp add --scope user playwright -- npx -y toolcue@0.17.0 wrap -- npx @playwright/mcp@latest
 ```
 
 The words after the last `--` are the command in the plugin, as `claude plugin list --json` shows it. This is only for a command that does not use a file of the plugin (`${CLAUDE_PLUGIN_ROOT}`), whose folder changes with each update; a server with a URL needs [a program that makes a local one of it](WRAP.md#start). The tools then have other names, such as `mcp__playwright__…` instead of `mcp__plugin_playwright_playwright__…`, so rules and skills that name the old ones no longer match.
@@ -211,7 +211,7 @@ npx toolcue check toolcue.json --min 60
 As a GitHub Action, with the result in the summary of the run:
 
 ```yaml
-- uses: AbderrhmanAbdellatif/toolcue@v0.16.0
+- uses: AbderrhmanAbdellatif/toolcue@v0.17.0
   with:
     file: toolcue.json
     min: 60

@@ -3,7 +3,7 @@
   "name": "io.github.AbderrhmanAbdellatif/toolcue",
   "title": "toolcue",
   "description": "One server in front of all your MCP servers: the model gets two tools, search and call",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "repository": {
     "url": "https://github.com/AbderrhmanAbdellatif/toolcue",
     "source": "github"
@@ -12,7 +12,7 @@
     {
       "registryType": "pypi",
       "identifier": "toolcue",
-      "version": "0.16.0",
+      "version": "0.17.0",
       "runtimeHint": "uvx",
       "runtimeArguments": [
         {
@@ -23,7 +23,7 @@
         {
           "type": "named",
           "name": "--with",
-          "value": "toolcue[mcp]==0.16.0"
+          "value": "toolcue[mcp]==0.17.0"
         }
       ],
       "packageArguments": [

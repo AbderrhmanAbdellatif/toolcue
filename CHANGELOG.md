@@ -2,7 +2,9 @@
 
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a change of ranking or of the minimum Rust version comes with a new minor version.
 
-## Unreleased
+## 0.17.0
+
+The library and the MCP gateway are those of 0.15.0. What changes is the command `toolcue check`.
 
 - **`toolcue check`: nanobot in place of rig.** The tool search of rig was a plugin for its tests, never in a package, and is [deleted](https://github.com/0xPlaygrounds/rig/pull/3946) since 27 December 2026. That of [nanobot](https://github.com/HKUDS/nanobot) is in its releases: BM25 over the names, the descriptions and the parameters, where two words in a row count as one more word. Your result can change a little: for [17 popular servers](docs/WRAP.md#what-it-brings), it is between half a point lower and one and a half higher.
 - All numbers in the docs that are means of these 18 searches are measured again.
