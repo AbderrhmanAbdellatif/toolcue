@@ -26,7 +26,7 @@ Agents with many MCP servers search for tools, mostly by words, and descriptions
 }
 ```
 
-It starts the server and passes everything on, but the descriptions get examples of what agents search for. It knows them for 1,212 tools of 88 popular servers, and takes [your own](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/WRAP.md#all-other-servers) for all others. In a test with 525 tools of 69 servers, 18 tool searches showed a needed tool 11 to 14 points more often. [WRAP.md](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/WRAP.md) has the details and the limits.
+It starts the server and passes everything on, but the descriptions get examples of what agents search for. It knows them for 1,212 tools of 88 popular servers, and takes [your own](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/WRAP.md#all-other-servers) for all others. In a test with 525 tools of 69 servers, 18 tool searches showed a needed tool 10 to 14 points more often. [WRAP.md](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/WRAP.md) has the details and the limits.
 
 `npx toolcue learn` reads the past sessions of Claude Code, Codex and Pi on your computer. It finds [more words](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/WRAP.md#the-words), those that your agent used right before it called each tool, and what helps with [calls that keep failing](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/WRAP.md#calls-that-keep-failing). `wrap` adds both. It keeps general words only, and sends nothing to anybody.
 
@@ -55,7 +55,7 @@ For popular servers, it knows what agents search for. For others, it prints a pr
 npx toolcue check toolcue.json --min 60        # exit code 1 if the tools are shown less often
 ```
 
-Then it says how many of the 18 show each tool for each search, which tool comes first instead, which words are not in its definition, what examples in the descriptions would change, and whether the instructions of your server hide its tools. In a test with 76 tools, three examples of searches at the end of the description raised the tasks for which a tool was shown from 70% to 91%. [CHECK.md](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/CHECK.md) has the details, the limits, and the GitHub Action.
+Then it says how many of the 18 show each tool for each search, which tool comes first instead, which words are not in its definition, what examples in the descriptions would change, and whether the instructions of your server hide its tools. In a test with 76 tools, three examples of searches at the end of the description raised the tasks for which a tool was shown from 71% to 91%. [CHECK.md](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/CHECK.md) has the details, the limits, and the GitHub Action.
 
 ## AI SDK
 

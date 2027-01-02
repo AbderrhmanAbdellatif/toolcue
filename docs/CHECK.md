@@ -100,24 +100,24 @@ The words after the last `--` are the command in the plugin, as `claude plugin l
 This is the [memory server](https://www.npmjs.com/package/@modelcontextprotocol/server-memory) of the MCP project, version 2.2.4. Claude Opus 5.6 wrote six searches for each of its nine tools:
 
 ```text
-create_entities: 25%
+create_entities: 23%
    0 of 18  save information to memory  (first: ppt/save_presentation)
    0 of 18  remember user preference  (first: playwright/playwright_custom_user_agent)
    0 of 18  store note about person  (first: basic-memory/delete_note)
-  14 of 18  create memory entry  (first: basic-memory/create_memory_project)
+  13 of 18  create memory entry  (first: basic-memory/create_memory_project)
    0 of 18  save fact for later  (first: ppt/save_presentation)
-  13 of 18  add new contact to memory  (first: basic-memory/create_memory_project)
+  12 of 18  add new contact to memory  (first: basic-memory/create_memory_project)
   Not in its definition: save, information, remember, user, preference, store, note, person, entry, fact
 ...
-By agent: Pydantic AI 46% (57%), TanStack AI 44% (57%), OpenCode 37% (44%), Codex 35% (43%), ...
+By agent: Pydantic AI 46% (57%), OpenCode 37% (44%), Codex 35% (43%), Pi 31% (41%), ...
 In brackets: if the descriptions had the other searches as examples.
 
 memory: 9 tools, among 516 tools of other servers.
-The searches of 18 agents and frameworks show the right tool 24% of the time.
-If the descriptions had the other searches as examples, it would be 33%.
+The searches of 18 agents and frameworks show the right tool 23% of the time.
+If the descriptions had the other searches as examples, it would be 32%.
 ```
 
-- **`14 of 18`** is the number of searches that show the tool. Each gives the model as many tools as it does by default, between 3 and 12.
+- **`13 of 18`** is the number of searches that show the tool. Each gives the model as many tools as it does by default, between 3 and 12.
 - **`first`** is the tool that most of the others put first instead.
 - **`Not in its definition`** are the words of the searches that the name, the title and the description lack. A tool cannot be found by them.
 
@@ -143,24 +143,24 @@ This was measured with 76 tools of [OTS-MCP-1k](https://github.com/ai3inc/opento
 
 | Examples in the description | Shown | Gain, with 95% interval | Tools with more, with less |
 |---|---:|---:|---:|
-| None | 69.7% | | |
-| 1 | 80.6% | 10.9 (7.3 to 15.0) | 53, 5 |
-| 2 | 86.9% | 17.3 (12.5 to 22.2) | 59, 2 |
-| **3** | **91.3%** | **21.6 (15.8 to 27.5)** | **61, 3** |
-| 6 | 95.2% | 25.5 (19.3 to 32.0) | 68, 0 |
+| None | 70.5% | | |
+| 1 | 81.2% | 10.7 (7.1 to 14.6) | 52, 6 |
+| 2 | 86.7% | 16.2 (11.7 to 20.9) | 59, 2 |
+| **3** | **91.2%** | **20.7 (15.2 to 26.3)** | **62, 2** |
+| 6 | 95.2% | 24.7 (18.6 to 31.0) | 68, 0 |
 
 - **It is not a trick for these 18 searches.** With three examples, three small embedding models, which had no part in it, show the tool for 88.8%, 88.8% and 86.2% of the tasks instead of 82.9%, 79.7% and 79.1%.
-- **It also works when everybody does it.** With examples in all 76 tools at once, the tasks for these tools go from 84.8% to 94.9%, where every equal tool counts. The tasks for all other tools go from 83.8% to 83.0%.
-- **It holds for other tasks.** With the searches of one model for one task in the description, the searches of the two others for other tasks showed the tool for 92.1% instead of 68.3%, for 27 kinds of tools. It was better for 26 and worse for none.
-- **The result of the check says something about real searches.** Tools that are found by the six searches are also found for the tasks: the rank correlation is 0.75. The levels are alike too, with 50% of the six searches and 57% of those for the tasks. That a tool is found by the words of its own name says nothing: for the 1,000 tools, these words show it 98% of the time.
+- **It also works when everybody does it.** With examples in all 76 tools at once, the tasks for these tools go from 85.2% to 94.9%, where every equal tool counts. The tasks for all other tools go from 84.4% to 83.6%.
+- **It holds for other tasks.** With the searches of one model for one task in the description, the searches of the two others for other tasks showed the tool for 92.1% instead of 68.9%, for 27 kinds of tools. It was better for 26 and worse for none.
+- **The result of the check says something about real searches.** Tools that are found by the six searches are also found for the tasks: the rank correlation is 0.74. The levels are alike too, with 51% of the six searches and 58% of those for the tasks. That a tool is found by the words of its own name says nothing: for the 1,000 tools, these words show it 98% of the time.
 
 The tools are the first right one of each task that needs a single tool. Six of them are left out, because Claude Opus 5.6 had already seen searches for them. [`findable.mjs`](../benchmark/findable.mjs) and [`findable.py`](../benchmark/findable.py) print these numbers.
 
 ### All tools of a server
 
-The tools of one server are alike, so with new words they also compete with each other. In the largest test, all 525 tools of 69 servers got six searches as examples at once. Three others, who had not seen them, searched for what 94 tasks need, and were shown a right tool 66% of the time instead of 55%, 78% instead of 64% and 65% instead of 53% ([all numbers](WRAP.md#what-it-brings)).
+The tools of one server are alike, so with new words they also compete with each other. In the largest test, all 525 tools of 69 servers got six searches as examples at once. Three others, who had not seen them, searched for what 94 tasks need, and were shown a right tool 66% of the time instead of 56%, 78% instead of 64% and 65% instead of 54% ([all numbers](WRAP.md#what-it-brings)).
 
-For your server, the command says what to expect. It tries each search of the file while the others of its tool are examples in the description. In 17 popular servers, that brings 0 to 17 points, and 8 on average. The searches of the file are more different from each other than those for real tasks: in the test with 76 tools, half of them as examples raised the other half from 57 to 66%, and the searches for the tasks by more than twice as much.
+For your server, the command says what to expect. It tries each search of the file while the others of its tool are examples in the description. In 17 popular servers, that brings 0 to 17 points, and 8 on average. The searches of the file are more different from each other than those for real tasks: in the test with 76 tools, half of them as examples raised the other half from 51 to 61%, and the searches for the tasks from 58 to 75%.
 
 Where the examples of two tools say the same, such as "save" and "memory" in all nine tools of the memory server, they do not tell the tools apart. Give each tool examples that only this one can serve.
 
@@ -236,7 +236,7 @@ To say in your README that you do this:
 
 ## What is repeated, and how exactly
 
-The rules are written again in TypeScript, from the source of these versions, December 2026:
+The rules are written again in TypeScript, from the source of these versions, December 2026. On 2 January 2027 the newest versions still had the same ones, but for rig, which [deleted its search](https://github.com/0xPlaygrounds/rig/pull/3946) on 27 December:
 
 | Search | Shows | Ranks by | Reads, besides name and description |
 |---|---:|---|---|
@@ -245,30 +245,30 @@ The rules are written again in TypeScript, from the source of these versions, De
 | [Pi](https://www.npmjs.com/package/@earendil-works/pi-codemode) 1.11.0 | 8 | words found, then BM25 | server, parameters, instructions of the server |
 | [MCP adapter for Pi](https://www.npmjs.com/package/pi-mcp-adapter) 7.0.1 | 12 | points for words | server |
 | [Qwen Code](https://github.com/QwenLM/qwen-code/blob/abeddfb/packages/core/src/tools/tool-search.ts) | 5 | points for words | server |
-| [zeroclaw](https://github.com/zeroclaw-labs/zeroclaw/blob/d309b29/crates/zeroclaw-tools/src/mcp_deferred.rs) | 5 | points for words | server, parameter names |
+| [zeroclaw](https://github.com/zeroclaw-labs/zeroclaw/blob/501339c/crates/zeroclaw-tools/src/mcp_deferred.rs) | 5 | points for words | server, parameter names |
 | [LibreChat](https://www.npmjs.com/package/@librechat/agents) 4.2.41 | 5 | BM25, with a threshold | server |
 | [Ratel](https://crates.io/crates/ratel-ai-core) 0.12.0-rc.7 | 5 | BM25 | parameters |
 | [LangChain](https://pypi.org/project/langchain/) 1.7.1, `BM25ToolRetriever` | 5 | BM25 | server, parameter names |
 | [Pydantic AI](https://pypi.org/project/pydantic-ai/) 2.84.0, `keywords` | 10 | words counted | |
-| [FastMCP](https://pypi.org/project/fastmcp/) 4.2.11, `BM25SearchTransform` | 5 | BM25 | server, parameters |
+| [FastMCP](https://pypi.org/project/fastmcp/) 4.2.12, `BM25SearchTransform` | 5 | BM25 | server, parameters |
 | [LiveKit Agents](https://pypi.org/project/livekit-agents/) 1.9.7, `BM25SearchStrategy` | 5 | BM25 | parameters |
 | [Haystack](https://pypi.org/project/haystack-ai/) 3.6.0, `SearchableToolset` | 3 | BM25L | |
 | [AI SDK](https://www.npmjs.com/package/ai) 7.1.20, `toolSearch()` | 5 | points for words | |
 | [Mastra](https://www.npmjs.com/package/@mastra/core) 1.91.0, `ToolSearchProcessor` | 5 | BM25 and points for the name | server |
 | [Strands Agents](https://www.npmjs.com/package/@strands-agents/sdk) 1.30.0, TypeScript | 5 | BM25 | server |
-| [TanStack AI](https://www.npmjs.com/package/@tanstack/ai) 1.16.0 | 10 | words counted | |
+| [TanStack AI](https://www.npmjs.com/package/@tanstack/ai) 1.17.0 | 10 | BM25 | |
 | [rig](https://github.com/0xPlaygrounds/rig/blob/2768d70/corpus/base/src/tool_search.rs) | 5 | points for words | server |
 
-Each was compared with its original on 940 searches and requests, for the tools of OTS-MCP-1k and of LiveMCPBench. The originals ran their own code, and Codex and rig, which cannot be called alone, the rules of [`methods.rs`](../benchmark/src/methods.rs).
+Each was compared with its original on 940 searches and requests, for the tools of OTS-MCP-1k and of LiveMCPBench. The originals ran their own code. Four cannot be called alone: for Codex and rig, the rules of [`methods.rs`](../benchmark/src/methods.rs) ran, for Qwen Code that of [`others.mjs`](../benchmark/others.mjs), and for zeroclaw the copy of its source in [tool-search-benchmark](https://github.com/AbderrhmanAbdellatif/tool-search-benchmark/tree/main/searches/zeroclaw).
 
 - All but Codex and Ratel give the same tools in the same order.
 - Codex and Ratel do for 98%. They first write every script in Latin letters, sign by sign, and some of the tools are described in Chinese. The check only does this for accents. For 211 requests in Chinese, they find other tools than the check says.
 - OpenCode and LibreChat list tools by name when a search has no word that they can read. For LibreChat, that is every search without Latin letters. The check counts this as nothing found.
-- The rule of zeroclaw is from its main branch of 26 December 2026, and not yet in a release. It was compared once, on 2,097 texts, with the functions of its source, and gave the same.
+- The rule of zeroclaw is from its main branch of 27 December 2026, and not yet in a release.
 
 [`ported.mjs`](../benchmark/ported.mjs) makes this comparison, and `npm test` repeats a part of it.
 
-`toolcue` itself is not among the 18, because a check should not grade by the search of its author.
+`toolcue` itself is not among the 18, because a check should not grade by the search of its author. Two others have rules by the same author: [the ranking of TanStack AI](https://github.com/TanStack/ai/pull/2671) since 1.17.0, and [the last change](https://github.com/zeroclaw-labs/zeroclaw/pull/13724) to that of zeroclaw. They are here because these projects use them.
 
 The tools of the other servers come from [LiveMCPBench](https://github.com/icip-cas/LiveMCPBench) (Apache-2.0). If one of its servers has the same tools as yours, it is left out.
 

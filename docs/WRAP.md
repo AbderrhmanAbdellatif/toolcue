@@ -53,38 +53,38 @@ It needs Node 20 or newer, no model and no key. It starts the server, passes eve
 
 | Who searches | As the servers are | With examples | Gain, with 95% interval |
 |---|---:|---:|---:|
-| An agent with Claude Sonnet 4, 276 searches of a run that LiveMCPBench published | 55.3% | 66.0% | 10.7 (8.1 to 13.4) |
-| Claude Sonnet 5.6, for the 94 tasks | 63.8% | 78.1% | 14.4 (10.7 to 18.1) |
-| Claude Haiku 5.5, for the 94 tasks | 52.9% | 65.2% | 12.3 (9.0 to 15.8) |
+| An agent with Claude Sonnet 4, 276 searches of a run that LiveMCPBench published | 56.2% | 66.3% | 10.1 (7.6 to 12.8) |
+| Claude Sonnet 5.6, for the 94 tasks | 64.2% | 78.3% | 14.1 (10.5 to 17.8) |
+| Claude Haiku 5.5, for the 94 tasks | 53.8% | 65.4% | 11.6 (8.3 to 14.9) |
 
 ![For each of 18 tool searches, how often it shows a needed tool: between 19 and 72% with the descriptions as they are, and between 53 and 79% with examples](examples.svg)
 
 - **Each of the 18 finds more, in all three tests.** Codex goes from 62 to 73%, from 71 to 85% and from 60 to 71%.
 - **Searches by meaning find more too.** Three small embedding models had no part in it, and gain 4 to 8 points.
-- **One server is enough.** If only one of the 69 has examples, its own tools are shown for 70% instead of 57% of the searches that need them. The tools of the others lose a tenth of a point.
+- **One server is enough.** If only one of the 69 has examples, its own tools are shown for 70% instead of 58% of the searches that need them. The tools of the others lose a tenth of a point.
 
 These are servers of 2025. For servers of today, there are no such tasks. The [check](CHECK.md) can only try each of the known searches while the others of its tool are examples:
 
 | Server | Tools | Mean of the 18, as it is | With examples | Codex, as it is | With examples |
 |---|---:|---:|---:|---:|---:|
 | Chrome DevTools 1.17.0 | 38 | 50% | 62% | 53% | 70% |
-| CircleCI 0.21.0 | 13 | 68% | 72% | 70% | 74% |
-| Context7 4.9.20 | 2 | 63% | 63% | 67% | 67% |
-| Exa 3.7.0 | 2 | 26% | 32% | 25% | 33% |
-| Filesystem 2.6.0, of the MCP project | 18 | 46% | 54% | 54% | 57% |
-| Firecrawl 3.47.0 | 41 | 72% | 74% | 65% | 73% |
-| Git 2026.12.25, of the MCP project | 15 | 43% | 56% | 67% | 78% |
+| CircleCI 0.21.0 | 13 | 67% | 71% | 70% | 74% |
+| Context7 4.9.20 | 2 | 59% | 60% | 67% | 67% |
+| Exa 3.7.0 | 2 | 24% | 29% | 25% | 33% |
+| Filesystem 2.6.0, of the MCP project | 18 | 45% | 52% | 54% | 57% |
+| Firecrawl 3.47.0 | 41 | 71% | 74% | 65% | 73% |
+| Git 2026.12.25, of the MCP project | 15 | 43% | 55% | 67% | 78% |
 | Heroku 1.3.0 | 35 | 54% | 57% | 66% | 70% |
-| Jira and Confluence, [mcp-atlassian](https://github.com/sooperset/mcp-atlassian) 0.24.11 | 98 | 44% | 53% | 54% | 64% |
-| Memory 2.2.4, of the MCP project | 9 | 24% | 33% | 35% | 43% |
-| MongoDB 3.6.0 | 27 | 55% | 63% | 68% | 75% |
-| Notion 2.7.0 | 24 | 38% | 55% | 50% | 70% |
-| Playwright 0.0.88 | 25 | 51% | 63% | 54% | 69% |
+| Jira and Confluence, [mcp-atlassian](https://github.com/sooperset/mcp-atlassian) 0.24.11 | 98 | 44% | 52% | 53% | 64% |
+| Memory 2.2.4, of the MCP project | 9 | 23% | 32% | 35% | 43% |
+| MongoDB 3.6.0 | 27 | 55% | 62% | 68% | 75% |
+| Notion 2.7.0 | 24 | 37% | 54% | 50% | 70% |
+| Playwright 0.0.88 | 25 | 51% | 62% | 54% | 69% |
 | Postman 2.15.0 | 42 | 74% | 78% | 83% | 86% |
 | Sentry 4.9.0 | 86 | 76% | 81% | 76% | 81% |
-| Supabase 0.23.0 | 37 | 55% | 64% | 44% | 66% |
-| Tavily 0.2.22 | 5 | 26% | 37% | 23% | 37% |
-| **Mean** |  | **51%** | **59%** | **56%** | **65%** |
+| Supabase 0.23.0 | 37 | 54% | 64% | 44% | 66% |
+| Tavily 0.2.22 | 5 | 24% | 35% | 23% | 37% |
+| **Mean** |  | **50%** | **58%** | **56%** | **65%** |
 
 GitHub's server needs an account to start. With the 158 definitions in its repository, it is 41% and 50%, and in Codex 46% and 60%.
 
@@ -159,11 +159,11 @@ In a test, it goes like this. [LiveMCPBench](https://github.com/icip-cas/LiveMCP
 
 | Who searches | As the servers are | After `learn` | With the examples of `wrap` | And after `learn` |
 |---|---:|---:|---:|---:|
-| The same agent, 276 searches | 55.3 | 59.2 | 66.0 | 67.9 |
-| Claude Sonnet 5.6, for the 94 tasks | 63.8 | 66.6 | 78.1 | 79.2 |
-| Claude Haiku 5.5, for the 94 tasks | 52.9 | 57.1 | 65.2 | 68.6 |
+| The same agent, 276 searches | 56.2 | 60.0 | 66.3 | 68.2 |
+| Claude Sonnet 5.6, for the 94 tasks | 64.2 | 67.1 | 78.3 | 79.2 |
+| Claude Haiku 5.5, for the 94 tasks | 53.8 | 57.6 | 65.4 | 68.7 |
 
-The gain without examples is 3.9 (1.3 to 6.5), 2.9 (1.6 to 4.1) and 4.2 (2.2 to 6.4) points, with 95% intervals in brackets. On top of the examples it is 1.9 (-0.4 to 4.7), 1.1 (0.1 to 2.0) and 3.4 (1.5 to 5.4). In this test, each task is another one. If yours are more alike, there may be more to learn, but this is not measured. [DESIGN.md](DESIGN.md#what-past-sessions-teach) says how the words are chosen and what each part brings, and [`learned.mjs`](../benchmark/learned.mjs) prints the numbers.
+The gain without examples is 3.8 (1.2 to 6.4), 2.9 (1.7 to 4.2) and 3.8 (1.9 to 5.9) points, with 95% intervals in brackets. On top of the examples it is 1.9 (-0.4 to 4.6), 1.0 (0.0 to 1.8) and 3.3 (1.4 to 5.3). In this test, each task is another one. If yours are more alike, there may be more to learn, but this is not measured. [DESIGN.md](DESIGN.md#what-past-sessions-teach) says how the words are chosen and what each part brings, and [`learned.mjs`](../benchmark/learned.mjs) prints the numbers.
 
 ### Calls that keep failing
 
