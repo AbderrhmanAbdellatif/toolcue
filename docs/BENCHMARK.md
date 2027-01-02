@@ -66,7 +66,7 @@ Those from `findable.mjs` on, but for `rights.py`, are about definitions and not
 | Codex, function tools | The same over name, description, and parameter names and descriptions | [`tool_search.rs`](https://github.com/openai/codex/blob/acf9ff2/codex-rs/tools/src/tool_search.rs), `acf9ff2` |
 | Ratel (BM25) | [`ratel-ai-core`](https://crates.io/crates/ratel-ai-core) 0.12.0-rc.7 without its embedding model | the published crate |
 
-These are search rules and not products. The first four are rebuilt in [`methods.rs`](../benchmark/src/methods.rs) from the source above, because they cannot be called alone. For zeroclaw and rig the agents' own code was also run on four of the datasets, and it gave the same numbers. The Codex rules were checked by reading only. In a real session Codex also indexes the instructions of an MCP server, which these datasets do not have, and zeroclaw lists the names of all tools in its prompt. On 26 December 2026, zeroclaw got [another rule](https://github.com/zeroclaw-labs/zeroclaw/pull/13715) on its main branch. The numbers here are those of the one before.
+These are search rules and not products. The first four are rebuilt in [`methods.rs`](../benchmark/src/methods.rs) from the source above, because they cannot be called alone. For zeroclaw and rig the agents' own code was also run on four of the datasets, and it gave the same numbers. The Codex rules were checked by reading only. In a real session Codex also indexes the instructions of an MCP server, which these datasets do not have, and zeroclaw lists the names of all tools in its prompt. On 26 December 2026, zeroclaw got [another rule](https://github.com/zeroclaw-labs/zeroclaw/pull/13715) on its main branch. The numbers here are those of the one before, and [tool-search-benchmark](https://github.com/AbderrhmanAbdellatif/tool-search-benchmark) has those of the new one.
 
 ## Data
 
@@ -408,7 +408,7 @@ These are the two sets with tools of MCP servers. A long definition contains mor
 ## Five more agents and libraries
 
 - OpenCode has a search in its code mode (`@opencode/codemode` 2.6.7). It uses BM25 over namespace, name, description and parameters, with weights of its own that were chosen with queries of models. Short names get a little more.
-- TanStack AI 1.16.0 can hide tools with `lazy: true`, and finds them by the number of equal words.
+- TanStack AI 1.16.0 can hide tools with `lazy: true`, and finds them by the number of equal words. Since 1.17.0 it ranks them [with BM25](https://github.com/TanStack/ai/pull/2671).
 - LibreChat (`@librechat/agents` 4.2.41) uses BM25 over name and description. It loads a tool only when it covers enough of the words of the search. The rows without this cut show what the ranking alone finds.
 - Qwen Code gives points for each word: 12 when a name ends with it, 6 when it is somewhere in the name, and 2 when it is in the description. Its rule is repeated from [`tool-search.ts`](https://github.com/QwenLM/qwen-code/blob/798adc2/packages/core/src/tools/tool-search.ts), `798adc2`.
 - `pi-mcp-adapter` 7.0.1, which brings MCP to Pi, gives points by field, and drops tools that have less than 60% of the words of the search.
@@ -548,7 +548,7 @@ They are in [`searches.json`](../benchmark/searches.json) for Claude Opus 5.6, a
 
 `toolcue` gets all lines in one call. For the others, each line is a search of its own and the results take turns, because that is better for most of them.
 
-What the model writes counts for more than which search reads it. With good words, the better searches are close to each other. On the mean of the three sets, OpenCode, Strands Agents and the small embedding models are level with `toolcue`, and all others are behind by 3 points or more. But the kinds of tasks differ. Where one or two tools are enough (`ots_mcp_1k`), the embedding models are ahead of all word searches. Where a task needs several (`livemcpbench`), `toolcue` is ahead of most. [`intervals.py`](../benchmark/intervals.py) prints the 95% intervals, and [TOOL-SEARCHES.md](TOOL-SEARCHES.md) has the ones that matter.
+What the model writes counts for more than which search reads it. With good words, the better searches are close to each other. On the mean of the three sets, OpenCode, Strands Agents and the small embedding models are level with `toolcue`, and all others are behind by 3 points or more. For Ratel, FastMCP and Codex with function tools, that [can be chance](TOOL-SEARCHES.md#all-of-them). But the kinds of tasks differ. Where one or two tools are enough (`ots_mcp_1k`), the embedding models are ahead of all word searches. Where a task needs several (`livemcpbench`), `toolcue` is ahead of most. [`intervals.py`](../benchmark/intervals.py) prints the 95% intervals, and [TOOL-SEARCHES.md](TOOL-SEARCHES.md) has the ones that matter.
 
 **Who wrote these searches.** Claude Opus 5.6 wrote its own in one session of the work on `toolcue`, and so not as an independent party, from the requests alone. It had nearly the text of `HOW_TO_SEARCH`. It did not look at the tools, but had seen a few of their names in earlier work, and it changed no search because of a result.
 

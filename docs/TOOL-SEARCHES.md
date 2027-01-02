@@ -4,6 +4,8 @@ An agent with hundreds of tools gives its model a search tool instead of every d
 
 It is for people who build or choose a tool search, and for the question of whether groups of tools should stand beside it. `toolcue` is one of the 19, and this is its repository. The data, the queries and the code are public, so [check the numbers](#repeat-it).
 
+The numbers here are of December 2026. The first table now has [a repository of its own](https://github.com/AbderrhmanAbdellatif/tool-search-benchmark), with newer versions, one more project, and one command that measures a search again. Where the version is the same, the means there are within a point of those here.
+
 - **The query decides more than the search.** With the request of a user, the middle one of the 19 other searches brings every needed tool for 39% of the requests among 1,000 tools. With the words of a strong model, it is 75%. A [small one](#who-writes-the-query) can write worse than the user.
 - **A textbook BM25 is a good start.** It finds more than eight of the twelve other searches that use BM25, as long as it splits names into words, weighs rare words more and has no threshold. Getting one of these wrong [costs 4 to 40 points](#what-matters-in-a-word-search).
 - **With the words of a model, the better word searches are level with small embedding models.** Meaning finds more where one tool is enough, words where a task needs several, and [both together](#words-or-meaning) most.
@@ -62,9 +64,9 @@ The request of the user → the words of a model, in %, by the mean of the last 
 | zeroclaw | words counted | 6.5 → 57.7 | 4.3 → 20.9 | 4.9 → 45.3 | 41.3 | 44.1 |
 | MCP adapter for Pi | words counted | 0.0 → 39.7 | 0.0 → 11.0 | 0.0 → 18.1 | 22.9 | 12.9 |
 
-zeroclaw has got [another rule](https://github.com/zeroclaw-labs/zeroclaw/pull/13715) on 26 December 2026, after these measurements. The embedding model of the recorded agent reaches 59.1 in the last column. It had to find the server first, and then the tool.
+Two of these have got another rule since: [zeroclaw](https://github.com/zeroclaw-labs/zeroclaw/pull/13715) on its main branch, which brings its mean to 53.6, and [TanStack AI](https://github.com/TanStack/ai/pull/2671) in 1.17.0, which has 57.1. The embedding model of the recorded agent reaches 59.1 in the last column. It had to find the server first, and then the tool.
 
-**How sure is the order?** The sets are small, so the mean of a search can be off by 4 points. The differences are surer than that, because all searches get the same tasks. Against `toolcue`, OpenCode, Strands Agents and the three embedding models are level, which means that their distance can be chance. All others are behind, by 3 points or more. `toolcue` was tuned on [four other sets](BENCHMARK.md#data) and never on these. [`intervals.py`](../benchmark/intervals.py) prints all intervals.
+**How sure is the order?** The sets are small, so the mean of a search can be off by 4 points. The differences are surer than that, because all searches get the same tasks. Against `toolcue`, OpenCode, Strands Agents and the three embedding models are level, which means that their distance can be chance. All others are behind, by 3 points or more, when each one is compared alone. Among so many comparisons, though, some look sure by chance. Counted [for all of them at once](https://github.com/AbderrhmanAbdellatif/tool-search-benchmark#how-sure-is-the-order), Ratel, FastMCP and Codex with function tools are level with `toolcue` too. `toolcue` was tuned on [four other sets](BENCHMARK.md#data) and never on these. [`intervals.py`](../benchmark/intervals.py) prints all intervals.
 
 ## Who writes the query
 
@@ -157,7 +159,7 @@ The searches differ in many parts at once, so the table above does not say which
 - **A threshold is the worst idea.** A model writes several words for the same thing, and no tool has them all. The MCP adapter for Pi drops tools with less than 60% of the words: 74% of the first searches of the recorded agent then find nothing. LibreChat holds back tools that cover too little of a query, and loads none for 17% of these searches.
 - **Rare words, whole descriptions and split names each bring 4 to 7 points.** Seven of the searches above count "get" as much as "calendar".
 - **The fine points bring little.** The textbook rule finds more than eight of the twelve other searches with BM25. `toolcue` is 4 points ahead of it (1.3 to 6.7), and joining `toolcue` with an embedding model brings 2 to 3 more.
-- **Other languages are the exception.** Chinese has no spaces between its words, and 13 of the 18 other projects find the tools for [fewer than 13% of the Chinese requests](BENCHMARK.md#other-languages).
+- **Other languages are the exception.** Chinese has no spaces between its words, and 13 of the 18 other projects find the tools for [fewer than 13% of the Chinese requests](BENCHMARK.md#other-languages). zeroclaw was one of them, and is not any more.
 
 ## How long it takes
 
@@ -245,4 +247,4 @@ python3 speed.py                                     # 3 minutes
 node speed.mjs                                       # 40 minutes
 ```
 
-A search is missing, or a number is wrong? Please [open an issue](https://github.com/AbderrhmanAbdellatif/toolcue/issues).
+A search is missing, or a number is wrong? Please [add or correct it in the benchmark](https://github.com/AbderrhmanAbdellatif/tool-search-benchmark/blob/main/CONTRIBUTING.md), or [open an issue](https://github.com/AbderrhmanAbdellatif/toolcue/issues).

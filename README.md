@@ -29,10 +29,10 @@ book_appointment <- احجز لي موعدًا غدًا
 
 An agent with many MCP servers cannot send every tool definition to the model on every turn. The usual answer is to send one search tool and load the rest on demand. `toolcue` is the search behind that tool:
 
-- **Chinese and Arabic too.** The last two requests above ask for the weather in Shanghai tomorrow and for an appointment tomorrow. Chinese has no spaces between its words, and an Arabic word comes in many forms. On Chinese tools, 13 of the 18 other projects succeed for fewer than 13% of requests, and `toolcue` for 74% and 97% ([numbers](#other-languages)).
+- **Chinese and Arabic too.** The last two requests above ask for the weather in Shanghai tomorrow and for an appointment tomorrow. Chinese has no spaces between its words, and an Arabic word comes in many forms. On Chinese tools, 12 of the 19 other projects succeed for fewer than 13% of requests, and `toolcue` for 74% and 97% ([numbers](#other-languages)).
 - **Lets the model do the understanding.** Told [how to search](#tell-the-model-how-to-search), a model writes a line for each tool that it needs, and `toolcue` takes them all at once. Among 1,000 MCP tools, that lifts the requests that get every needed tool from 60% to between 72% and 83% with three Claude models. For requests in another script than the tools, such as Hindi or Arabic for tools described in English, it is 55% to 71% instead of 9%. Small open models [do not gain](docs/BENCHMARK.md#small-open-models).
-- **Level with embedding models, without one.** With such words, `toolcue` finds as much as three small embedding models, and more than 16 of the 18 other projects that we measured. OpenCode and Strands Agents are level with it ([all 19 in one table](docs/TOOL-SEARCHES.md)).
-- **Fast and small.** About 7 microseconds for a few keywords among 1,000 tools, 26 for a full question, and 19 and 69 among 10,000. In the same language, the searches of the 18 other projects take [3 to 600 times as long](docs/TOOL-SEARCHES.md#how-long-it-takes). It adds about 230 KB to a size-optimized program, with no model, no network and no `unsafe`. `serde_json` is the only dependency, and it is optional.
+- **Level with embedding models, without one.** With such words, `toolcue` finds as much as three small embedding models, and more than 14 of the 19 other projects that we measured. OpenCode, Strands Agents, Ratel, FastMCP and Codex with function tools are level with it ([all in one table](https://github.com/AbderrhmanAbdellatif/tool-search-benchmark)).
+- **Fast and small.** About 7 microseconds for a few keywords among 1,000 tools, 26 for a full question, and 19 and 69 among 10,000. In the same language, the searches of 18 other projects take [3 to 600 times as long](docs/TOOL-SEARCHES.md#how-long-it-takes). It adds about 230 KB to a size-optimized program, with no model, no network and no `unsafe`. `serde_json` is the only dependency, and it is optional.
 - **Made for tool names.** `mcp__github__createPullRequest` is found by "pull request", by `create_pull_request` and by its full name.
 - **Covers a request with several steps.** Near-copies of a tool already found are held back, so "check the weather and email it" gets a tool for each part.
 - **Knows what the found tools need.** `send_message` needs a `channel_id`. `list_channels` gives it but shares no word with the request, and `toolcue` adds it on demand, from names and schemas alone ([how well](#tools-that-other-tools-need)).
@@ -174,7 +174,7 @@ assert_eq!(hits.len(), 2);
 
 Requests for which every needed tool is in the first 5 results, in %:
 
-| | The request itself | What a model searched for | The same, best of 18 other projects |
+| | The request itself | What a model searched for | The same, best of 19 other projects |
 |---|---:|---:|---:|
 | OTS-MCP-1k, 1,000 tools | 59.5 | 78.8 | **80.7** |
 | LiveMCPBench, tasks for several tools | 18.1 | **41.8** | 38.3 |
@@ -184,7 +184,7 @@ Requests for which every needed tool is in the first 5 results, in %:
 
 So the words of the model matter more than the search that reads them, and any search gains. What `toolcue` adds are the cases where words are not enough: several tools in one search, full names, other languages, [ids that nobody said](#tools-that-other-tools-need), and requests that a model passes on as they are.
 
-These are means over three models. Claude Opus 5.6 wrote its searches during the work on this library, and Claude Sonnet 5.6 and Claude Haiku 5.5 had no part in it. With each of them alone, `toolcue` finds 72% to 83%, 31% to 49% and 55% to 71%. Small open models that run on a normal computer do not help: with the searches of Qwen2.5 3B and Gemma 4 E4B it is 39% to 45% and 10% to 15% on the first two sets, less than with the request itself. With such a model, search for the request too, `search_all(&[request, query], 5)`: that brings 63% to 64% and 19% to 20%. [`agent.py`](benchmark/agent.py) measures yours, also a local one. [TOOL-SEARCHES.md](docs/TOOL-SEARCHES.md) has all searches and what these numbers do not say.
+These are means over three models. Claude Opus 5.6 wrote its searches during the work on this library, and Claude Sonnet 5.6 and Claude Haiku 5.5 had no part in it. With each of them alone, `toolcue` finds 72% to 83%, 31% to 49% and 55% to 71%. Small open models that run on a normal computer do not help: with the searches of Qwen2.5 3B and Gemma 4 E4B it is 39% to 45% and 10% to 15% on the first two sets, less than with the request itself. With such a model, search for the request too, `search_all(&[request, query], 5)`: that brings 63% to 64% and 19% to 20%. [`agent.py`](benchmark/agent.py) measures yours, also a local one. [TOOL-SEARCHES.md](docs/TOOL-SEARCHES.md) has all searches and what these numbers do not say. It is of December 2026, and so is the picture. TanStack AI and zeroclaw find more in newer versions, which are in [tool-search-benchmark](https://github.com/AbderrhmanAbdellatif/tool-search-benchmark).
 
 | In | Tell the model with |
 |---|---|
@@ -236,7 +236,7 @@ And when the agent already knows the name, share of the 525 LiveMCPBench tools t
 | Codex | 99.0% | 18.3% | 19.4% | 71.2% |
 | toolcue | 99.8% | 100.0% | 100.0% | 99.8% |
 
-These are the search rules of three open agents, rebuilt from their source. The products around them do more. Codex has two text layouts: the first table shows the better one, the second the one for MCP tools. Differences below about 3 points are within the noise of these datasets. [BENCHMARK.md](docs/BENCHMARK.md) has the intervals, other measures, Ratel, embedding models, and the commands to repeat it all.
+These are the search rules of three open agents in December 2026, rebuilt from their source. The products around them do more. Since then, zeroclaw has got [a better rule](https://github.com/zeroclaw-labs/zeroclaw/pull/13715) on its main branch, which finds 76.0, 34.8 and 50.2% with the searches that a model wrote, and rig has taken its search out. Codex has two text layouts: the first table shows the better one, the second the one for MCP tools. Differences below about 3 points are within the noise of these datasets. [BENCHMARK.md](docs/BENCHMARK.md) has the intervals, other measures, Ratel, embedding models, and the commands to repeat it all.
 
 Do more tasks get done? Not always, but each one takes far fewer tokens. With the five tools that `toolcue` found, a task done took less than half of the tokens that it took with all 10, and about a tenth of those with all 60. With 30 tools, Qwen3 0.6B did 25% of the tasks with five of them and 10% with all (measured again: 18 and 3%), Gemma 4 E4B 45 and 32%, and Qwen 3.5 4B, with 30 others, 53 and 62%. With 10 or 60 there was no clear difference, and between the searches none that was clear both times. Large models are not tested yet ([whole tasks](docs/BENCHMARK.md#whole-tasks-with-a-small-model)).
 
@@ -251,6 +251,8 @@ The same measure, with both the requests and the descriptions in Chinese or Arab
 | Arabic Function Calling \* | 36 | 49.0 | 44.9 | 55.1 | **83.7** |
 
 \* 49 new requests, but the Arabic rules of `toolcue` were written with other requests for the same 36 tools, which flatters it.
+
+With its new rule, zeroclaw finds 87.6% in the first row ([benchmark](https://github.com/AbderrhmanAbdellatif/tool-search-benchmark)).
 
 And with the same requests in 52 languages, for 60 made-up tools, the right one is among the first five for 67% in English, 68% in Thai, 64% in Khmer and 71% in Burmese ([more languages](docs/BENCHMARK.md#the-same-requests-in-52-languages)).
 
@@ -602,12 +604,14 @@ The search that each of them brings along → `toolcue` in its place. Every need
 | Pi | 76.5 → **78.8** | 34.8 → **41.8** | 19.8 → **37.9** | 91.8 → **96.2** | 71.6 → **73.9** | 51.0 → **83.7** |
 | Pydantic AI, `keywords` | 64.8 → **78.8** | 23.8 → **41.8** | 11.5 → **38.4** | 2.8 → **96.8** | 9.0 → **74.4** | 51.0 → **83.7** |
 | Strands Agents, TypeScript | **79.0** → 78.8 | 37.2 → **41.5** | 35.5 → **38.4** | 1.8 → **96.8** | 0.9 → **74.4** | 49.0 → **83.7** |
-| TanStack AI | 67.5 → **78.8** | 25.5 → **41.8** | 15.3 → **38.4** | 1.0 → **96.8** | 0.9 → **74.4** | 51.0 → **83.7** |
+| TanStack AI 1.16.0 | 67.5 → **78.8** | 25.5 → **41.8** | 15.3 → **38.4** | 1.0 → **96.8** | 0.9 → **74.4** | 51.0 → **83.7** |
 | Mastra, no place for another | 77.0 | 33.3 | 31.0 | 0.6 | 0.0 | 46.9 |
 
 \* See [Other languages](#other-languages): this number flatters `toolcue`.
 
 The first two columns are from [Tell the model how to search](#tell-the-model-how-to-search), and the third is the mean of six datasets. When a model writes the search and one or two tools are enough, more than half of these searches are level with `toolcue`. The AI SDK does not pass the parameters of the tools on, which is why `toolcue` finds less there. [TOOL-SEARCHES.md](docs/TOOL-SEARCHES.md) has more projects.
+
+TanStack AI 1.17.0 ranks with BM25 ([our change](https://github.com/TanStack/ai/pull/2671)), and finds 79.3 and 31.6% in the first two columns ([newer versions of all](https://github.com/AbderrhmanAbdellatif/tool-search-benchmark)).
 
 ## Use it with a model API
 

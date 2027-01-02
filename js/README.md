@@ -248,7 +248,7 @@ The list of tools stays the same, so the prompt cache is kept. Claude also has a
 
 Requests for which every needed tool is in the first 5 results, in %:
 
-| Own search → `toolcue` | AI SDK | TanStack AI | Strands Agents | Pi |
+| Own search → `toolcue` | AI SDK | TanStack AI 1.16.0 | Strands Agents | Pi |
 |---|---:|---:|---:|---:|
 | [A model's searches](#tell-the-model-how-to-search), 1,000 tools | 65.7 → **78.2** | 67.5 → **78.8** | **79.0** → 78.8 | 76.5 → **78.8** |
 | A model's searches, tasks for several tools | 28.7 → **40.8** | 25.5 → **41.8** | 37.2 → **41.5** | 34.8 → **41.8** |
@@ -259,7 +259,7 @@ Requests for which every needed tool is in the first 5 results, in %:
 
 \* 49 new requests, but the Arabic rules of `toolcue` were written with other requests for the same 36 tools, which flatters it.
 
-When a model writes the search, that of Strands Agents is as good where one tool is enough. The AI SDK does not pass the parameters of the tools on, which is why `toolcue` finds less there. The first two rows are means over the searches of three models. [What one lookup finds](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/TOOL-SEARCHES.md) compares 19 projects.
+When a model writes the search, that of Strands Agents is as good where one tool is enough. The AI SDK does not pass the parameters of the tools on, which is why `toolcue` finds less there. The first two rows are means over the searches of three models. TanStack AI 1.17.0 ranks with BM25 ([our change](https://github.com/TanStack/ai/pull/2671)), and finds 79.3 and 31.6% in them. [What one lookup finds](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/TOOL-SEARCHES.md) compares 19 projects.
 
 [How this was measured](https://github.com/AbderrhmanAbdellatif/toolcue/blob/main/docs/BENCHMARK.md#typescript-frameworks), and where another search is the better choice.
 
