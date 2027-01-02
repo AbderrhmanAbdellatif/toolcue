@@ -188,13 +188,13 @@ What each part brings, in the test of [WRAP.md](WRAP.md#learn-from-your-past-ses
 
 | Version | The same agent | Claude Sonnet 5.6 | Claude Haiku 5.5 |
 |---|---:|---:|---:|
-| **As shipped** | 3.8 (1.2 to 6.4) | 2.9 (1.7 to 4.2) | 3.8 (1.9 to 5.9) |
-| Only from searches | 3.2 (0.8 to 5.6) | 2.7 (1.3 to 4.4) | 3.3 (1.5 to 5.2) |
-| Only from what the agent said | 1.7 (0.1 to 3.5) | 2.3 (1.3 to 3.5) | 3.0 (1.3 to 4.8) |
-| From 10 sessions, not from about 84 | 1.4 (-0.4 to 3.4) | 2.3 (1.3 to 3.4) | 2.5 (0.8 to 4.2) |
-| From 25 sessions | 2.0 (-0.4 to 4.7) | 2.5 (1.4 to 3.7) | 3.3 (1.5 to 5.1) |
-| From 50 sessions | 3.5 (1.0 to 6.1) | 3.3 (2.0 to 4.8) | 3.2 (1.3 to 5.3) |
-| With what the agent got | 4.8 (1.6 to 8.0) | 4.0 (2.2 to 5.8) | 4.2 (2.0 to 6.7) |
+| **As shipped** | 3.8 (1.2 to 6.4) | 3.0 (1.7 to 4.3) | 4.0 (2.0 to 6.2) |
+| Only from searches | 3.2 (0.7 to 5.6) | 2.9 (1.5 to 4.6) | 3.6 (1.7 to 5.5) |
+| Only from what the agent said | 1.7 (0.0 to 3.6) | 2.3 (1.2 to 3.5) | 3.1 (1.3 to 5.1) |
+| From 10 sessions, not from about 84 | 1.4 (-0.5 to 3.5) | 2.3 (1.3 to 3.4) | 2.7 (1.0 to 4.5) |
+| From 25 sessions | 2.0 (-0.5 to 4.8) | 2.5 (1.4 to 3.8) | 3.5 (1.7 to 5.5) |
+| From 50 sessions | 3.5 (1.0 to 6.1) | 3.4 (2.0 to 4.9) | 3.5 (1.4 to 5.7) |
+| With what the agent got | 4.8 (1.6 to 7.9) | 4.0 (2.2 to 5.9) | 4.4 (2.2 to 6.9) |
 
 In this test, each of the 18 learns from what it would have shown itself for the searches of the past. "What the agent got" are the results of the embedding model that the agent really had, which found more of the right tools. The settings above, such as the 40% and the three phrases, were chosen with the same 93 sessions. The others that were tried gave much the same, but the gain on sessions of somebody else can be a little smaller.
 
@@ -226,7 +226,7 @@ A name that all of three or more working calls have and the failed one lacks cou
 
 **What helps.** The repair of a failed call is one of the next 20 calls of the same tool in the same session that worked: the one that shares the most values with it. If values moved the same way two or more times, this is the hint, such as from `type.paragraph` to `paragraph`. Values of less than eight characters do not count, because many calls have a `true` or a `text`. All this happens while a session is read, and no value is kept. If nothing moved, the hint names the kind that four of five working calls have there, such as "give `labels` as a list, not as text". Otherwise it only says that this has always failed.
 
-Agents also search in the text of a hint, and this does no harm. With examples and the hint, the 18 searches of [`toolcue check`](CHECK.md) show the tools of Notion's server for 55.2% of the searches instead of 54.4%, and those of the Filesystem server for 52% as before.
+Agents also search in the text of a hint, and this does no harm. With examples and the hint, the 18 searches of [`toolcue check`](CHECK.md) show the tools of Notion's server for 56.1% of the searches instead of 55.4%, and those of the Filesystem server for 52% as before.
 
 What each rule brings, in the test of [WRAP.md](WRAP.md#calls-that-keep-failing). The last column says how many mistakes the seven models learn from all of their runs, in sum, and how many if it is drawn by lot which calls of a tool failed:
 

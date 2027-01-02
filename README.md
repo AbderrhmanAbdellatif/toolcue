@@ -133,12 +133,12 @@ create_entities: 23%
   Not in its definition: save, information, remember, user, preference, ...
 
 memory: 9 tools, among 516 tools of other servers.
-The searches of 18 agents and frameworks show the right tool 23% of the time.
+The searches of 18 agents and frameworks show the right tool 22% of the time.
 ```
 
-This is the memory server of the MCP project, which never says "remember". Sixteen more servers, among them those of Notion, MongoDB, Supabase and Sentry, [are between 24 and 76%](docs/WRAP.md#what-it-brings). A model wrote the searches.
+This is the memory server of the MCP project, which never says "remember". Sixteen more servers, among them those of Notion, MongoDB, Supabase and Sentry, [are between 24 and 77%](docs/WRAP.md#what-it-brings). A model wrote the searches.
 
-**What helps is simple: end each description with three examples of searches.** With them, a tool was shown for 91% of the tasks that need it, instead of 71%, in a test with 76 tools among 1,000. The searches for the tasks came from two models that had not seen the tools. Three embedding models, which had no part in choosing the examples, gained 6 to 9 points as well.
+**What helps is simple: end each description with three examples of searches.** With them, a tool was shown for 92% of the tasks that need it, instead of 71%, in a test with 76 tools among 1,000. The searches for the tasks came from two models that had not seen the tools. Three embedding models, which had no part in choosing the examples, gained 6 to 9 points as well.
 
 **And short instructions.** Codex adds the instructions of a server to the text of each of its tools. In four servers that send some, 25 words cost 1 to 4 points, and 169 to 414 words 12 to 18: [the numbers](docs/CHECK.md#keep-the-instructions-short).
 
