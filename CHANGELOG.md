@@ -2,10 +2,13 @@
 
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a change of ranking or of the minimum Rust version comes with a new minor version.
 
-## Unreleased
+## 0.16.0
+
+The library and the MCP gateway are those of 0.15.0. What changes is the command `toolcue check`.
 
 - **`toolcue check` repeats the newest searches of TanStack AI, FastMCP and zeroclaw.** TanStack AI ranks with BM25 since 1.17.0 and no longer counts equal words, FastMCP 4.2.12 also reads a name such as `sendEmail` as two words, and zeroclaw ends a word where Chinese meets other letters. So your result can change although your server is the same: for [17 popular servers](docs/WRAP.md#what-it-brings), it is between 4 points lower and 1 higher. If you use `--min` in CI, look at the new number first. The means in `doctor` change in the same way.
 - All numbers in the docs that are means of these 18 searches are measured again.
+- The comparison with other tool searches has [a repository of its own](https://github.com/AbderrhmanAbdellatif/tool-search-benchmark), where one command repeats each row. The README says what it shows.
 - Benchmark: `ported.mjs` also compares zeroclaw with its original.
 
 ## 0.15.1
