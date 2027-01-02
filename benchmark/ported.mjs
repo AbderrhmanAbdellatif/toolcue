@@ -1,10 +1,11 @@
 // Compares the searches of `toolcue check`, which are written again in TypeScript, with the originals.
 //
 //     (cd js && npm ci && npm run build)
+//     git clone https://github.com/AbderrhmanAbdellatif/tool-search-benchmark ../tool-search-benchmark
 //     cd benchmark
 //     npm install --no-save --legacy-peer-deps ai@7.1.20 @mastra/core@1.91.0 zod@4 \
 //       @strands-agents/sdk@1.30.0 @earendil-works/pi-coding-agent@1.11.0 effect@4.1.0 \
-//       @opencode/codemode@2.6.7 @tanstack/ai@1.16.0 @librechat/agents@4.2.41 \
+//       @opencode/codemode@2.6.7 @tanstack/ai@1.17.0 @librechat/agents@4.2.41 \
 //       pi-mcp-adapter@7.0.1 ../js
 //     node ported.mjs cases [DATA_DIR]         (writes cases.json, also with the data of the benchmark)
 //     python3 ported.py > ported-python.json   (needs the packages of frameworks.py)
@@ -13,10 +14,12 @@
 //
 // The last step prints for how many texts both give the same tools in the same order. For the public
 // tools that come with the check, it also keeps what the originals found, and `npm test` compares
-// with that. The words of zeroclaw cannot be searched alone, so its rule is not here.
+// with that. The search of zeroclaw is private to its crate, so the copy in tool-search-benchmark
+// stands for it, which was compared with the crate.
 
 import { createToolSearchExtension } from "@earendil-works/pi-coding-agent";
 import { KeywordToolSearchStrategy } from "@strands-agents/sdk/context-manager";
+import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { publicTools } from "../js/dist/check/files.js";
 import { SEARCHES } from "../js/dist/check/searches.js";
@@ -56,6 +59,20 @@ const SETS = [
 ];
 const MOST_TEXTS = 300;
 
+const ZERO_CLAW = here("../../tool-search-benchmark/searches/zeroclaw/Cargo.toml");
+
+function zeroClaw(tools, texts) {
+  const own = tools.map(({ name, own, server, description, schema }) => {
+    return { name, server: server || null, tool: own, description, inputSchema: schema };
+  });
+  const found = execFileSync(
+    "cargo",
+    ["run", "--release", "--locked", "--quiet", "--manifest-path", ZERO_CLAW],
+    { input: JSON.stringify({ tools: own, queries: texts }), maxBuffer: Infinity },
+  );
+  return JSON.parse(found);
+}
+
 const ORIGINALS = {
   "AI SDK": aiSdk(),
   LibreChat: libreChat(),
@@ -66,6 +83,7 @@ const ORIGINALS = {
   "Qwen Code": qwenCode,
   "Strands Agents": strands(new KeywordToolSearchStrategy()),
   "TanStack AI": tanStack,
+  zeroclaw: zeroClaw,
 };
 /** These see one name, and the benchmark gives them the server in it. */
 const ONE_NAME = [

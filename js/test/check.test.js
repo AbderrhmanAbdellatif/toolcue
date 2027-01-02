@@ -47,7 +47,7 @@ test("each search finds what the original found", () => {
     found,
   } = JSON.parse(readFileSync(here("../fixtures/originals.json"), "utf8"));
   const known = new Map(publicTools().map((own) => [`${own.server}/${own.name}`, own]));
-  assert.equal(Object.keys(found).length, SEARCHES.length - 1);
+  assert.equal(Object.keys(found).length, SEARCHES.length);
   for (const [name, lists] of Object.entries(found)) {
     const { over, shows } = agent(name);
     const find = over(
@@ -82,6 +82,17 @@ test("zeroclaw counts whole words, their beginnings, and parts of words", () => 
   assert.deepEqual(find("the reason"), [0, 1]);
   assert.deepEqual(find("ason"), [0, 1]);
   assert.deepEqual(find("as"), []);
+});
+
+test("zeroclaw ends a word where Chinese meets other letters", () => {
+  const find = agent("zeroclaw").over([
+    tool("list", "Lists each milestone."),
+    tool("find", "搜索笔记"),
+  ]);
+  assert.deepEqual(find("查询milestone"), [0]);
+  // One character is left out next to other words, and searched when it is alone.
+  assert.deepEqual(find("milestone搜"), [0]);
+  assert.deepEqual(find("搜"), [1]);
 });
 
 test("Codex does not split names, and Pi leaves out tools with odd parameters", () => {

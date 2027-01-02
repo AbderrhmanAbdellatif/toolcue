@@ -781,20 +781,23 @@ const fastMcpWords = (text: string) =>
     .normalize("NFKC")
     .toLowerCase()
     .match(/[\p{L}\p{N}]{2,}/gu) ?? [];
-const fastMcpText = once((tool) =>
-  fastMcpWords(
-    [
-      joined("_")(tool),
-      tool.description,
-      ...parameters(tool).flatMap(([name, value]) => [name, textIn(value, "description")]),
-    ].join(" "),
-  ),
-);
+const fastMcpText = once((tool) => {
+  const text = [
+    joined("_")(tool),
+    tool.description,
+    ...parameters(tool).flatMap(([name, value]) => [name, textIn(value, "description")]),
+  ].join(" ");
+  // A name such as `sendEmail` stays as it is, and its words are added.
+  const names = (text.match(/[\p{L}\p{N}]+/gu) ?? [])
+    .map((name) => name.replace(/(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z]{2})/g, " "))
+    .filter((words) => words.includes(" "));
+  return fastMcpWords([text, ...names].join(" "));
+});
 
 const fastMcp: Search = {
   name: "FastMCP",
   shows: 5,
-  source: "fastmcp 4.2.11 fastmcp/server/transforms/search/bm25.py",
+  source: "fastmcp 4.2.12 fastmcp/server/transforms/search/bm25.py",
   over: (tools) => {
     const score = bm25(tools.map(fastMcpText), 1.5, 0.75);
     return (text) => best(score(fastMcpWords(text)));
@@ -892,30 +895,30 @@ const ZERO_STOP_WORDS = new Set(
   ).split(" "),
 );
 const CJK = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u3040-\u30ff\uac00-\ud7af]/;
+const CJK_RUNS = new RegExp(`${CJK.source}+`, "g");
 
 const zeroWords = (text: string) =>
   text
     .replace(/(?<=[\p{Ll}0-9])(?=\p{Lu})/gu, " ")
+    .replace(CJK_RUNS, " $& ")
     .split(/[^\p{Alphabetic}\p{N}]+/u)
     .filter(Boolean)
     .map((word) => word.toLowerCase());
 
 function zeroTerms(text: string): string[] {
-  const terms = (words: Words) =>
-    words.flatMap((word) => {
-      const letters = [...word];
-      if (!CJK.test(word) || letters.length <= 2) return [word];
-      return letters.slice(1).map((letter, at) => letters[at]! + letter);
-    });
   const words = zeroWords(text);
-  const telling = terms(words.filter((word) => CJK.test(word) || !ZERO_STOP_WORDS.has(word)));
-  return [...new Set(telling.length > 0 ? telling : terms(words))];
+  const telling = words.flatMap((word) => {
+    if (!CJK.test(word)) return ZERO_STOP_WORDS.has(word) ? [] : [word];
+    const letters = [...word];
+    return letters.slice(1).map((letter, at) => letters[at]! + letter);
+  });
+  return [...new Set(telling.length > 0 ? telling : words)];
 }
 
 const zeroClaw: Search = {
   name: "zeroclaw",
   shows: 5,
-  source: "zeroclaw-labs/zeroclaw@d309b29 crates/zeroclaw-tools/src/mcp_deferred.rs",
+  source: "zeroclaw-labs/zeroclaw@501339c crates/zeroclaw-tools/src/mcp_deferred.rs",
   over: counted(
     (tool) => {
       const letters = [...(tool.description.trim() || "MCP tool")];
@@ -1020,18 +1023,42 @@ const tanStackWords = (text: string) =>
     splitCase(text)
       .toLowerCase()
       .split(/[^\p{L}\p{N}]+/u)
-      .filter((word) => word !== "" && !TAN_STACK_STOP_WORDS.has(word)),
+      .filter((word) => word !== "" && !TAN_STACK_STOP_WORDS.has(word))
+      .map((word) =>
+        word
+          .replace(/(?<=..(?:ch|sh|s|x|z))es?$/, "")
+          .replace(/(?<=..)(?<!s|^new|^io)s$/, "")
+          .replace(/(?<=..)(ie|y)$/, "i"),
+      ),
   );
+const tanStackTool = once(({ name, description }) => ({
+  name: tanStackWords(name),
+  all: tanStackWords(`${name} ${description}`),
+}));
 
 const tanStack: Search = {
   name: "TanStack AI",
   shows: 10,
-  source: "@tanstack/ai 1.16.0 dist/esm/activities/chat/tools/lazy-tools.js",
-  over: counted(
-    ({ name, description }) => tanStackWords(`${name} ${description}`),
-    (text) => [...tanStackWords(text)],
-    (words, word) => (words.has(word) ? 1 : 0),
-  ),
+  source: "@tanstack/ai 1.17.0 dist/esm/activities/chat/tools/lazy-tools.js",
+  over: (tools) => {
+    const own = tools.map(tanStackTool);
+    const average = mean(own.map(({ all }) => all.size));
+    return (text) => {
+      const scores = new Map<number, number>();
+      for (const word of tanStackWords(text)) {
+        const having = own.flatMap(({ all }, place) => (all.has(word) ? [place] : []));
+        const rarity = Math.log(1 + (own.length - having.length + 0.5) / (having.length + 0.5));
+        for (const place of having) {
+          const { name, all } = own[place]!;
+          const weight = name.has(word) ? 3 : 1;
+          const length = 0.25 + (0.75 * all.size) / average;
+          const score = (rarity * weight) / (weight + 1.2 * length);
+          scores.set(place, (scores.get(place) ?? 0) + score);
+        }
+      }
+      return best(scores);
+    };
+  },
 };
 
 const PYDANTIC_WORD = /[a-zÀ-ÖØ-öø-ʯḀ-ỿ0-9]+|(?:(?![a-zÀ-ÖØ-öø-ʯḀ-ỿ0-9])[\p{L}\p{N}])+/gu;
