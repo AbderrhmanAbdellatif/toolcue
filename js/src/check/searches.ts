@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { english } from "./english.js";
 
 /** A tool of an MCP server, as a client lists it. */
@@ -865,28 +866,6 @@ const haystack: Search = {
   },
 };
 
-const rigWords = (text: string) =>
-  text
-    .split(/[^\p{Alphabetic}\p{N}]+/u)
-    .filter(Boolean)
-    .map((word) => word.toLowerCase());
-
-const rig: Search = {
-  name: "rig",
-  shows: 5,
-  source: "0xPlaygrounds/rig@2768d70 corpus/base/src/tool_search.rs",
-  over: counted(
-    (tool) => {
-      const name = joined("__")(tool).toLowerCase();
-      return { name, names: new Set(rigWords(name)), words: new Set(rigWords(tool.description)) };
-    },
-    rigWords,
-    ({ name, names, words }, word) =>
-      names.has(word) ? 3 : name.includes(word) ? 2 : words.has(word) ? 1 : 0,
-    joined("__"),
-  ),
-};
-
 const ZERO_STOP_WORDS = new Set(
   (
     "a an and are as at be been but by can could did do does for from had has have how i if in into " +
@@ -944,6 +923,94 @@ const zeroClaw: Search = {
     },
     joined("__"),
   ),
+};
+
+const nanobotWords = (text: string): string[] =>
+  text.split(/([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]+)/u).flatMap((part, at) => {
+    const letters = [...part];
+    if (at % 2 === 1 && letters.length > 1) {
+      return letters.slice(1).map((letter, at) => letters[at]! + letter);
+    }
+    const words =
+      part
+        .replace(/(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/g, " ")
+        .toLowerCase()
+        .match(/[\p{L}\p{N}]+/gu) ?? [];
+    return [...words, ...words.slice(1).map((word, at) => `${words[at]} ${word}`)];
+  });
+
+const nanobotName = ({ server, name }: Definition) => {
+  const full = `mcp_${server || "tools"}_${name}`.replace(/[^a-zA-Z0-9-]+/g, "_");
+  if (full.length <= 64) return full;
+  return `${full.slice(0, 55)}_${createHash("sha1").update(full).digest("hex").slice(0, 8)}`;
+};
+
+/** Where a part of a schema can be null, nanobot puts the other part in the place of both. */
+function besideNull(schema: Schema): Schema {
+  for (const key of ["oneOf", "anyOf"]) {
+    const options = schema[key];
+    if (!Array.isArray(options) || !options.every(isObject)) continue;
+    const others = options.filter(({ type }) => type !== "null");
+    if (others.length === 1 && options.length > 1) {
+      return { ...schema, [key]: undefined, ...others[0] };
+    }
+  }
+  return schema;
+}
+
+/** The descriptions in a schema and the names of its parameters. */
+function nanobotTexts(schema: unknown, whole = true): string[] {
+  if (Array.isArray(schema)) return schema.flatMap((one) => nanobotTexts(one, false));
+  if (!isObject(schema)) return [];
+  const own = whole ? besideNull(schema) : schema;
+  const named = ["properties", "$defs", "definitions"].flatMap((key) => {
+    const parts = own[key];
+    if (!isObject(parts)) return [];
+    const texts = Object.values(parts).flatMap((one) =>
+      nanobotTexts(one, whole && key !== "definitions"),
+    );
+    return key === "properties" ? [...Object.keys(parts), ...texts] : texts;
+  });
+  const forms = ["prefixItems", "oneOf", "anyOf", "allOf", "additionalProperties"];
+  const others = [...forms, "if", "then", "else"].flatMap((key) => nanobotTexts(own[key], false));
+  return [textIn(own, "description"), ...named, ...nanobotTexts(own.items, whole), ...others];
+}
+
+const nanobotTool = once((tool) => {
+  const { server, schema, description } = tool;
+  const name = nanobotName(tool);
+  const own = nanobotWords(name.slice("mcp_".length));
+  // It copies what a reference outside of `$defs` names, so the texts there count once more.
+  const copied = new Set<string>();
+  JSON.stringify(schema, (key, value) => {
+    if (key === "$ref" && typeof value === "string" && !value.startsWith("#/$defs/")) {
+      copied.add(value);
+    }
+    return value;
+  });
+  const schemas = [schema, ...[...copied].map((reference) => referred(reference, schema))];
+  const params = schemas.flatMap((one) => nanobotTexts(one));
+  const texts = [server || "tools", description || tool.name, ...params];
+  return { name, words: [...own, ...own, ...texts.flatMap(nanobotWords)] };
+});
+
+const nanobot: Search = {
+  name: "nanobot",
+  shows: 5,
+  source: "HKUDS/nanobot@8fc6c57 nanobot/agent/tools/tool_search_index.py",
+  over: (tools) => {
+    const own = tools.map(nanobotTool);
+    const score = bm25(
+      own.map(({ words }) => words),
+      1.2,
+      0.75,
+    );
+    const ties = byName(own.map(({ name }) => name));
+    return (text) => {
+      const exact = own.findIndex(({ name }) => name === text.trim());
+      return exact >= 0 ? [exact] : best(score(new Set(nanobotWords(text).sort())), ties);
+    };
+  },
 };
 
 const QWEN_STOP_WORDS = new Set(
@@ -1156,6 +1223,7 @@ export const SEARCHES: readonly Search[] = [
   piAdapter,
   qwenCode,
   zeroClaw,
+  nanobot,
   libreChat,
   ratel,
   langChain,
@@ -1167,5 +1235,4 @@ export const SEARCHES: readonly Search[] = [
   mastra,
   strands,
   tanStack,
-  rig,
 ];

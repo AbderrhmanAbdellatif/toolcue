@@ -3,11 +3,7 @@ use crate::methods;
 use serde_json::{json, Map, Value};
 
 /// The searches that `toolcue check` has too, by their names here and there.
-const NAMES: &[(&str, &str)] = &[
-    ("Codex, MCP tools", "Codex"),
-    ("Ratel (BM25)", "Ratel"),
-    ("rig", "rig"),
-];
+const NAMES: &[(&str, &str)] = &[("Codex, MCP tools", "Codex"), ("Ratel (BM25)", "Ratel")];
 
 /// Prints what they find in the cases that `ported.mjs` has written.
 pub fn print(file: &str) {

@@ -14,8 +14,9 @@
 //
 // The last step prints for how many texts both give the same tools in the same order. For the public
 // tools that come with the check, it also keeps what the originals found, and `npm test` compares
-// with that. The search of zeroclaw is private to its crate, so the copy in tool-search-benchmark
-// stands for it, which was compared with the crate.
+// with that. nanobot and zeroclaw run as in tool-search-benchmark, which needs uv and Rust: the first
+// with its own code, and the second, whose search is private to its crate, with a copy that was
+// compared with the crate.
 
 import { createToolSearchExtension } from "@earendil-works/pi-coding-agent";
 import { KeywordToolSearchStrategy } from "@strands-agents/sdk/context-manager";
@@ -59,19 +60,21 @@ const SETS = [
 ];
 const MOST_TEXTS = 300;
 
-const ZERO_CLAW = here("../../tool-search-benchmark/searches/zeroclaw/Cargo.toml");
-
-function zeroClaw(tools, texts) {
-  const own = tools.map(({ name, own, server, description, schema }) => {
-    return { name, server: server || null, tool: own, description, inputSchema: schema };
-  });
-  const found = execFileSync(
-    "cargo",
-    ["run", "--release", "--locked", "--quiet", "--manifest-path", ZERO_CLAW],
-    { input: JSON.stringify({ tools: own, queries: texts }), maxBuffer: Infinity },
-  );
-  return JSON.parse(found);
-}
+/** A search as tool-search-benchmark runs it. */
+const neutral =
+  (folder, command, ...options) =>
+  (tools, texts) => {
+    const own = tools.map(({ name, own, server, description, schema }) => {
+      return { name, server: server || null, tool: own, description, inputSchema: schema };
+    });
+    const found = execFileSync(command, options, {
+      cwd: here(`../../tool-search-benchmark/searches/${folder}`),
+      env: { ...process.env, NANOBOT_SKIP_WEBUI_BUILD: "1" },
+      input: JSON.stringify({ tools: own, queries: texts }),
+      maxBuffer: Infinity,
+    });
+    return JSON.parse(found);
+  };
 
 const ORIGINALS = {
   "AI SDK": aiSdk(),
@@ -83,7 +86,8 @@ const ORIGINALS = {
   "Qwen Code": qwenCode,
   "Strands Agents": strands(new KeywordToolSearchStrategy()),
   "TanStack AI": tanStack,
-  zeroclaw: zeroClaw,
+  nanobot: neutral("nanobot", "uv", "run", "--locked", "--script", "adapter.py"),
+  zeroclaw: neutral("zeroclaw", "cargo", "run", "--release", "--locked", "--quiet"),
 };
 /** These see one name, and the benchmark gives them the server in it. */
 const ONE_NAME = [

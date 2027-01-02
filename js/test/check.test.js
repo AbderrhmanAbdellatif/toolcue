@@ -95,6 +95,44 @@ test("zeroclaw ends a word where Chinese meets other letters", () => {
   assert.deepEqual(find("搜"), [1]);
 });
 
+test("nanobot looks for words in a row, pairs of Chinese characters, and its own names", () => {
+  const find = agent("nanobot").over([
+    tool("one", "Pull each request."),
+    tool("two", "Lists the open and the closed pull request of a project."),
+    tool("three", "搜索笔记"),
+  ]);
+  assert.deepEqual(find("pull request"), [1, 0]);
+  assert.deepEqual(find("request pull"), [0, 1]);
+  assert.deepEqual(find("查询笔记"), [2]);
+  assert.deepEqual(find("mcp_tickets_two"), [1]);
+});
+
+test("nanobot reads what a reference outside of $defs names once more", () => {
+  const Paper = { description: "invoice" };
+  const find = agent("nanobot").over([
+    tool("two", "Saves.", { schema: { properties: { a: Paper } } }),
+    tool("one", "Saves.", {
+      schema: { properties: { a: { $ref: "#/definitions/Paper" } }, definitions: { Paper } },
+    }),
+  ]);
+  assert.deepEqual(find("invoice"), [1, 0]);
+});
+
+test("nanobot reads the part beside null in place of what stands around it", () => {
+  const options = [{ type: "string", description: "invoice" }, { type: "null" }];
+  const part = { anyOf: options, description: "receipt" };
+  const find = agent("nanobot").over([
+    tool("one", "Saves.", { schema: { properties: { a: part } } }),
+    tool("two", "Saves.", { schema: { properties: { a: { description: "receipt" } } } }),
+    // Only in parameters, items and $defs, not in one of several forms.
+    tool("three", "Saves.", {
+      schema: { properties: { a: { oneOf: [{ items: part }, { type: "string" }] } } },
+    }),
+  ]);
+  assert.deepEqual(find("invoice"), [0, 2]);
+  assert.deepEqual(find("receipt"), [1, 2]);
+});
+
 test("Codex does not split names, and Pi leaves out tools with odd parameters", () => {
   const event = tool("create_event", "Adds it to the calendar.");
   const odd = tool("move_event", "Moves an event.", { schema: { properties: { "to time": {} } } });
